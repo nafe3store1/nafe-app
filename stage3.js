@@ -49,14 +49,34 @@
   }
   async function openInv(inv, ph, wa) {
     if (!/^INV-/.test(inv || '')) { toast('مفيش فاتورة للصف ده'); return; }
-    const w = window.open('', '_blank');
+    toast('جاري تجهيز الإيصال...');
     try {
-      const r = await call('getInvoiceLink', [inv]);
-      if (!r || !r.success || !r.url) { if (w) w.close(); toast('تعذر فتح الفاتورة'); return; }
-      let u = r.url;
-      if (wa) { const d = String(ph || '').replace(/\D/g, ''); u = 'https://wa.me/' + (d.length >= 10 ? '20' + d.slice(-10) : '') + '?text=' + encodeURIComponent('فاتورتك من نافع ستور: ' + r.url); }
-      if (w) w.location.href = u; else location.href = u;
-    } catch (e) { if (w) w.close(); toast('مفيش اتصال'); }
+      const r = await call('getInvoiceImageData', [inv]);
+      if (!r || !r.success) { toast('تعذر فتح الفاتورة'); return; }
+      showReceipt(r, ph, wa);
+    } catch (e) { toast('مفيش اتصال'); }
+  }
+  let RC = null;
+  function showReceipt(r, ph, wa) {
+    let cv = null; try { cv = window.__buildReceipt(r); } catch (e) { cv = null; }
+    if (!cv) { toast('تعذر رسم الإيصال'); return; }
+    RC = { r: r, ph: ph, url: cv.toDataURL('image/png') };
+    cv.toBlob(b => { RC.blob = b; }, 'image/png');
+    let ov = $('rcptOv'); if (!ov) { ov = document.createElement('div'); ov.id = 'rcptOv'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9000;overflow:auto;padding:12px;text-align:center'; document.body.appendChild(ov); }
+    ov.innerHTML = '<div style="max-width:460px;margin:0 auto"><div class="row" style="justify-content:space-between;margin-bottom:8px"><b>' + esc(r.inv.invoiceId) + '</b><button class="btn sec sm" id="rcX">✕ إغلاق</button></div><img src="' + RC.url + '" style="width:100%;border-radius:8px;background:#fff" alt="receipt"><div class="row" style="margin-top:10px;gap:8px"><button class="btn" id="rcDl" style="flex:1">⬇️ تحميل PNG</button><button class="btn" id="rcWa" style="flex:1">📲 واتساب</button></div></div>';
+    ov.style.display = 'block';
+    $('rcX').onclick = () => { ov.style.display = 'none'; };
+    $('rcDl').onclick = () => { const a = document.createElement('a'); a.href = RC.url; a.download = r.inv.invoiceId + '_' + (r.inv.customerName || '') + '.png'; a.click(); toast('تم تحميل الصورة'); };
+    $('rcWa').onclick = shareWa;
+    if (wa) shareWa();
+  }
+  async function shareWa() {
+    const r = RC.r, inv = r.inv, sName = (r.s && r.s.storeName) || 'المتجر';
+    try { if (RC.blob && navigator.canShare && navigator.canShare({ files: [new File([RC.blob], 'r.png', { type: 'image/png' })] })) { await navigator.share({ files: [new File([RC.blob], inv.invoiceId + '.png', { type: 'image/png' })], title: 'فاتورة ' + inv.invoiceId, text: 'فاتورة من ' + sName + ' - الإجمالي: ' + Number(inv.netPaid).toFixed(2) + ' ج.م' }); return; } } catch (e) { return; }
+    try { if (RC.blob && navigator.clipboard && window.ClipboardItem) { await navigator.clipboard.write([new ClipboardItem({ 'image/png': RC.blob })]); toast('تم نسخ صورة الإيصال، الصقها في واتساب'); } } catch (e) {}
+    const d = String(RC.ph || inv.customerPhone || '').replace(/\D/g, ''), p = d.length >= 10 ? '20' + d.slice(-10) : '';
+    const msg = encodeURIComponent('أهلاً بك يا ' + (inv.customerName || '') + ' في ' + sName + '\nرقم الفاتورة: ' + inv.invoiceId + '\nالإجمالي: ' + Number(inv.netPaid).toFixed(2) + ' ج.م' + (r.url ? '\n' + r.url : ''));
+    window.open('https://wa.me/' + p + '?text=' + msg, '_blank');
   }
   $('slist').onclick = e => { const b = e.target.closest('[data-ret]'); if (b) { doRefund(b.dataset.ret); return; } const wb = e.target.closest('[data-wa]'); const it = e.target.closest('[data-inv]'); if (it) openInv(it.dataset.inv, it.dataset.ph, !!wb); };
   $('sgo').onclick = () => { SL.loaded = false; loadSales(); }; $('spd').onchange = () => { SL.loaded = false; loadSales(); }; $('sq').oninput = renderSales;
