@@ -192,6 +192,7 @@
           <table><thead><tr><th>الصنف</th><th>السعر</th><th>كمية</th><th>خصم</th><th>الإجمالي</th><th></th></tr></thead><tbody id="cartTableBody"></tbody></table>
         </div>
         <div class="form-row"><input type="text" id="posNotes" placeholder="ملاحظة لطيفة أو ضمان (مثلاً: ضمان شهر)..."></div>
+        <div class="form-row" id="posGiftRow" style="display:none;"><label style="display:flex;gap:8px;align-items:center;cursor:pointer;margin:0;"><input type="checkbox" id="posGift" style="width:auto;"><span id="posGiftLbl">🎁 إضافة كوبون هدية</span></label><div id="posGiftPctBox" style="display:none;margin-top:6px;"><label style="font-size:12px;">نسبة الكوبون %</label><select id="posGiftPct" onchange="giftRowUpd_()"></select></div></div>
         <div style="background:var(--bg);padding:10px 14px;border-radius:8px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;">
           <span style="color:var(--muted);">الصافي المطلوب:</span><span style="font-size:20px;font-weight:800;color:var(--gold);" id="cartNetTotal">0.00 ج.م</span>
         </div>
