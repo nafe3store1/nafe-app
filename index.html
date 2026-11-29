@@ -38,6 +38,7 @@ input:focus{border-color:var(--gold)}
 </style>
 </head>
 <body>
+<div id="testBan" style="position:sticky;top:0;z-index:99;background:#c00;color:#fff;text-align:center;font-weight:bold;padding:6px;font-size:14px">⚠️ نسخة تجريبية - مش بيع حقيقي - TEST COPY</div>
 <div class="wrap" id="loginV">
   <div class="card" style="margin-top:12vh">
     <h2 style="margin:0 0 4px">🛍️ نافع ستور</h2>
@@ -49,16 +50,32 @@ input:focus{border-color:var(--gold)}
   </div>
 </div>
 <div class="wrap hide" id="appV">
-  <div class="top"><div><b id="who"></b> <span class="pill" id="storeN"></span></div><button class="btn sec sm" id="lgOut">خروج</button></div>
+  <div class="top"><div><b id="who"></b> <span class="pill" id="storeN"></span> <span class="pill" id="shiftP"></span></div><button class="btn sec sm" id="lgOut">خروج</button></div>
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><b>فاتورة بيع</b><button class="btn sec sm" id="clr">تفريغ</button></div>
+    <label class="row" style="margin:8px 0"><input type="checkbox" id="guest" style="width:auto"> بيع نقدي سريع (بدون بيانات عميل)</label>
+    <div id="custBox">
+      <div class="row"><input id="cPhone" inputmode="tel" placeholder="رقم العميل أو اسمه"><button class="btn sec" id="cFind">بحث</button></div>
+      <div id="cSug"></div>
+      <input id="cName" placeholder="اسم العميل" style="margin-top:6px">
+      <div id="cInfo" class="mu" style="margin-top:6px"></div>
+    </div>
+  </div>
   <div class="card">
     <div class="row"><input id="q" placeholder="ابحث بالاسم أو الكود أو الباركود" autocomplete="off" enterkeyhint="search"><button class="btn" id="scanBtn" aria-label="مسح باركود">📷</button></div>
     <div id="res" style="margin-top:6px"></div>
   </div>
   <div class="card">
-    <div class="row" style="justify-content:space-between"><b>🧺 السلة <span class="mu">(تجريبي: مفيش بيع)</span></b><button class="btn sec sm" id="clr">مسح</button></div>
+    <b>🧺 السلة</b>
     <div id="cart"></div>
-    <div class="row" style="justify-content:space-between;margin-top:8px"><span class="mu">الإجمالي</span><span class="tot" id="tot">0</span></div>
+    <div class="row" style="margin-top:8px"><input id="pts" inputmode="decimal" placeholder="خصم نقاط أو كود كوبون"><input id="paid" inputmode="decimal" placeholder="المدفوع فعلياً (فارغ = كامل)"></div>
+    <div id="hint" class="mu" style="margin-top:6px"></div>
+    <input id="notes" placeholder="ملاحظة للفاتورة" style="margin-top:6px">
+    <div class="row" style="justify-content:space-between;margin-top:10px"><span class="mu">الصافي المطلوب</span><span class="tot" id="tot">0.00</span></div>
+    <button class="btn" style="width:100%;margin-top:10px" id="submit">✅ إتمام الفاتورة</button>
+    <div id="pend" class="mu" style="margin-top:6px"></div>
   </div>
+  <div id="done"></div>
 </div>
 <div id="scan">
   <div class="bar"><b>وجّه الكاميرا على الباركود</b><button class="btn sec sm" id="scanX">إغلاق ✕</button></div>
@@ -70,11 +87,12 @@ input:focus{border-color:var(--gold)}
 <script src="config.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-const S = { token: localStorage.getItem('nf_tok') || '', cart: JSON.parse(localStorage.getItem('nf_cart') || '[]'), name: localStorage.getItem('nf_name') || '' };
+const S = { token: localStorage.getItem('nf_tok') || '', name: localStorage.getItem('nf_name') || '', products: [], cart: JSON.parse(localStorage.getItem('nf_cart2') || '[]'), pts: 0, coupon: '', busy: false };
 const dev = (() => { let d = localStorage.getItem('nf_dev'); if (!d) { d = 'D' + Math.random().toString(36).slice(2, 12); localStorage.setItem('nf_dev', d); } return d; })();
-const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const AR = '٠١٢٣٤٥٦٧٨٩', norm = s => String(s || '').replace(/[٠-٩]/g, d => AR.indexOf(d)).trim();
-let tt; function toast(m) { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(tt); tt = setTimeout(() => t.style.display = 'none', 2200); }
+const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const AR = '٠١٢٣٤٥٦٧٨٩', norm = x => String(x || '').replace(/[٠-٩]/g, d => AR.indexOf(d)).trim();
+const nrm = x => norm(x).toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ');
+let tt; function toast(m) { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(tt); tt = setTimeout(() => t.style.display = 'none', 2600); }
 async function api(fn, args) {
   if (!window.NAFE_API) throw new Error('رابط الخادم غير مضبوط');
   const r = await fetch(window.NAFE_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ api: 'nafe', fn, token: S.token, device: dev }, args || {})) });
@@ -82,45 +100,122 @@ async function api(fn, args) {
   if (j && j.code === 'AUTH') { logout(true); }
   return j;
 }
+const call = (name, args) => api('call', { name, args });
 function show(v) { $('loginV').classList.toggle('hide', v !== 'login'); $('appV').classList.toggle('hide', v !== 'app'); }
 function logout(silent) { S.token = ''; localStorage.removeItem('nf_tok'); show('login'); if (!silent) toast('تم الخروج'); }
 async function login() {
   $('lgMsg').textContent = ''; const pin = norm($('lgPin').value); if (!pin) return;
   $('lgGo').disabled = true;
-  try { const r = await api('login', { pin, name: $('lgName').value.trim() }); if (r.success) { S.token = r.token; S.name = r.name; localStorage.setItem('nf_tok', r.token); localStorage.setItem('nf_name', r.name); localStorage.setItem('nf_store', r.storeName || ''); $('lgPin').value = ''; enter(); } else $('lgMsg').textContent = r.message || 'فشل الدخول'; }
+  try { const r = await api('login', { pin, name: $('lgName').value.trim() }); if (r.success) { S.token = r.token; S.name = r.name; S.shift = r.shift; S.store = r.storeName; S.settings = r.settings || {}; localStorage.setItem('nf_tok', r.token); localStorage.setItem('nf_name', r.name); localStorage.setItem('nf_store', r.storeName || ''); $('lgPin').value = ''; enter(); } else $('lgMsg').textContent = r.message || 'فشل الدخول'; }
   catch (e) { $('lgMsg').textContent = 'تعذر الاتصال: ' + e.message; }
   $('lgGo').disabled = false;
 }
-function enter() { show('app'); $('who').textContent = S.name; $('storeN').textContent = localStorage.getItem('nf_store') || ''; renderCart(); search(''); }
-let qT, qSeq = 0;
-async function search(q) {
-  const my = ++qSeq; try { const r = await api('products', { q }); if (my !== qSeq) return; if (!r.success) { $('res').innerHTML = '<div class="mu">' + esc(r.message || 'تعذر البحث') + '</div>'; return; } renderRes(r.list || []); }
+function shiftBadge() { const sh = S.shift; $('shiftP').textContent = sh ? (sh.isOpen ? '🟢 اليومية مفتوحة' : '🔴 المحل مقفول') : ''; }
+async function enter() {
+  show('app'); $('who').textContent = S.name; $('storeN').textContent = S.store || localStorage.getItem('nf_store') || ''; shiftBadge(); renderCart(); renderPend();
+  if (!S.settings || !Object.keys(S.settings).length) { try { const r = await api('shift'); if (r.success) { S.shift = r.shift; S.settings = r.settings || {}; S.store = r.storeName; $('storeN').textContent = r.storeName || ''; shiftBadge(); calc(); } } catch (e) {} }
+  loadProducts();
+}
+async function loadProducts() {
+  try { const r = await call('getProductsData', []); if (r && r.success) { S.products = r.products || []; search(); } else $('res').innerHTML = '<div class="mu">' + esc((r && r.message) || 'تعذر تحميل المنتجات') + '</div>'; }
   catch (e) { $('res').innerHTML = '<div class="mu">تعذر الاتصال</div>'; }
 }
-function renderRes(l) {
-  $('res').innerHTML = l.length ? l.map((p, i) => '<div class="item"><div><b>' + esc(p.name) + '</b><div class="mu">' + esc(p.cat) + ' • ' + esc(p.barcode) + ' • متاح ' + p.qty + '</div></div><div style="text-align:left"><div><b>' + p.price + '</b> ج</div><button class="btn sm" data-i="' + i + '">+ سلة</button></div></div>').join('') : '<div class="mu" style="padding:8px 0">مفيش نتائج</div>';
-  $('res').querySelectorAll('button[data-i]').forEach(b => b.onclick = () => addCart(l[+b.dataset.i]));
+function search() {
+  const q = nrm($('q').value); const ws = q.split(' ').filter(Boolean);
+  const l = S.products.filter(p => !ws.length || ws.every(w => nrm(p.code + ' ' + p.name + ' ' + p.category + ' ' + (p.kw || '')).includes(w))).slice(0, 40);
+  $('res').innerHTML = l.length ? l.map(p => '<div class="item"><div><b>' + esc(p.name) + '</b><div class="mu">' + esc(p.category) + ' • ' + esc(p.code) + ' • متاح ' + p.stock + '</div></div><div style="text-align:left"><div><b>' + p.retailPrice + '</b> ج</div><button class="btn sm" data-c="' + esc(p.code) + '"' + (p.stock <= 0 ? ' disabled' : '') + '>+ سلة</button></div></div>').join('') : '<div class="mu" style="padding:8px 0">مفيش نتائج</div>';
+  $('res').querySelectorAll('button[data-c]').forEach(b => b.onclick = () => addCart(b.dataset.c));
 }
-function saveCart() { localStorage.setItem('nf_cart', JSON.stringify(S.cart)); }
-function addCart(p) { const x = S.cart.find(c => c.code === p.code); if (x) x.n++; else S.cart.push({ code: p.code, name: p.name, price: p.price, n: 1 }); saveCart(); renderCart(); toast('اتضاف: ' + p.name); }
+function addCart(code) {
+  const p = S.products.find(x => x.code === code); if (!p) return;
+  if (p.stock <= 0) return toast('⛔ رصيد [' + p.name + '] في المحل صفر');
+  const ex = S.cart.find(c => c.code === code);
+  if ((ex ? ex.qty : 0) + 1 > p.stock) return toast('⛔ أقصى كمية متاحة من [' + p.name + '] هي ' + p.stock);
+  if (ex) ex.qty++; else S.cart.push({ code: p.code, name: p.name, category: p.category, price: p.retailPrice, maxStock: p.stock, qty: 1, discount: 0, isCustom: false });
+  saveCart(); renderCart(); toast('اتضاف: ' + p.name);
+}
+function saveCart() { localStorage.setItem('nf_cart2', JSON.stringify(S.cart)); }
+function gross() { return S.cart.reduce((a, c) => a + (c.price < 0 ? c.price : Math.max(0, c.price - (c.discount || 0))) * c.qty, 0); }
 function renderCart() {
-  $('cart').innerHTML = S.cart.length ? S.cart.map((c, i) => '<div class="item"><div><b>' + esc(c.name) + '</b><div class="mu">' + c.price + ' ج</div></div><div class="row"><button class="btn sec sm" data-m="' + i + '">−</button><b>' + c.n + '</b><button class="btn sec sm" data-p="' + i + '">+</button></div></div>').join('') : '<div class="mu" style="padding:8px 0">السلة فاضية</div>';
-  $('cart').querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const c = S.cart[+b.dataset.m]; c.n--; if (c.n <= 0) S.cart.splice(+b.dataset.m, 1); saveCart(); renderCart(); });
-  $('cart').querySelectorAll('[data-p]').forEach(b => b.onclick = () => { S.cart[+b.dataset.p].n++; saveCart(); renderCart(); });
-  $('tot').textContent = S.cart.reduce((a, c) => a + c.price * c.n, 0).toLocaleString('en-US');
+  $('cart').innerHTML = S.cart.length ? S.cart.map((c, i) => '<div class="item"><div style="flex:1"><b>' + esc(c.name) + '</b><div class="mu">' + c.price + ' ج • خصم <input data-d="' + i + '" inputmode="decimal" value="' + (c.discount || 0) + '" style="width:64px;padding:3px 6px"></div></div><div class="row"><button class="btn sec sm" data-m="' + i + '">−</button><b>' + c.qty + '</b><button class="btn sec sm" data-p="' + i + '">+</button></div></div>').join('') : '<div class="mu" style="padding:8px 0">السلة فاضية</div>';
+  $('cart').querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const c = S.cart[+b.dataset.m]; c.qty--; if (c.qty <= 0) S.cart.splice(+b.dataset.m, 1); saveCart(); renderCart(); });
+  $('cart').querySelectorAll('[data-p]').forEach(b => b.onclick = () => { const c = S.cart[+b.dataset.p]; if (c.maxStock && c.qty + 1 > c.maxStock) return toast('⛔ أقصى كمية متاحة ' + c.maxStock); c.qty++; saveCart(); renderCart(); });
+  $('cart').querySelectorAll('[data-d]').forEach(b => b.onchange = () => { const c = S.cart[+b.dataset.d]; let n = parseFloat(norm(b.value)) || 0; if (n > c.price) { n = c.price; toast('⚠️ أقصى خصم هو ثمن الصنف'); } c.discount = Math.max(0, n); saveCart(); renderCart(); });
+  calc();
+}
+function rate() { return Math.max(0.01, Number((S.settings && S.settings.pointsRedeemRate) || 1)); }
+function calc() {
+  const g = gross(), r = rate(), isG = $('guest').checked, msgs = []; let pts = 0;
+  const raw = norm($('pts').value);
+  if (!isG && raw && !/[A-Za-z]/.test(raw)) { pts = Math.max(0, parseFloat(raw) || 0); const cap = Math.max(0, Math.floor(Math.max(0, g) / r * 100 + 1e-6) / 100); if (pts > cap) { msgs.push('اتخفض الخصم لـ ' + cap + ' نقطة (أقصى خصم = إجمالي الفاتورة)'); pts = cap; $('pts').value = cap ? String(cap) : ''; } }
+  const bal = Math.max(0, S.pts), debt = (!isG && S.pts < 0) ? Math.abs(S.pts) * r : 0;
+  if (debt > 0) msgs.push('شامل مديونية سابقة: +' + debt.toFixed(2) + ' ج.م');
+  if (pts > bal) msgs.push('سيُسجل (' + Number((pts - bal).toFixed(2)) + ' نقطة) بالسالب على العميل');
+  const net = Number((g - pts * r + debt).toFixed(2));
+  const pv = $('paid').value;
+  if (!isG && pv !== '') { const diff = Number(((parseFloat(norm(pv)) || 0) - net).toFixed(2)); if (diff > 0) msgs.push('باقي للعميل ' + diff.toFixed(2) + ' ج.م = يُضاف (+' + (diff / r).toFixed(2) + ' نقطة)'); else if (diff < 0) msgs.push('متبقي عليه ' + Math.abs(diff).toFixed(2) + ' ج.م = يُسجل (' + (diff / r).toFixed(2) + ' نقطة بالسالب)'); }
+  $('tot').textContent = net.toFixed(2); $('hint').textContent = msgs.join(' • ');
+  return { net, pts };
+}
+function waPhone(p) { let s = String(p || '').replace(/\D/g, ''); if (s.startsWith('0')) s = '20' + s.slice(1); return s; }
+function fmtPhone(p) { let s = String(p || '').replace(/^'/, '').trim().replace(/\s+/g, ''); s = norm(s); if (s.startsWith('+20')) s = '0' + s.slice(3); else if (/^20\d{10}$/.test(s)) s = '0' + s.slice(2); else if (/^1\d{9}$/.test(s)) s = '0' + s; return s; }
+function setCust(c) { S.pts = Number(c.points) || 0; $('cPhone').value = fmtPhone(c.phone); $('cName').value = c.name || ''; $('cSug').innerHTML = ''; $('cInfo').textContent = S.pts < 0 ? '⚠️ على العميل مديونية سابقة: ' + S.pts + ' نقطة (ستُضاف للفاتورة تلقائياً)' : 'الرصيد المتاح: ' + S.pts + ' نقطة ✅'; calc(); }
+async function findCust() {
+  const q = norm($('cPhone').value); if (!q) return; $('cInfo').textContent = 'بيدوّر...';
+  try { const r = await call('searchCustomer', [q]); const m = (r && r.matches) || [];
+    if (m.length === 1) { setCust(m[0]); toast('لقيت العميل: ' + m[0].name); }
+    else if (m.length > 1) { $('cInfo').textContent = ''; $('cSug').innerHTML = m.map((c, i) => '<div class="item" data-i="' + i + '" style="cursor:pointer"><b>' + esc(c.name) + '</b><span class="mu">' + esc(c.phone) + ' • ' + c.points + ' نقطة</span></div>').join(''); $('cSug').querySelectorAll('[data-i]').forEach(e => e.onclick = () => setCust(m[+e.dataset.i])); }
+    else { S.pts = 0; $('cInfo').textContent = 'عميل جديد، اكتب اسمه'; if (/^[\d+]+$/.test(q)) $('cPhone').value = fmtPhone(q); else { $('cName').value = q; } calc(); }
+  } catch (e) { $('cInfo').textContent = 'تعذر الاتصال'; }
 }
 async function byBarcode(code) {
   code = norm(code); if (!code) return false;
-  const r = await api('products', { bc: code }); if (r.success && r.list && r.list.length) { addCart(r.list[0]); return true; }
+  const p = S.products.find(x => x.code === code || String(x.kw || '').split(/[\s,;|]+/).includes(code));
+  if (p) { addCart(p.code); return true; }
   toast('مش موجود: ' + code); return false;
 }
-/* camera scanner */
-let stream = null, stopFn = null, lastCode = '', lastAt = 0;
-function beep() { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(); o.frequency.value = 1100; o.connect(a.destination); o.start(); setTimeout(() => { o.stop(); a.close(); }, 120); } catch (e) {} try { navigator.vibrate && navigator.vibrate(60); } catch (e) {} }
-async function onCode(code) {
-  const now = Date.now(); if (code === lastCode && now - lastAt < 2500) return; lastCode = code; lastAt = now; beep();
-  $('scanMsg').textContent = 'قرأت: ' + code; const ok = await byBarcode(code); $('scanMsg').textContent = ok ? 'اتضاف ✅ كمّل مسح أو اقفل' : 'مش لاقيه، جرّب تاني';
+function renderPend() { let l = []; try { l = JSON.parse(localStorage.getItem('nf_pend') || '[]'); } catch (e) {} $('pend').innerHTML = l.length ? '⏳ فاتورة معلقة لم تتأكد (' + l.length + ') <button class="btn sec sm" id="retry">إعادة المحاولة</button>' : ''; if (l.length) $('retry').onclick = () => sendOp(l[0]); }
+function pendSet(op) { let l = []; try { l = JSON.parse(localStorage.getItem('nf_pend') || '[]'); } catch (e) {} l = l.filter(x => x.opId !== op.opId); if (op.keep) l.push(op); localStorage.setItem('nf_pend', JSON.stringify(l)); renderPend(); }
+async function submit() {
+  if (S.busy) return; if (!S.cart.length) return toast('السلة فاضية');
+  const isG = $('guest').checked, ph = isG ? '-' : fmtPhone($('cPhone').value), name = $('cName').value.trim(), c = calc();
+  if (!isG && (!ph || ph.replace(/\D/g, '').length < 10)) return toast('اكتب رقم العميل أو اختار بيع نقدي سريع');
+  const raw = norm($('pts').value), coupon = (raw && /[A-Za-z]/.test(raw)) ? raw.toUpperCase().replace(/[^A-Z0-9]/g, '') : S.coupon;
+  const notes = $('notes').value.trim(), paid = isG ? '' : norm($('paid').value);
+  const op = { opId: 'OP' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), args: [ph, JSON.parse(JSON.stringify(S.cart)), c.pts, name, notes, S.name, isG, notes, paid], coupon: coupon, ph: ph, name: name, isG: isG, keep: true, at: Date.now() };
+  pendSet(op); await sendOp(op);
 }
+async function sendOp(op) {
+  S.busy = true; $('submit').disabled = true; $('submit').textContent = 'جاري الحفظ...';
+  try {
+    const r = await call('processSalesInvoice', op.args.concat([op.opId]));
+    if (!r) throw new Error('no reply');
+    if (!r.success && !r.requestSaved && /مشغول/.test(r.message || '')) throw new Error('busy');
+    if (r.success || r.requestSaved) { op.keep = false; pendSet(op); await finish(op, r); }
+    else { op.keep = false; pendSet(op); toast('فشل: ' + (r.message || 'غير معروف')); }
+  } catch (e) { toast('الاتصال ضعيف، الفاتورة معلقة. اضغط إعادة المحاولة (مش هتتكرر)'); }
+  S.busy = false; $('submit').disabled = false; $('submit').textContent = '✅ إتمام الفاتورة';
+}
+async function finish(op, r) {
+  if (r.requestSaved) { toast(r.message || 'اتحفظ كطلب', true); return; }
+  if (op.coupon && !r.duplicate) { try { const q = await call('couponRedeem', [op.coupon, op.ph]); if (q && q.success === false) toast('تنبيه الكوبون: ' + (q.message || '')); } catch (e) {} }
+  const items = op.args[1].map(x => x.name + (x.qty > 1 ? ' x' + x.qty : '')).join('، ');
+  let wa = ''; if (!op.isG && op.ph && op.ph !== '-') { const msg = 'أهلاً ' + (op.name || '') + ' 🧾 فاتورتك رقم ' + (r.invoiceId || '') + ': ' + items + '. الإجمالي ' + (r.netPaid != null ? r.netPaid : r.grossTotal) + ' ج. رصيد نقاطك ' + (r.newTotalPoints != null ? r.newTotalPoints : '') + ' نقطة. شكراً لتعاملك مع نافع ستور 🌟'; wa = '<a class="btn sec sm" target="_blank" rel="noopener" href="https://wa.me/' + waPhone(op.ph) + '?text=' + encodeURIComponent(msg) + '">💬 ابعت الفاتورة واتساب</a>'; }
+  $('done').innerHTML = '<div class="card" style="border-color:var(--ok)"><b>✅ ' + (r.duplicate ? 'الفاتورة اتسجلت قبل كده' : 'تمت الفاتورة') + '</b><div>رقم: ' + esc(r.invoiceId || '') + '</div><div>الصافي: <b>' + esc(r.netPaid != null ? r.netPaid : r.grossTotal) + '</b> ج</div>' + (r.newTotalPoints != null && !op.isG ? '<div>رصيد النقاط الآن: ' + esc(r.newTotalPoints) + '</div>' : '') + '<div style="margin-top:6px">' + wa + '</div></div>';
+  S.cart = []; saveCart(); S.coupon = ''; $('pts').value = ''; $('paid').value = ''; $('notes').value = ''; if (!op.isG) { S.pts = Number(r.newTotalPoints) || 0; $('cInfo').textContent = 'الرصيد المحدث: ' + S.pts + ' نقطة'; }
+  renderCart(); loadProducts();
+}
+async function applyCoupon() {
+  const raw = norm($('pts').value); if (!raw || !/[A-Za-z]/.test(raw)) return; const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, ''); if ($('pts').value !== code) $('pts').value = code; if (code.length < 6) return;
+  const ph = fmtPhone($('cPhone').value); const r = await call('validateCoupon', [code, ph]);
+  if (!r || !r.success) return toast((r && r.message) || 'كود غير صحيح');
+  if (!S.cart.length) return toast('السلة فاضية');
+  let n = 0; S.cart.forEach(it => { if (it.isCustom || !(it.price > 0)) return; const p = S.products.find(x => x.code === it.code), floor = p ? Number(p.minOfferPrice) || 0 : 0, d = Math.min(Math.round(it.price * r.pct) / 100, Math.max(0, it.price - floor)); if (d > (it.discount || 0)) { it.discount = Math.round(d * 100) / 100; n++; } });
+  $('pts').value = ''; if (n) S.coupon = code; saveCart(); renderCart(); toast(n ? '✅ اتطبق خصم ' + r.pct + '% على ' + n + ' صنف' : 'مفيش خصم ينفع');
+}
+let lastCode = '', lastAt = 0, stream = null, stopFn = null;
+function beep() { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(); o.frequency.value = 1100; o.connect(a.destination); o.start(); setTimeout(() => { o.stop(); a.close(); }, 120); } catch (e) {} try { navigator.vibrate && navigator.vibrate(60); } catch (e) {} }
+async function onCode(code) { const now = Date.now(); if (code === lastCode && now - lastAt < 2500) return; lastCode = code; lastAt = now; beep(); $('scanMsg').textContent = 'قرأت: ' + code; const ok = await byBarcode(code); $('scanMsg').textContent = ok ? 'اتضاف ✅ كمّل مسح أو اقفل' : 'مش لاقيه، جرّب تاني'; }
 function loadZX() { return new Promise((res, rej) => { if (window.ZXing) return res(); const s = document.createElement('script'); s.src = 'https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js'; s.onload = res; s.onerror = () => rej(new Error('تعذر تحميل مكتبة المسح')); document.head.appendChild(s); }); }
 async function startScan() {
   $('scan').style.display = 'flex'; $('scanMsg').textContent = 'جاري تشغيل الكاميرا...'; const v = $('vid');
@@ -138,14 +233,17 @@ async function startScan() {
     }
   } catch (e) { $('scanMsg').textContent = (e && e.name === 'NotAllowedError') ? 'اسمح للكاميرا من إعدادات المتصفح' : 'تعذر تشغيل الكاميرا: ' + (e.message || e.name); }
 }
-function stopScan() { try { stopFn && stopFn(); } catch (e) {} stopFn = null; try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {} stream = null; try { const v = $('vid'); v.srcObject = null; } catch (e) {} $('scan').style.display = 'none'; }
+function stopScan() { try { stopFn && stopFn(); } catch (e) {} stopFn = null; try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {} stream = null; try { $('vid').srcObject = null; } catch (e) {} $('scan').style.display = 'none'; }
 $('lgGo').onclick = login; $('lgPin').onkeydown = e => { if (e.key === 'Enter') login(); };
-$('lgOut').onclick = () => logout(false); $('clr').onclick = () => { S.cart = []; saveCart(); renderCart(); };
-$('q').oninput = () => { clearTimeout(qT); qT = setTimeout(() => search($('q').value), 250); };
-$('q').onkeydown = async e => { if (e.key === 'Enter') { const v = $('q').value; if (v && /^[0-9٠-٩]{4,}$/.test(v.trim())) { if (await byBarcode(v)) { $('q').value = ''; search(''); } } } };
-$('scanBtn').onclick = startScan; $('scanX').onclick = stopScan;
+$('lgOut').onclick = () => logout(false); $('clr').onclick = () => { S.cart = []; S.coupon = ''; saveCart(); renderCart(); };
+$('q').oninput = () => search();
+$('q').onkeydown = async e => { if (e.key === 'Enter') { const v = $('q').value; if (v && /^[0-9٠-٩]{4,}$/.test(v.trim())) { if (await byBarcode(v)) { $('q').value = ''; search(); } } } };
+$('cFind').onclick = findCust; $('cPhone').onkeydown = e => { if (e.key === 'Enter') findCust(); };
+$('guest').onchange = () => { $('custBox').style.display = $('guest').checked ? 'none' : ''; if ($('guest').checked) S.pts = 0; calc(); };
+$('pts').oninput = () => { calc(); }; $('pts').onchange = applyCoupon; $('pts').onblur = applyCoupon; $('paid').oninput = calc;
+$('submit').onclick = submit; $('scanBtn').onclick = startScan; $('scanX').onclick = stopScan;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-if (S.token) enter(); else show('login');
+if (S.token) { S.settings = {}; enter(); } else show('login');
 </script>
 </body>
 </html>
