@@ -244,6 +244,9 @@ $('submit').onclick = submit; $('scanBtn').onclick = startScan; $('scanX').oncli
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 if (S.token) { S.settings = {}; enter(); } else show('login');
 </script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<script src="receipt.js"></script>
 <script src="stage3.js"></script>
 </body>
 </html>
