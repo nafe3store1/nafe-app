@@ -1,14 +1,3 @@
-  function suggestPurchaseProduct() {
-    const q = (($('purItemName').value || '').trim() || ($('purItemCode').value || '').trim()).toLowerCase(), box = $('purProdSuggestions');
-    if (q.length < 2) { box.style.display = 'none'; return; }
-    const m = STATE.products.filter(p => p.name.toLowerCase().includes(q) || p.code.includes(q)).slice(0, 6);
-    const h = (STATE.hist || []).map((x, i) => ({ x, i })).filter(o => o.x.name.toLowerCase().includes(q)).slice(0, 4);
-    if (!m.length && !h.length) { box.style.display = 'none'; return; }
-    box.innerHTML = m.map(p => `<div class="ac-item" onclick="pickPurProd('${jsAttr(p.code)}')"><span>${esc(p.name)}</span><small style="color:var(--gold);">#${esc(p.code)}</small></div>`).join('') + h.map(o => `<div class="ac-item" onclick="pickPurHist(${o.i})"><span>${esc(o.x.name)}</span><small style="color:var(--gold);">من السجل${o.x.buy ? ' • شراء ' + o.x.buy : ''}${o.x.sell ? ' • بيع ' + o.x.sell : ''}</small></div>`).join('');
-    box.style.display = 'block';
-  }
-  function pickPurHist(i) { const x = (STATE.hist || [])[i]; if (x) { $('purItemCode').value = ''; $('purItemName').value = x.name; $('purItemCat').value = x.category || ''; $('purItemBuy').value = x.buy || ''; $('purItemSell').value = x.sell || ''; } $('purProdSuggestions').style.display = 'none'; }
-  function pickPurProd(code) { const p = STATE.products.find(x => x.code === code); if (p) { $('purItemCode').value = p.code; $('purItemName').value = p.name; $('purItemCat').value = p.category; $('purItemBuy').value = p.buyPrice || 0; $('purItemSell').value = p.retailPrice || 0; } $('purProdSuggestions').style.display = 'none'; }
   function addPurchaseItem() {
     const n = $('purItemName').value.trim(); if (!n) return toast('اكتب اسم الصنف', true);
     STATE.purItems.push({ code: $('purItemCode').value.trim(), name: n, category: ($('purItemCat').value || '').trim() || 'عام', qty: parseInt($('purItemQty').value, 10) || 1, buyPrice: parseFloat($('purItemBuy').value) || 0, retailPrice: parseFloat($('purItemSell').value) || 0 });
@@ -405,10 +394,32 @@
   async function cpPngAll() { const ix = cpActiveIdx_(); if (!ix.length) return toast('مفيش كوبونات شغالة', true); for (const i of ix) { cpSaveImg(i); await new Promise(r => setTimeout(r, 500)); } }
   function downloadCouponPng() { const k = STATE.lastCoupon; if (!k) return; const cv = buildCouponCanvas(k), a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = 'coupon_' + k.code + '.png'; a.click(); cv.width = cv.height = 0; }
   async function redeemInputCheck() {
-    const el = $('posRedeemPts'); let v = String(el.value || '').trim(); if (!/[A-Za-z]/.test(v)) { renderCart(); return; } v = v.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (el.value !== v) el.value = v;
-    if (v.length < 6) return; const ph = formatPhoneClient($('posCustPhone').value.trim()), r = await runServer('validateCoupon', v, ph, cartPreTotal_(), STATE.password);
+    const el = $('posRedeemPts'); let v = String(el.value || '').trim(); if (!/[A-Za-z]/.test(v)) { renderCart(); return; }
+    el.value = ''; toast('الكوبون له خانة لوحده فوق (🎟️ كود كوبون). هنا نقاط بس', true); renderCart(); }
+  function couponFromScan_(raw) {
+    const t = String(raw || '').trim(); if (!t) return '';
+    let m = t.match(/[?&]cpn=([A-Za-z0-9]+)/); if (m) return m[1].toUpperCase();
+    m = t.match(/[?&]c=([A-Za-z]{3}\d{4})\b/); if (m) return m[1].toUpperCase();
+    if (/^https?:/i.test(t)) return '';
+    if (/^INV-/i.test(t)) return '';
+    const u = t.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!/^[A-Z0-9]{6,12}$/.test(u) || !/[A-Z]/.test(u)) return '';
+    const isP = (STATE.products || []).some(p => String(p.code).toUpperCase() === u || (p.serial && String(p.serial).toUpperCase() === u) || (p.kw && String(p.kw).toUpperCase().split(/[,،;\s]+/).indexOf(u) > -1));
+    return isP ? '' : u;
+  }
+  async function applyCouponCode_(raw) {
+    let v = couponFromScan_(raw) || String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); const box = $('posCouponCode'); if (box) box.value = v;
+    if (v.length < 6) return toast('اكتب كود الكوبون كامل', true);
+    if (!STATE.cart.length) return toast('ضيف أصناف للسلة الأول وبعدين طبّق الكوبون', true);
+    if (STATE.couponUsed) return toast('فيه عرض متطبق على الفاتورة دي (' + STATE.couponUsed + '). عرض واحد بس للفاتورة. فضّي السلة لو عايز تغيّره', true);
+    const ph = formatPhoneClient($('posCustPhone').value.trim()), r = await runServer('validateCoupon', v, ph, cartPreTotal_(), STATE.password);
     if (!r || !r.success) { toast((r && r.message) || 'كود غير صحيح', true); return; }
-    el.value = '0'; if (Number(r.cap) > 0 && Number(r.pct) > 0) applyAmt(Number(r.disc) > 0 ? Number(r.disc) : Math.floor(Math.min(cartPreTotal_() * Number(r.pct) / 100, Number(r.cap))), v.toUpperCase()); else if (Number(r.amt) > 0) applyAmt(Number(r.amt), v.toUpperCase()); else applyPct(r.pct, v.toUpperCase()); }
+    if (STATE.couponUsed) return toast('فيه عرض متطبق بالفعل. عرض واحد بس للفاتورة', true);
+    let amt = 0, pc = 0; if (Number(r.cap) > 0 && Number(r.pct) > 0) amt = Number(r.disc) > 0 ? Number(r.disc) : Math.floor(Math.min(cartPreTotal_() * Number(r.pct) / 100, Number(r.cap))); else if (Number(r.amt) > 0) amt = Number(r.amt); else pc = Number(r.pct) || 0;
+    const lines = STATE.cart.map(it => ({ code: it.code, qty: it.qty, price: it.price, discount: it.discount || 0, isCustom: !!it.isCustom })), pl = await runServer('offerApply', lines, amt, pc, STATE.password);
+    if (!pl || !pl.success) return toast((pl && pl.message) || 'مفيش خصم ينفع', true);
+    pl.discounts.forEach((d, k) => { if (STATE.cart[k]) STATE.cart[k].discount = d; }); STATE.couponUsed = v; renderCart(); toast('✅ اتطبق خصم عرض ' + pl.given + ' ج (حد العرض = الأشد من حد الصنف وسعر الشراء +10%)');
+    if (STATE.couponUsed && box) box.value = v + ' ✅'; }
   function openCountForm() { STATE.count = {}; openModal('🧮 جرد بالباركود', '<div class="form-row"><label>الكود أو الباركود (Enter يزود 1)</label><input type="text" id="ctCode" onkeydown="if(event.key===\'Enter\'){countAdd();}"></div><div id="ctList"></div><div id="ctBtn"></div><div style="font-size:12px;color:var(--muted);margin-top:6px;">الجرد مش بيغير حاجة إلا لما تضغط تطبيق الفروقات (للأدمن). كل تعديل بيتسجل في شيت سجل الجرد.</div>'); setTimeout(() => $('ctCode') && $('ctCode').focus(), 100); }
   function countAdd() { const code = $('ctCode').value.trim(); if (!code) return; const p = STATE.products.find(x => x.code.toLowerCase() === code.toLowerCase()); if (!p) { toast('كود غير موجود', true); } else { STATE.count[p.code] = (STATE.count[p.code] || 0) + 1; } $('ctCode').value = ''; countRender(); }
   function countSet(k, v) { STATE.count[k] = Math.max(0, parseInt(v, 10) || 0); countRender(); }
