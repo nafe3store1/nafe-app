@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>نافع ستور - NAFE3.STORE</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" defer></script>
+  <style>
+    :root { --bg:#0b1120; --surface:#111827; --surface-2:#1e293b; --border:#334155; --primary:#1d4ed8; --gold:#f59e0b; --text:#f8fafc; --muted:#94a3b8; --success:#10b981; --danger:#ef4444; --radius:12px; }
+    * { box-sizing:border-box; margin:0; padding:0; font-family:'Segoe UI',Tahoma,Arial,sans-serif; }
+    html,body { width:100%; max-width:100vw; overflow-x:hidden; background:var(--bg); color:var(--text); min-height:100vh; display:flex; flex-direction:column; }
+    ::-webkit-scrollbar { width:5px; height:5px; } ::-webkit-scrollbar-track { background:var(--bg); } ::-webkit-scrollbar-thumb { background:var(--border); border-radius:4px; }
+    body.saving .modal-box button { pointer-events:none; opacity:.6; }
+    #loader { position:fixed; inset:0; background:rgba(11,17,32,.85); z-index:9999; display:none; align-items:center; justify-content:center; flex-direction:column; gap:10px; }
+    .spinner { width:36px; height:36px; border:4px solid var(--border); border-top-color:var(--gold); border-radius:50%; animation:spin .65s linear infinite; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    #toast { position:fixed; bottom:20px; left:16px; right:16px; max-width:440px; margin:0 auto; background:var(--surface-2); border-right:4px solid var(--gold); color:#fff; padding:13px 16px; border-radius:10px; box-shadow:0 10px 25px rgba(0,0,0,.6); z-index:10000; display:none; font-size:14px; font-weight:600; text-align:center; }
+    #loginScreen { position:fixed; inset:0; background:radial-gradient(circle at top,#1e3a8a 0%,#0b1120 75%); z-index:5000; display:flex; align-items:center; justify-content:center; padding:16px; }
+    .login-card { background:var(--surface); border:1px solid var(--border); border-top:4px solid var(--gold); border-radius:16px; padding:28px 24px; width:100%; max-width:390px; text-align:center; box-shadow:0 20px 40px rgba(0,0,0,.6); }
+    .login-card h1 { color:var(--gold); font-size:24px; margin-bottom:6px; } .login-card p { color:var(--muted); font-size:13px; margin-bottom:22px; }
+    input,select,textarea { width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:10px 12px; border-radius:8px; font-size:14px; outline:none; transition:.15s; }
+    input:focus,select:focus,textarea:focus { border-color:var(--gold); }
+    label { display:block; font-size:12px; color:var(--muted); margin-bottom:5px; font-weight:600; }
+    .btn { padding:10px 14px; border:1px solid var(--border); border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; transition:.12s; display:inline-flex; align-items:center; justify-content:center; gap:6px; color:#fff; background:var(--surface-2); white-space:nowrap; text-decoration:none; }
+    .btn:active { transform:scale(.97); } .btn-primary { background:var(--primary); border-color:var(--primary); } .btn-gold { background:var(--gold); color:#0b1120; border-color:var(--gold); }
+    .btn-success { background:var(--success); color:#0b1120; border-color:var(--success); } .btn-danger { background:var(--danger); border-color:var(--danger); }
+    .btn-sm { padding:6px 10px; font-size:12px; } .w-100 { width:100%; }
+    header { background:var(--surface); border-bottom:1px solid var(--border); padding:10px 16px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; position:sticky; top:0; z-index:100; }
+    .brand { display:flex; align-items:center; gap:8px; }
+    .brand-badge { background:linear-gradient(135deg,var(--primary),#1e40af); border:1px solid var(--gold); color:var(--gold); font-weight:800; padding:5px 10px; border-radius:8px; font-size:13px; }
+    .brand-sub { font-size:11px; color:var(--muted); } .header-actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+    .shift-pill { padding:5px 11px; border-radius:20px; font-size:12px; font-weight:700; cursor:pointer; }
+    .shift-open { background:rgba(16,185,129,.15); color:var(--success); border:1px solid var(--success); }
+    .shift-closed { background:rgba(239,68,68,.15); color:var(--danger); border:1px solid var(--danger); }
+    nav { display:none; position:fixed; top:64px; right:8px; width:min(270px,92vw); max-height:78vh; overflow-y:auto; background:var(--surface); border:1px solid var(--gold); border-radius:12px; padding:6px; flex-direction:column; gap:2px; z-index:1500; box-shadow:0 12px 32px rgba(0,0,0,.7); }
+    nav.open { display:flex; }
+    nav .nav-btn { display:block; width:100%; text-align:right; padding:11px 12px; font-size:14px; }
+    .brand-badge, #hdrStoreName { cursor:pointer; user-select:none; }
+    .brand-badge::after { content:' ▾'; }
+    #hdrStoreName.spin { opacity:.5; }
+    .nav-btn { background:transparent; border:1px solid transparent; color:var(--muted); padding:8px 12px; border-radius:8px; cursor:pointer; font-size:13px; font-weight:600; white-space:nowrap; }
+    .nav-btn.active { background:var(--primary); color:#fff; border-color:var(--gold); }
+    main { flex:1; padding:12px; max-width:1440px; width:100%; margin:0 auto; }
+    .tab-pane { display:none; } .tab-pane.active { display:block; }
+    .grid-2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:12px; }
+    .grid-4 { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-bottom:14px; }
+    @media (min-width:768px) { .grid-4 { grid-template-columns:repeat(4,1fr); } }
+    .pos-layout { display:grid; grid-template-columns:1.25fr 1fr; gap:14px; }
+    @media (max-width:960px) { .pos-layout { grid-template-columns:1fr; } }
+    .card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:12px; margin-bottom:12px; overflow:hidden; }
+    .card-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; padding-bottom:8px; border-bottom:1px solid var(--border); flex-wrap:wrap; gap:8px; }
+    .card-title { font-size:15px; font-weight:700; color:var(--gold); }
+    .stat-card { background:var(--surface); border:1px solid var(--border); border-right:4px solid var(--gold); border-radius:var(--radius); padding:10px; }
+    .stat-label { font-size:11px; color:var(--muted); margin-bottom:4px; } .stat-val { font-size:16px; font-weight:800; color:var(--text); }
+    .prod-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; max-height:360px; overflow-y:auto; }
+    @media (min-width:600px) { .prod-grid { grid-template-columns:repeat(auto-fill,minmax(145px,1fr)); max-height:480px; } }
+    .prod-item { background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:9px; cursor:pointer; display:flex; flex-direction:column; justify-content:space-between; }
+    .prod-item:hover { border-color:var(--gold); } .prod-item.out-of-stock { opacity:.48; border-color:var(--danger); }
+    .prod-code { font-size:10px; color:var(--gold); font-weight:700; } .prod-name { font-size:13px; font-weight:600; margin:4px 0; line-height:1.3; }
+    .prod-price { font-size:14px; font-weight:800; color:var(--success); } .prod-stock { font-size:11px; color:var(--muted); }
+    .table-wrap { width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    table { width:100%; border-collapse:collapse; font-size:12px; }
+    th,td { padding:7px 6px; text-align:right; border-bottom:1px solid var(--border); }
+    th { background:var(--surface-2); color:var(--gold); font-weight:700; white-space:nowrap; }
+    .table-wrap td { white-space:nowrap; vertical-align:middle; line-height:1.4; }
+    .table-wrap td .clamp { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; white-space:normal; min-width:90px; max-width:260px; overflow-wrap:anywhere; word-break:normal; line-height:1.4; cursor:pointer; }
+    .table-wrap td .clamp.open { -webkit-line-clamp:unset; max-width:none; }
+    .table-wrap td .badge, .table-wrap td small { white-space:nowrap; display:inline-block; }
+    .table-wrap tbody tr:nth-child(even) td { background:rgba(255,255,255,.02); }
+    .table-wrap td.flex-gap .btn { margin:1px 2px; white-space:nowrap; }
+    @media (max-width:600px) {
+      #salesTableBody, #customersTableBody, #suppliersTableBody { display:block; }
+      #salesTableBody tr, #customersTableBody tr, #suppliersTableBody tr { display:flex; flex-wrap:wrap; align-items:center; gap:2px 12px; padding:8px 4px; border-bottom:1px solid var(--border); }
+      #salesTableBody td, #customersTableBody td, #suppliersTableBody td { border:0; padding:1px 2px; background:none!important; }
+      #salesTableBody td .clamp, #customersTableBody td .clamp { max-width:none; }
+      #salesTable thead, #customersTable thead, #suppliersTable thead { display:none; }
+      #salesTableBody td:nth-child(3), #customersTableBody td:nth-child(5), #salesTableBody td:last-child, #customersTableBody td:last-child, #suppliersTableBody td:last-child { flex-basis:100%; }
+      #salesTableBody td:nth-child(5) { font-size:15px; margin-inline-start:auto; }
+      #salesTableBody td:nth-child(6)::before { content:'الدرج: '; color:var(--muted); }
+      #suppliersTableBody td:nth-child(3)::before { content:'الديون: '; color:var(--muted); }
+      #suppliersTableBody td:nth-child(4)::before { content:'المسدد: '; color:var(--muted); }
+      #suppliersTableBody td:nth-child(5)::before { content:'المتبقي: '; color:var(--muted); }
+    }
+    @media (max-width:600px) {
+      header { padding:8px 12px; } .header-actions { width:100%; justify-content:space-between; }
+      #cartTableBody td:first-child { max-width:95px; white-space:normal; word-break:break-word; font-size:12px; line-height:1.2; }
+      #cartTableBody input[type="number"] { width:42px!important; padding:4px 2px!important; text-align:center; font-size:12px; }
+      #cartTableBody .btn-sm { padding:4px 7px; font-size:11px; }
+    }
+    .ac-wrap { position:relative; flex:1; min-width:150px; }
+    .ac-list { display:none; position:absolute; right:0; left:0; top:100%; background:var(--surface); border:1px solid var(--gold); border-radius:8px; max-height:200px; overflow-y:auto; z-index:600; box-shadow:0 10px 25px rgba(0,0,0,.7); margin-top:4px; }
+    .ac-item { padding:8px 12px; border-bottom:1px solid var(--border); cursor:pointer; display:flex; justify-content:space-between; align-items:center; font-size:13px; }
+    .ac-item:hover { background:var(--surface-2); }
+    .badge { padding:3px 7px; border-radius:6px; font-size:11px; font-weight:700; }
+    .badge-ok { background:rgba(16,185,129,.15); color:var(--success); } .badge-warn { background:rgba(245,158,11,.15); color:var(--gold); } .badge-err { background:rgba(239,68,68,.15); color:var(--danger); }
+    .modal-backdrop { position:fixed; inset:0; background:rgba(0,0,0,.82); z-index:2000; display:none; align-items:center; justify-content:center; padding:10px; }
+    .modal-box { background:var(--surface); border:1px solid var(--gold); border-radius:14px; padding:16px; width:100%; max-width:560px; max-height:92vh; overflow-y:auto; }
+    .modal-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; border-bottom:1px solid var(--border); padding-bottom:8px; }
+    .form-row { margin-bottom:10px; } .flex-gap { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+    .chat-box { background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:10px; max-height:220px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; margin-bottom:8px; }
+    .chat-msg { background:var(--surface-2); padding:8px 10px; border-radius:8px; border-right:3px solid var(--primary); font-size:13px; }
+    .chat-msg.mine { border-right-color:var(--gold); background:rgba(245,158,11,.08); }
+    .ext-link-row { background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:10px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+  </style>
+</head>
+<body>
+
+<div id="saveChip" style="display:none;position:fixed;bottom:14px;left:14px;z-index:9998;background:#1f2937;color:#fff;border:1px solid var(--gold);border-radius:20px;padding:8px 14px;font-size:13px;box-shadow:0 2px 10px rgba(0,0,0,.4);pointer-events:none;"></div>
+<div id="loader"><div class="spinner"></div><div id="loaderText">جاري المعالجة...</div></div>
+<div id="toast"></div>
+
+<div id="loginScreen">
+  <div class="login-card">
+    <h1 id="loginStoreName">نافع ستور</h1>
+    <p id="loginStoreSub">نافع مكان تثق به • نظام الإدارة ونقاط البيع</p>
+    <div class="form-row" style="text-align:right;"><label>اسم الموظف / الكاشير</label><select id="loginUserSelect"><option value="المدير العام">المدير العام</option></select></div>
+    <div class="form-row" style="text-align:right;"><label>كلمة المرور</label><input type="password" id="loginPassInput" placeholder="••••" onkeydown="if(event.key==='Enter') doLogin()"></div>
+    <button class="btn btn-gold w-100" onclick="doLogin()">تسجيل الدخول 🚀</button>
+  </div>
+</div>
+
+<header>
+  <div class="brand">
+    <div class="brand-badge" id="hdrBrandBadge" onclick="toggleMenu(event)">NAFE3.STORE</div>
+    <div><div style="font-weight:700;font-size:14px;" id="hdrStoreName" onclick="refreshInPage()">نافع ستور</div><div class="brand-sub" id="hdrUserInfo" onclick="refreshInPage()">مرحباً بك</div></div>
+  </div>
+  <div class="header-actions">
+    <div class="shift-pill" style="cursor:pointer;" onclick="openQuick()">⚡ كاشير</div><div class="shift-pill" style="cursor:pointer;" onclick="openMyPay()">💰 راتبي</div><div id="owedBell" class="shift-pill" style="display:none;cursor:pointer;" onclick="openOwed()">💸 <span id="owedCnt">0</span></div><div id="reqBell" class="shift-pill" style="display:none;cursor:pointer;" onclick="openReqMatches()">🙋 <span id="reqCnt">0</span></div><div id="smartBell" class="shift-pill admin-only" style="display:none;cursor:pointer;" onclick="openSmartPanel()">🔔 <span id="smartCnt">0</span></div><div id="shiftBadge" class="shift-pill shift-closed" onclick="openShiftModal()">🔴 المحل مقفول</div>
+    <button class="btn btn-sm admin-only" onclick="quickBackup()">💾 نسخة سحابية</button>
+    <button class="btn btn-danger btn-sm" onclick="doLogout()">خروج</button>
+  </div>
+</header>
+<div id="topBar" style="display:none;font-size:13px;font-weight:700;text-align:center;"><div id="tbCards" style="display:none;gap:8px;overflow-x:auto;padding:8px;align-items:flex-start;"></div><div id="tbUrgent" class="admin-only" style="background:#7f1d1d;color:#fff;padding:6px 10px;display:none;"></div></div>
+
+<nav id="mainNav">
+  <button class="nav-btn active" onclick="switchTab('pos',this)">🛒 نقطة البيع</button>
+  <button class="nav-btn" onclick="switchTab('sales',this)">📊 المبيعات والفواتير</button>
+  <button class="nav-btn" onclick="switchTab('inventory',this)">📦 المخزن</button>
+  <button class="nav-btn admin-only" onclick="switchTab('purchases',this)">📥 المشتريات</button>
+  <button class="nav-btn" onclick="switchTab('cash',this)">💳 الكاش وفوري</button>
+  <button class="nav-btn" onclick="switchTab('customers',this)">👥 العملاء</button>
+  <button class="nav-btn admin-only" onclick="switchTab('suppliers',this)">🏢 الموردين</button>
+  <button class="nav-btn admin-only" onclick="switchTab('profits',this)">💹 الأرباح</button>
+  <button class="nav-btn admin-only" id="navReq" onclick="switchTab('requests',this)">📋 الطلبات <span id="reqBadge" style="display:none;background:#e53935;color:#fff;border-radius:10px;padding:0 6px;font-size:.75em;margin-right:4px;">0</span></button>
+  <button class="nav-btn" onclick="switchTab('shortages',this)">⚠️ النواقص</button>
+  <button class="nav-btn" onclick="switchTab('notes',this)">💬 الملاحظات</button>
+  <button class="nav-btn admin-only" onclick="switchTab('coupons',this)">🎟️ الكوبونات</button>
+  <button class="nav-btn admin-only" onclick="switchTab('admin',this)">⚙️ الإدارة</button>
+</nav>
+
+<main>
+  <section id="tab-pos" class="tab-pane active">
+    <div class="pos-layout">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">الأصناف والباركود</span>
+          <div class="flex-gap">
+            <button class="btn btn-sm" id="posProdTgl" onclick="posProdToggle()">🔼 إخفاء المنتجات</button><button class="btn btn-sm" id="posScoreSort" onclick="posScoreSortToggle()" style="display:none;">⭐ ترتيب بالدرجة</button>
+            <button class="btn btn-sm btn-gold" onclick="openQrNafe()">📷 مسح باركود</button>
+            <button class="btn btn-sm btn-primary" onclick="openCustomItemModal()">+ صنف حر</button>
+            <button class="btn btn-sm btn-danger" onclick="openExpenseModal()">- صادر</button>
+          </div>
+        </div>
+        <div id="posProdBody">
+        <div class="flex-gap" style="margin-bottom:10px;">
+          <div class="ac-wrap"><input type="text" id="posSearch" placeholder="ابحث بالاسم أو الكود..." onkeydown="if(event.key==='Enter'){posInvoiceEnter()}" oninput="posProdShow_();renderPosProducts();suggestPosProducts();" autocomplete="off"><div class="ac-list" id="posProdSuggestions"></div></div>
+          <select id="posCatFilter" onchange="renderPosProducts()" style="width:auto;min-width:110px;"><option value="all">كل الأقسام</option></select>
+        </div>
+        <div class="prod-grid" id="posProductsGrid"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><span class="card-title">فاتورة البيع</span><span><button class="btn btn-sm" onclick="openMyReqs()">📝 طلباتي</button> <button class="btn btn-sm btn-danger" onclick="clearCart()">تفريغ</button></span></div>
+        <div class="flex-gap" style="margin-bottom:8px;">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--gold);"><input type="checkbox" id="posGuestCheck" checked onchange="toggleGuestFields()" style="width:auto;">بيع نقدي سريع (بدون بيانات عميل)</label>
+        </div>
+        <div id="posCustomerBox" style="display:none;background:var(--surface-2);padding:10px;border-radius:8px;margin-bottom:10px;">
+          <input type="hidden" id="posCustSearch"><div id="posCustSuggestions" style="display:none;"></div>
+          <div class="flex-gap" style="margin-bottom:6px;"><input type="text" id="posCustPhone" onkeydown="posCustEnter(event)" oninput="custHintSoon();suggestPosCustomersFrom(this.value,'posCustSug2')" autocomplete="off" placeholder="رقم الهاتف (01xxxxxxxxx)" style="flex:1;"><input type="text" id="posCustName" onkeydown="posCustEnter(event)" placeholder="اسم العميل" oninput="suggestPosCustomersFrom(this.value,'posCustSug2')" autocomplete="off" style="flex:1.2;"></div><div class="ac-wrap" style="width:100%;"><div class="ac-list" id="posCustSug2"></div></div><div style="margin-bottom:6px;"><input type="text" id="posCustNote" placeholder="🗒️ ملاحظة عميل (داخلية، للنظام بس، مش بتظهر له)" maxlength="500" style="width:100%;"><div id="posCustFile" style="font-size:12px;line-height:1.8;"></div><div id="posCustNotes"></div></div>
+          <div class="flex-gap" style="margin-bottom:6px;">
+            <div style="flex:1;"><label>خصم نقاط أو كود كوبون (لو أكبر من رصيده يُسجل بالسالب)</label><input type="text" id="posRedeemPts" placeholder="0 أو كود كوبون" inputmode="text" autocapitalize="characters" autocomplete="off" value="0" onfocus="if(this.value==='0')this.value=''" onblur="if(this.value==='')this.value='0'" oninput="redeemInputCheck()"></div>
+            <div style="flex:1;"><label>المدفوع فعلياً (ج.م) - لباقي الحساب أو الآجل</label><input type="number" id="posAmountPaid" placeholder="اتركه فارغاً للدفع الكامل" step="0.5" oninput="renderCart()"></div>
+          </div>
+          <div id="posCustPtsHint" style="font-size:11px;color:var(--gold);"></div>
+          <div id="posPaymentCalcHint" style="font-size:11px;color:var(--success);margin-top:3px;"></div>
+        </div>
+        <div class="table-wrap" style="max-height:230px;overflow-y:auto;margin-bottom:10px;">
+          <table><thead><tr><th>الصنف</th><th>السعر</th><th>كمية</th><th>خصم</th><th>الإجمالي</th><th></th></tr></thead><tbody id="cartTableBody"></tbody></table>
+        </div>
+        <div class="form-row"><input type="text" id="posNotes" placeholder="ملاحظة لطيفة أو ضمان (مثلاً: ضمان شهر)..."></div>
+        <div style="background:var(--bg);padding:10px 14px;border-radius:8px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;">
+          <span style="color:var(--muted);">الصافي المطلوب:</span><span style="font-size:20px;font-weight:800;color:var(--gold);" id="cartNetTotal">0.00 ج.م</span>
+        </div>
+        <button class="btn btn-success w-100" style="padding:13px;font-size:15px;" onclick="submitInvoice()">إتمام وعرض الإيصال الحراري PNG ✅</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-sales" class="tab-pane">
+    <div class="grid-4">
+      <div class="stat-card"><div class="stat-label">إجمالي المبيعات</div><div class="stat-val" id="stTotalSales">0 ج.م</div></div>
+      <div class="stat-card"><div class="stat-label">المصروفات والصادر</div><div class="stat-val" style="color:var(--danger);" id="stTotalExp">0 ج.م</div></div>
+      <div class="stat-card"><div class="stat-label">صافي الفترة</div><div class="stat-val" style="color:var(--success);" id="stNetSales">0 ج.م</div></div>
+      <div class="stat-card"><div class="stat-label">رصيد الدرج الفعلي</div><div class="stat-val" style="color:var(--gold);" id="stDrawerCash">0 ج.م</div></div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">سجل المبيعات والفواتير والمرتجعات</span>
+        <div class="flex-gap">
+          <input type="text" id="salesFilterInput" placeholder="بحث شامل في كل الفواتير..." oninput="handleGlobalSalesSearch(this.value)" style="width:230px;"><label style="font-size:12px;cursor:pointer;white-space:nowrap;color:#e2e8f0;display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" class="incArchCb" onchange="setIncArch(this.checked)"> 🗄️ تضمين الأرشيف</label>
+          <button class="btn btn-sm btn-gold" onclick="openBarcodeScanner('sales')">📷 باركود الفاتورة</button>
+          <select id="salesPeriod" onchange="$('salesFilterInput').value='';loadSalesData(true);" style="width:auto;"><option value="today">اليوم</option><option value="month">هذا الشهر</option><option value="year">هذا العام</option><option value="all">الكل</option></select>
+          <button class="btn btn-sm btn-primary" onclick="loadSalesData(true)">تحديث</button>
+        </div>
+      </div>
+      <div class="table-wrap"><table id="salesTable"><thead><tr><th>التاريخ</th><th>الفاتورة</th><th>البيان</th><th>العميل</th><th>المبلغ</th><th>الدرج</th><th>إجراءات</th></tr></thead><tbody id="salesTableBody"></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="tab-inventory" class="tab-pane">
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">إدارة الأصناف والمخزون</span>
+        <div class="flex-gap"><input type="text" id="invSearch" placeholder="بحث بالاسم أو الكود..." oninput="renderInventoryTable()" style="width:200px;"><select id="invSort" onchange="renderInventoryTable()" style="width:auto;"><option value="">ترتيب: افتراضي</option><option value="desc">السعر: من الأعلى للأقل</option><option value="asc">السعر: من الأقل للأعلى</option></select><button class="btn btn-sm btn-gold" onclick="openProductModal()">+ صنف جديد</button></div>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>الكود</th><th>القسم</th><th>اسم الصنف</th><th class="admin-only">الشراء</th><th>البيع</th><th>المحل</th><th>المستودع</th><th>إجراءات</th></tr></thead><tbody id="inventoryTableBody"></tbody></table></div>
+    </div>
+    <div style="margin-top:14px;">
+    <div class="card" id="empCardInv">
+      <div class="card-header"><span class="card-title">📥 إضافة فاتورة (على مورد أو على المحل)</span><span id="empPermInv" style="font-size:.8em;"></span></div>
+      <div style="padding:10px;">
+        <label>الفاتورة على:</label><select id="empSup"></select>
+        <div id="empInvRows"></div>
+        <button class="btn btn-sm" onclick="addEmpInvRow()">➕ صنف</button>
+        <input type="text" id="empInvNote" placeholder="ملاحظة (اختياري)" style="margin-top:8px;">
+        <button class="btn btn-primary w-100" style="margin-top:8px;" onclick="submitEmpInvoice()">حفظ الفاتورة</button>
+        <div style="font-size:.8em;opacity:.7;margin-top:6px;">اكتب سعر الشراء من ورقة الفاتورة. الصنف الجديد يحتاج سعر بيع. البضاعة تدخل الرف فوراً والمدير يراجع.</div>
+      </div>
+    </div>
+    <div class="card" id="empCardGds" style="margin-top:14px;">
+      <div class="card-header"><span class="card-title">🛍️ أخذ بضاعة على حسابي</span><span id="empPermGds" style="font-size:.8em;"></span></div>
+      <div style="padding:10px;"><select id="empGCode"></select><input type="number" id="empGQty" min="1" value="1" placeholder="الكمية"><input type="text" id="empGNote" placeholder="ملاحظة (اختياري)"><button class="btn btn-primary w-100" style="margin-top:8px;" onclick="submitEmpGoods()">تسجيل على حسابي</button></div>
+    </div>
+    </div>
+  </section>
+
+  <section id="tab-purchases" class="tab-pane">
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header"><span class="card-title">تسجيل فاتورة مشتريات</span><button class="btn btn-sm btn-gold" onclick="openBarcodeScanner('purchase')">📷 مسح كود الصنف</button></div>
+        <div class="form-row"><label>المورد</label><div class="ac-wrap"><input type="text" id="purSupplierInput" value="مورد بضاعة نقدي" oninput="suggestSuppliers('purSupplierInput','purSupSuggestions')" autocomplete="off"><div class="ac-list" id="purSupSuggestions"></div></div></div>
+        <div class="form-row"><label>طريقة الدفع</label><select id="purPayType" onchange="purPayChange()"><option value="cash">نقدي (مدفوعة بالكامل)</option><option value="credit">آجل على المورد (دين عليك)</option><option value="partial">جزئي (مدفوع جزء والباقي دين)</option></select></div>
+        <div class="form-row" id="purPaidRow" style="display:none;"><label>المبلغ المدفوع الآن</label><input type="number" id="purPaidAmt" placeholder="المدفوع الآن" oninput="purPayChange()"></div>
+        <div class="form-row" id="purSrcRow"><label>الدفع من</label><select id="purPaySrc"><option value="none">بدون خصم من الحسابات (تسجيل فقط)</option></select></div>
+        <div id="purPayHint" style="font-size:12px;color:var(--gold);margin-bottom:8px;"></div>
+        <div class="form-row"><label>وجهة البضاعة</label><select id="purDest"><option value="shop">المحل (الرف) 🏬</option><option value="warehouse">المستودع (المخزن) 📦</option></select></div>
+        <div class="form-row">
+          <label>إضافة صنف للفاتورة</label>
+          <div class="flex-gap" style="margin-bottom:6px;">
+            <input type="text" id="purItemCode" placeholder="الكود (أو امسح بالكاميرا)" style="flex:1;" oninput="suggestPurchaseProduct()" autocomplete="off">
+            <div class="ac-wrap" style="flex:2;"><input type="text" id="purItemName" placeholder="اسم الصنف (تخمين تلقائي)..." oninput="suggestPurchaseProduct()" autocomplete="off"><div class="ac-list" id="purProdSuggestions"></div></div>
+          </div>
+          <div class="flex-gap">
+            <input type="text" id="purItemCat" list="purCatList" placeholder="القسم (اختر أو اكتب جديد)" autocomplete="off" style="flex:1;"><datalist id="purCatList"></datalist>
+            <input type="number" id="purItemQty" placeholder="كمية" value="1" min="1" style="flex:.7;"><input type="number" id="purItemBuy" placeholder="شراء" style="flex:.8;"><input type="number" id="purItemSell" placeholder="بيع" style="flex:.8;">
+            <button class="btn btn-primary" onclick="addPurchaseItem()">+</button>
+          </div>
+        </div>
+        <div class="table-wrap" style="margin-bottom:10px;"><table><thead><tr><th>الصنف</th><th>كمية</th><th>شراء</th><th>بيع</th><th></th></tr></thead><tbody id="purItemsBody"></tbody></table></div>
+        <div class="form-row"><input type="text" id="purNotes" placeholder="ملاحظات الفاتورة..."></div>
+        <button class="btn btn-success w-100" onclick="savePurchase()">حفظ وتوريد الفاتورة 📦</button>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">أرشيف المشتريات</span><button class="btn btn-sm" onclick="loadPurchasesArchive()">تحديث</button></div>
+        <div class="table-wrap"><table><thead><tr><th>الفاتورة</th><th>التاريخ</th><th>المورد</th><th>الوجهة</th><th>التكلفة</th></tr></thead><tbody id="purArchiveBody"></tbody></table></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-cash" class="tab-pane">
+    <button class="btn btn-gold admin-only w-100" style="margin-bottom:10px;" onclick="document.getElementById('trCard').scrollIntoView({behavior:'smooth',block:'center'})">🔄 تحويل بين الأقسام (كاش / محافظ / فوري / درج / مورد / أخرى)</button>
+    <div class="grid-4">
+      <div class="stat-card"><div class="stat-label">إجمالي رصيد فوري</div><div class="stat-val" id="cwFawryTotal">0 ج.م</div></div>
+      <div class="stat-card"><div class="stat-label">إجمالي الكاش والمحافظ</div><div class="stat-val" id="cwWalletsTotal">0 ج.م</div></div>
+      <div class="stat-card"><div class="stat-label">حصالة العمولات</div><div class="stat-val" style="color:var(--gold);" id="cwComBal">0 ج.م</div></div>
+      <div class="stat-card"><div class="stat-label">إجمالي ما في المحل</div><div class="stat-val" style="color:var(--success);" id="cwFawryProfit">0 ج.م</div></div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header"><span class="card-title">⚡ جرد ماكينة فوري</span></div>
+        <div class="form-row"><label>فلوس المكنة</label><input type="number" id="fawryCash"></div>
+        <div class="form-row"><label>رصيد هواء وكروت</label><input type="number" id="fawryAir"></div>
+        <div class="form-row"><label>رصيد أساسي</label><input type="number" id="fawryMain"></div>
+        <div class="form-row"><label>رأس مال فوري أول الشهر</label><input type="number" id="fawryCap"></div>
+        <div style="background:var(--surface-2);border:1px solid var(--border);border-right:3px solid var(--gold);padding:8px 10px;border-radius:8px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-size:12px;">
+          <span>المفترض يوافقوا كام (فوري): <b id="fawryExpectedNow" style="color:var(--gold);font-size:14px;">0.00</b> ج.م</span>
+          <span id="fawryDiffBadge" class="badge badge-ok">مطابق ✅</span>
+        </div>
+        <button class="btn btn-primary w-100" onclick="saveFawryAudit()">تثبيت جرد فوري</button>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">📱 جرد الكاش والمحافظ (عدد غير محدود)</span><button class="btn btn-sm btn-gold" onclick="addDynamicWalletRow()">+ إضافة محفظة / خط</button></div>
+        <div id="cashTilesBox"></div>
+        <div class="flex-gap form-row">
+          <div style="flex:1;"><label>فلوس الكاش باليد</label><input type="text" inputmode="decimal" id="cashPhys" oninput="window.__physTouched=1;recalcDynamicWalletsLive()" onkeyup="window.__physTouched=1;recalcDynamicWalletsLive()" onchange="recalcDynamicWalletsLive()"></div>
+          <div style="flex:1;"><label>رأس مال الكاش أول الشهر</label><input type="number" id="cashCap"></div>
+        </div>
+        <div id="dynamicWalletsList" style="max-height:260px;overflow-y:auto;margin-bottom:10px;display:flex;flex-direction:column;gap:8px;"></div>
+        <div style="background:var(--bg);padding:8px 12px;border-radius:8px;margin-bottom:10px;display:none;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:12px;">
+          <span>مجموع المحافظ: <b id="dynWalletsOnlySum" style="color:var(--gold);">0</b> ج.م</span>
+          <span>الكاش + المحافظ: <b id="dynWalletsGrandSum" style="color:var(--success);">0</b> ج.م</span>
+          <span>إجمالي ما في المحل: <b id="totalInShopNowVal" style="color:var(--gold);">0</b> ج.م</span>
+        </div>
+        <div id="cashExpBox" style="background:var(--surface-2);padding:10px;border-radius:8px;margin:8px 0;font-size:13px;line-height:1.8;"></div>
+        <button class="btn btn-primary w-100" onclick="saveWalletsAudit()">تثبيت جرد الكاش والمحافظ</button>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="card admin-only" id="trCard">
+        <div class="card-header"><span class="card-title">🔄 تحويل بين الأقسام: كاش، محافظ، فوري، درج، مورد، أخرى</span></div>
+        <div class="form-row"><label>من حساب</label><select id="trFrom" onchange="toggleTrOther()"></select><input type="text" id="trFromOther" placeholder="اكتب اسم الحساب أو الجهة يدوياً" maxlength="60" style="display:none;margin-top:8px;"></div>
+        <div class="form-row"><label>إلى حساب</label><select id="trTo" onchange="toggleTrOther()"></select><input type="text" id="trToOther" placeholder="اكتب اسم الحساب أو الجهة يدوياً" maxlength="60" style="display:none;margin-top:8px;"></div>
+        <div class="form-row"><label>المبلغ</label><input type="number" id="trAmt"></div>
+        <div class="form-row"><input type="text" id="trDesc" placeholder="البيان / السبب"></div>
+        <button class="btn btn-gold w-100" onclick="doTransferFunds()">تنفيذ التحويل</button>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">💰 عمولات الكاش</span></div>
+        <div class="form-row"><input type="number" id="comAddAmt" placeholder="مبلغ العمولة للإيداع"></div>
+        <div class="form-row"><input type="text" id="comAddNote" placeholder="ملاحظة"></div>
+        <button class="btn btn-success w-100" style="margin-bottom:12px;" onclick="addCommission()">+ إضافة للعمولات</button>
+        <div class="admin-only" style="border-top:1px solid var(--border);padding-top:10px;">
+          <div class="flex-gap" style="margin-bottom:8px;"><input type="number" id="comWithAmt" placeholder="مبلغ الصرف" style="flex:1;"><select id="comWithDest" style="flex:1;"><option value="to_cash">تحويل لفلوس الكاش</option><option value="expenses">مصاريف المحل</option></select></div>
+          <button class="btn btn-danger w-100" onclick="withdrawCommission()">صرف من العمولات</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-title">📅 سجل جرد الكاش والمحافظ يوماً بيوم</span><button class="btn btn-sm btn-primary" onclick="loadCashDashboard()">تحديث السجل</button></div>
+      <div class="table-wrap"><table><thead><tr><th>التاريخ والوقت</th><th>الكاش باليد</th><th>تفاصيل أرصدة المحافظ وقت التثبيت</th><th>الإجمالي الكلي</th><th>المسؤول</th></tr></thead><tbody id="walletsAuditHistoryBody"></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="tab-customers" class="tab-pane">
+    <div class="card">
+      <div class="card-header"><span class="card-title">قاعدة بيانات العملاء (اضغط على العميل لفتح ملفه ومشترياته والضمان)</span><div class="flex-gap"><input type="text" id="custSearch" placeholder="بحث بجزء من الاسم أو وسط الرقم..." oninput="renderCustomersTable()" style="width:220px;"><select id="custSort" onchange="renderCustomersTable()" style="width:auto;"><option value="">ترتيب: افتراضي</option><option value="desc">النقاط: من الأعلى للأقل</option><option value="asc">النقاط: من الأقل للأعلى</option></select><button class="btn btn-sm btn-gold" onclick="openCustomerModal()">+ عميل جديد</button></div></div>
+      <div class="table-wrap"><table id="customersTable"><thead><tr><th>الاسم</th><th>الهاتف</th><th>النوع</th><th>رصيد النقاط</th><th>ملاحظات</th><th>إجراءات</th></tr></thead><tbody id="customersTableBody"></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="tab-requests" class="tab-pane">
+    <div class="card">
+      <div class="card-header"><span class="card-title">📋 الطلبات (للمدير فقط)</span><button class="btn btn-sm" onclick="loadRequests()">🔄 تحديث</button></div>
+      <div style="padding:6px 10px;font-size:.85em;opacity:.8;">كل عملية تتسجل فوراً. هنا تأكدها، أو ترفضها فيتكتب سطر عكسي جديد (الأصل لا يُحذف أبداً).</div>
+      <div id="reqBox" style="padding:10px;">...</div>
+    </div>
+    <div class="card" style="margin-top:14px;">
+      <div class="card-header"><span class="card-title">🔐 جداول الصلاحيات (مجموعات)</span></div>
+      <div id="permBox" style="padding:10px;">...</div>
+    </div>
+  </section>
+  <section id="tab-profits" class="tab-pane">
+    <div class="card">
+      <div class="card-header"><span class="card-title">💹 الأرباح (للمدير فقط)</span><div class="flex-gap"><label style="font-size:.85em;">من شهر</label><input type="month" id="prFrom" style="width:auto;"><label style="font-size:.85em;">إلى شهر</label><input type="month" id="prTo" style="width:auto;"><button class="btn btn-sm btn-gold" onclick="loadProfits()">عرض</button><button class="btn btn-sm" onclick="offerMgr()">🔥 عروض الشريط</button><button class="btn btn-sm" onclick="openFixedExp()">🧾 مصاريف ثابتة</button><button class="btn btn-sm" onclick="loadItemStats()">📈 أرباح الأصناف</button></div></div>
+      <div id="moneySecBox" style="padding:10px 10px 0;"></div><div id="profitsBox" style="padding:10px;">اختر الشهر ثم اضغط عرض.</div><div id="itemStatsBox" style="padding:0 10px 10px;"></div>
+    </div>
+    <div class="card" style="margin-top:14px;">
+      <div class="card-header"><span class="card-title">🧩 الأصناف الحرة وتكلفتها (للمدير فقط)</span><div class="flex-gap"><input type="text" id="frSearch" placeholder="بحث بالاسم..." oninput="renderFreeItems()" style="width:160px;"><label style="font-size:12px;cursor:pointer;color:#e2e8f0;display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="frNoCost" onchange="renderFreeItems()"> بدون تكلفة فقط</label><button class="btn btn-sm btn-gold" onclick="loadFreeItems()">تحديث</button></div></div>
+      <div style="font-size:.8em;opacity:.85;padding:6px 10px;">اكتب تكلفة الوحدة لكل صنف واضغط حفظ. لو نفس الصنف مكتوب بأكتر من اسم، اضغط "ربط التكلفة" على الاقتراح: يعني الاسمين يستخدموا نفس التكلفة (سعر الجملة) في حساب الربح فقط. لا يغير المخزن ولا المبيعات ولا الأسماء ولا التقارير، ولا يتم تلقائياً، ويمكن فك الربط.</div>
+      <div style="padding:10px 10px 0;"><button class="btn btn-sm btn-gold" id="skuGenBtn" onclick="assignFreeSkus()">🔢 توليد SKU</button></div>
+      <div id="freeItemsBox" style="padding:10px;">...</div>
+      <div style="padding:0 10px 10px;"><b>🔢 مجموعات SKU (أول رقمين)</b><div id="skuGroupsBox" class="table-wrap"></div></div>
+    </div>
+  </section>
+  <section id="tab-suppliers" class="tab-pane">
+    <div class="card">
+      <div class="card-header"><span class="card-title">إدارة الموردين والديون</span><div class="flex-gap"><select id="supSort" onchange="renderSuppliersTable()" style="width:auto;"><option value="">ترتيب: افتراضي</option><option value="desc">المتبقي: من الأعلى للأقل</option><option value="asc">المتبقي: من الأقل للأعلى</option></select><button class="btn btn-sm btn-gold" onclick="openSupplierModal()">+ مورد جديد</button></div></div>
+      <div class="table-wrap"><table id="suppliersTable"><thead><tr><th>المورد</th><th>الهاتف</th><th>إجمالي الديون</th><th>المسدد</th><th>المتبقي</th><th>إجراءات</th></tr></thead><tbody id="suppliersTableBody"></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="tab-shortages" class="tab-pane">
+    <div class="card">
+      <div class="card-header"><span class="card-title">سجل النواقص وطلبات العملاء</span><div class="flex-gap"><select id="shortFilter" onchange="loadShortages()" style="width:auto;"><option value="all">الكل</option><option value="نواقص محل">نواقص المحل</option><option value="طلب عميل">طلبات العملاء</option></select><button class="btn btn-sm btn-gold" onclick="openShortageModal()">+ إضافة طلب</button></div></div>
+      <div class="table-wrap"><table><thead><tr><th>التاريخ</th><th>النوع</th><th>الصنف المطلوب</th><th>الكمية</th><th>العميل</th><th>الهاتف</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody id="shortagesTableBody"></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="tab-notes" class="tab-pane">
+    <div class="card"><div class="card-header"><span class="card-title">💬 غرفة الملاحظات والمحادثات بين الموظفين</span><button class="btn btn-sm btn-gold" onclick="openNoteModal()">+ محادثة / ملاحظة جديدة</button></div><div class="grid-2" id="notesContainer"></div></div>
+  </section>
+
+  <section id="tab-coupons" class="tab-pane">
+    <div class="card"><div class="card-header"><span class="card-title">🎟️ دفعة كوبونات</span><button class="btn btn-sm" onclick="openCouponForm()">+ كوبون واحد</button></div>
+    <div style="padding:10px;"><div class="form-row"><label>عدد الكوبونات (حتى 40)</label><input type="number" id="cbN" value="8" min="1" max="40"></div><div class="form-row"><label>نسبة الخصم % (حتى 50)</label><input type="number" id="cbPct" value="10"></div><div class="form-row"><label>صالح كام يوم</label><input type="number" id="cbDays" value="30"></div><div class="form-row"><label>عدد مرات استخدام كل كود</label><input type="number" id="cbMax" value="1" min="1"></div><button class="btn btn-gold w-100" onclick="makeCouponBatch()">إنشاء الدفعة</button></div></div>
+    <div class="card"><div class="card-header"><span class="card-title">📋 الكوبونات وتعديل الانتهاء</span></div><div id="cpList" style="padding:10px;"></div></div>
+  </section>
+  <section id="tab-admin" class="tab-pane">
+    <div class="card"><div class="card-header"><span class="card-title">🔗 اختصارات المواقع والتطبيقات الخارجية</span><button class="btn btn-sm btn-gold" onclick="openExternalLinkModal()">+ إضافة موقع / تطبيق</button></div><div id="externalLinksContainer"></div></div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header"><span class="card-title">⚙️ إعدادات المتجر ونظام النقاط</span></div>
+        <div class="form-row"><label>اسم المتجر</label><input type="text" id="setStoreName"></div>
+        <div class="form-row"><label>الوصف الفرعي / النشاط</label><input type="text" id="setStoreSub"></div>
+        <div class="form-row"><label>رقم هاتف المتجر (يبدأ بـ 0)</label><input type="text" id="setStorePhone"></div>
+        <div class="flex-gap form-row">
+          <div style="flex:1;"><label>جنيه لكل نقطة</label><input type="number" step="0.5" id="setEarnRate"></div>
+          <div style="flex:1;"><label>قيمة النقطة (جنيه/قرش)</label><input type="number" step="0.05" id="setRedeemRate" placeholder="1 أو 0.50"></div>
+          <div style="flex:1;"><label>صلاحية النقاط (أيام)</label><input type="number" id="setPointsDays" placeholder="365 (0=مفتوح)"></div>
+        </div>
+        <div class="form-row"><label>الملاحظة اللطيفة الافتراضية أسفل الإيصال</label><input type="text" id="setNiceComment"></div>
+        <div class="form-row"><label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="setQrCustom" style="width:auto;"> استخدام QR مخصص في الإيصال (بدل رابط الفاتورة أونلاين)</label></div>
+        <div class="form-row"><label>اختر من الروابط المحفوظة (التطبيقات)</label><select id="setQrLinkSel" onchange="pickQrLink()"><option value="">- اختر رابطاً محفوظاً -</option></select></div>
+        <div class="form-row"><label>الرابط أو العبارة التي تتحول إلى QR</label><input type="text" id="setExtraQr" placeholder="رابط المتجر أو أي عبارة"></div>
+        <div class="form-row"><label>اسم لحفظ هذا الرابط ضمن التطبيقات المحفوظة (اختياري)</label><input type="text" id="setQrSaveName" placeholder="مثلاً: صفحة المتجر"></div>
+        <div class="form-row"><label>كلمة مرور المدير العام</label><input type="password" id="setMasterPass" placeholder="اتركها فارغة للإبقاء على الحالية"></div>
+        <button class="btn btn-gold w-100" onclick="saveSettingsForm()">حفظ الإعدادات وتحديث الهوية</button>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">🤖 ربط تليجرام والنسخ السحابي (للإدارة فقط)</span></div>
+        <div class="form-row"><label>توكن بوت تليجرام (tgBotToken)</label><input type="password" autocomplete="off" id="tgTokenInput" placeholder="أدخل توكن البوت من BotFather"></div>
+        <div class="form-row"><label>معرفات الشات (tgChatId) - لو أكتر من واحد افصل بينهم بفاصلة</label><input type="text" id="tgChatInput" placeholder="مثال: 1649192229,8978155483"></div>
+        <button class="btn btn-primary w-100" style="margin-bottom:14px;" onclick="saveTelegramSettings()">حفظ في شيت Admin وتفعيل الربط 🔗</button><button class="btn w-100" style="margin-bottom:14px;" onclick="showBackupKey()">🔑 مفتاح تشفير النسخ (احفظه في مكان آمن)</button>
+        <div style="margin:6px 0;">    <div class="card" id="empCardAbs">
+      <div class="card-header"><span class="card-title">🚫 تسجيل غياب موظف</span><span id="empPermAbs" style="font-size:.8em;"></span></div>
+      <div style="padding:10px;"><select id="empAEmp" onchange="empAbsPreview()"></select><button class="btn btn-sm" onclick="empAbsFromAtt()">احسب من الحضور</button><input type="number" id="empADays" min="0.5" max="10" step="0.5" value="1" placeholder="عدد الأيام" oninput="empAbsPreview()"><input type="text" id="empANote" placeholder="ملاحظة (اختياري)"><button class="btn btn-primary w-100" style="margin-top:8px;" onclick="submitEmpAbsence()">تسجيل الغياب (يخصم من الموظف)</button><div id="empAbsPrev" style="font-size:.9em;margin-top:8px;color:var(--gold);"></div><div style="font-size:.8em;opacity:.7;margin-top:6px;">الخصم = الراتب الأساسي ÷ أيام عمل الموظف في الشهر × عدد الأيام.</div></div>
+    </div>
+</div><div class="card-header"><span class="card-title">👥 الموظفين والرواتب</span><button class="btn btn-sm btn-primary" onclick="openEmployeeModal(-1)">+ موظف</button></div>
+        <div class="form-row"><label>شهر الرواتب</label><input type="month" id="empMonth" onchange="loadEmployees()"></div>
+        <div class="table-wrap" style="margin-bottom:12px;"><table><thead><tr><th>الموظف</th><th>الصلاحية</th><th>الراتب</th><th>سلف</th><th>خصم</th><th>بضاعة</th><th>مدفوع</th><th>المتبقي</th><th></th></tr></thead><tbody id="empTableBody"></tbody></table></div>
+        <div class="card-header"><span class="card-title">🧾 سندات وفواتير (عرض / تحميل / إرسال)</span><button class="btn btn-sm" onclick="loadRecentVouchers()">تحديث</button></div>
+        <div class="flex-gap form-row"><input type="text" id="vchId" placeholder="رقم السند أو الفاتورة (PUR- / PAY- / SAL- / INV-)" style="flex:1;"><label style="font-size:12px;cursor:pointer;white-space:nowrap;color:#e2e8f0;display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" class="incArchCb" onchange="setIncArch(this.checked)"> 🗄️ تضمين الأرشيف</label><button class="btn btn-primary" onclick="openVoucherById()">عرض</button></div>
+        <div class="table-wrap" style="margin-bottom:12px;max-height:260px;overflow-y:auto;"><table><thead><tr><th>السند</th><th>النوع</th><th>الطرف</th><th>المبلغ</th><th></th></tr></thead><tbody id="vchListBody"></tbody></table></div>
+        <div class="card-header"><span class="card-title">🗄️ الأرشيف القديم (أغسطس 2025 حتى سبتمبر 2026)</span><span><button class="btn btn-sm btn-primary" onclick="archivePreviewOpen()">📦 نقل للأرشيف الآن</button> <button class="btn btn-sm" onclick="loadArchiveIndex()">تحديث</button></span></div>
+        <div class="table-wrap" style="margin-bottom:12px;max-height:300px;overflow-y:auto;"><table><thead><tr><th>الشهر</th><th>مبيعات</th><th>مصروفات</th><th>مرتجع</th><th></th></tr></thead><tbody id="archListBody"><tr><td colspan="5" style="color:var(--muted);">جاري التحميل...</td></tr></tbody></table></div>
+        <div class="card-header"><span class="card-title">☁️ النسخ الاحتياطي</span></div>
+        <div class="flex-gap"><button class="btn btn-success" onclick="quickBackup()">☁️ نسخة سحابية</button><input type="file" id="restoreFile" accept=".json" style="width:auto;flex:1;"><button class="btn btn-primary" onclick="restoreBackupFile()">استرجاع</button></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="modal-backdrop" id="modalBackdrop" onclick="if(event.target===this) closeModal()">
+  <div class="modal-box"><div class="modal-head"><strong id="modalTitle" style="color:var(--gold);font-size:15px;"></strong><button class="btn btn-sm btn-danger" onclick="closeModal()">✕</button></div><div id="modalBody"></div></div>
+</div>
+
+<script src="config.js"></script>
+<script src="shim.js"></script>
+<script src="app1.js"></script>
+<script src="app2.js"></script>
+</body>
+                                                             </html>
