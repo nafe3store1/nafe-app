@@ -474,6 +474,23 @@
     else { it.st = 'failed'; it.msg = res.message || 'فشل الحفظ'; toast(it.label + ': ' + it.msg, true); }
     sqSave(); SQ.busy = false; sqRender(); sqPump();
   }
+  function nxtChip_(m, res) {
+    const st = STATE.settings || {}; if (!res || res.duplicate || !res.invoiceId || String(st.nxtOn === undefined ? '1' : st.nxtOn) === '0') return;
+    const tot = Number(res.netPaid != null ? res.netPaid : res.grossTotal || 0), mn = Number(st.nxtMin) || 0, pc = Number(st.nxtPct == null ? 10 : st.nxtPct), cap = Number(st.nxtCap == null ? 100 : st.nxtCap); if (tot < mn || Math.floor(Math.min(tot * pc / 100, cap)) < 1) return;
+    let el = document.getElementById('nxtChip'); if (!el) { el = document.createElement('div'); el.id = 'nxtChip'; el.style.cssText = 'position:fixed;bottom:118px;right:10px;z-index:9999;background:#7c2d12;color:#fff;padding:8px 12px;border-radius:12px;font-size:13px;box-shadow:0 2px 10px rgba(0,0,0,.4);'; document.body.appendChild(el); }
+    el._m = m; el._inv = res.invoiceId; el.innerHTML = '<span onclick="nxtIssue()" style="cursor:pointer;">🎁 كوبون الزيارة الجاية (' + Math.floor(Math.min(tot * pc / 100, cap)) + ' ج)</span> <span onclick="nxtClose()" style="cursor:pointer;margin-right:8px;">✕</span>';
+    clearTimeout(el._t); el._t = setTimeout(nxtClose, 60000);
+  }
+  function nxtClose() { const el = document.getElementById('nxtChip'); if (el) { clearTimeout(el._t); el.remove(); } }
+  async function nxtIssue() {
+    const el = document.getElementById('nxtChip'); if (!el) return; const inv = el._inv, m = el._m || {}; nxtClose();
+    const r = await runServer('issueNextCouponData', inv, STATE.password); if (!r || !r.success) return toast((r && r.message) || 'خطأ', true);
+    const cv = buildCouponCanvas({ code: r.code, pct: 0, amt: r.amt, expiry: r.expiry, store: r.store || '' }), u = cv.toDataURL('image/png'); cv.width = cv.height = 0; STATE.nxtLast = { code: r.code, amt: r.amt, expiry: r.expiry, url: u, ph: m.ph || '' };
+    const wa = m.ph && m.ph !== '-' ? 'https://wa.me/' + String(m.ph).replace(/\D/g, '').replace(/^0/, '20') + '?text=' + encodeURIComponent('🎁 كوبون خصم ' + r.amt + ' جنيه على فاتورتك الجاية. الكود: ' + r.code + ' (صالح لحد ' + r.expiry + ')') : '';
+    openModal('🎁 كوبون الزيارة الجاية' + (r.existing ? ' (اتعمل قبل كده)' : ''), '<img src="' + u + '" alt="coupon" style="width:100%;max-width:440px;display:block;margin:0 auto;background:#fff;border-radius:6px;-webkit-touch-callout:default;"><div style="text-align:center;font-size:12px;margin:6px 0;">اضغط مطوّلاً على الكوبون واختار حفظ الصورة. الكوبون لأي حد معاه (مش مربوط برقم).</div><div class="flex-gap" style="justify-content:center;flex-wrap:wrap;"><button class="btn btn-sm" onclick="nxtSave()">🖼️ تحميل</button><button class="btn btn-sm" onclick="nxtPrint()">🖨️ طباعة</button>' + (wa ? '<a class="btn btn-sm btn-success" href="' + wa + '" target="_blank" rel="noopener">📲 واتساب</a>' : '') + '</div>');
+  }
+  function nxtSave() { const k = STATE.nxtLast; if (!k) return; const a = document.createElement('a'); a.href = k.url; a.download = 'coupon-' + k.code + '.png'; document.body.appendChild(a); a.click(); a.remove(); }
+  function nxtPrint() { const k = STATE.nxtLast; if (!k) return; cpPrintHtml_([k.url], 1); }
   async function waInvChip_(m, res) {
     if (!res || res.duplicate || m.isG || !m.ph || m.ph === '-' || /^(0|false|off)$/i.test(String((STATE.settings && STATE.settings.waInvOn) || '1'))) return;
     const items = (m.sold || []).map(x => String(x.name || '') + (x.qty > 1 ? ' x' + x.qty : '')).filter(Boolean).join('، '), total = Number(res.netPaid != null ? res.netPaid : res.grossTotal || 0);
@@ -492,6 +509,7 @@
     if (!m.isG && m.ph && m.ph !== '-' && formatPhoneClient($('posCustPhone').value.trim()) === m.ph) { STATE.selectedCustPoints = res.newTotalPoints || 0; $('posCustPtsHint').innerText = 'الرصيد المحدث بعد الفاتورة: ' + res.newTotalPoints + ' نقطة'; }
     setTimeout(() => { try { loadProducts(); loadCustomers(); } catch (e) {} }, 1500);
     toast('✅ اتحفظت ' + it.label);
+    try { nxtChip_(m, res); } catch (e) {}
     if (m.wasNew && !m.isG && m.ph && m.ph !== '-' && !res.duplicate) { runServer('issueNewCustCouponData', m.ph, 1, STATE.password).then(q => { if (q && q.success && q.code) { res.cpn = q; toast('🎟️ كوبون ' + q.pct + '% للعميل: ' + q.code); } try { waInvChip_(m, res); } catch (e) {} }).catch(() => { try { waInvChip_(m, res); } catch (e) {} }); return; }
     try { waInvChip_(m, res); } catch (e) {}
   }
@@ -819,8 +837,3 @@
   }
   function pickPurHist(i) { const x = (STATE.hist || [])[i]; if (x) { $('purItemCode').value = ''; $('purItemName').value = x.name; $('purItemCat').value = x.category || ''; $('purItemBuy').value = x.buy || ''; $('purItemSell').value = x.sell || ''; } $('purProdSuggestions').style.display = 'none'; }
   function pickPurProd(code) { const p = STATE.products.find(x => x.code === code); if (p) { $('purItemCode').value = p.code; $('purItemName').value = p.name; $('purItemCat').value = p.category; $('purItemBuy').value = p.buyPrice || 0; $('purItemSell').value = p.retailPrice || 0; } $('purProdSuggestions').style.display = 'none'; }
-  function addPurchaseItem() {
-    const n = $('purItemName').value.trim(); if (!n) return toast('اكتب اسم الصنف', true);
-    STATE.purItems.push({ code: $('purItemCode').value.trim(), name: n, category: ($('purItemCat').value || '').trim() || 'عام', qty: parseInt($('purItemQty').value, 10) || 1, buyPrice: parseFloat($('purItemBuy').value) || 0, retailPrice: parseFloat($('purItemSell').value) || 0 });
-    $('purItemCode').value = ''; $('purItemName').value = ''; $('purItemCat').value = ''; renderPurchaseItems();
-  }
