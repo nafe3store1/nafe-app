@@ -1,6 +1,3 @@
-  async function saveProductForm() { const a = [$('prCode').value, $('prCat').value, $('prName').value, $('prBuy').value, $('prSell').value, $('prMinOffer').value, $('prStock').value, $('prRe').value, '', STATE.password, $('prWh').value, $('prKw').value, $('prMd').value]; closeModal(); bgSave('الصنف', 'saveOrUpdateProduct', a, { retry: true, ok: () => loadProducts() }); }
-  function openTransferStockModal(code) { const p = STATE.products.find(x => x.code === code); openModal(`نقل مخزون: ${p?.name || code}`, `<div class="form-row"><label>الاتجاه</label><select id="trStDir"><option value="to_shop">سحب من المستودع إلى المحل 📤</option><option value="to_warehouse">تخزين من المحل إلى المستودع 📥</option></select></div><div class="form-row"><label>الكمية</label><input type="number" id="trStQty" value="1" min="1"></div><button class="btn btn-primary w-100" onclick="confirmTransferStock('${jsAttr(code)}')">تنفيذ النقل</button>`); }
-  async function confirmTransferStock(c) { showLoader('جاري النقل...'); const r = await runServer('transferWarehouseStockData', c, $('trStQty').value, $('trStDir').value, '', STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { closeModal(); loadProducts(); } }
   function openDamageModal(code) { const p = STATE.products.find(x => x.code === code); openModal(`تسجيل تالف: ${p?.name || code}`, `<div class="form-row"><label>الكمية التالفة</label><input type="number" id="dmgQty" value="1" min="1"></div><div class="form-row"><label>السبب</label><input type="text" id="dmgReason"></div><button class="btn btn-danger w-100" onclick="confirmDamage('${jsAttr(code)}')">خصم من المخزن</button>`); }
   async function confirmDamage(c) { showLoader('جاري التسجيل...'); const r = await runServer('recordDamagedItem', c, $('dmgQty').value, $('dmgReason').value, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { closeModal(); loadProducts(); } }
 
@@ -41,6 +38,7 @@
     $('cwComBal').innerText = `${res.commissions.currentBalance.toFixed(2)} ج.م`; $('cwFawryProfit').innerText = `${Number(res.totalInShopNow || 0).toFixed(2)} ج.م`;
     $('fawryCash').value = res.fawry.machineCash; $('fawryAir').value = res.fawry.airtime; $('fawryMain').value = res.fawry.mainBalance; $('fawryCap').value = res.fawry.capital;
     if ($('fawryExpectedNow')) $('fawryExpectedNow').innerText = Number(res.fawry.expectedFawryNow || 0).toFixed(2);
+    STATE.fawryNet = Number(res.fawry.expectedFawryNow || 0) - Number(res.fawry.capital || 0); if ($('cwComBal2')) $('cwComBal2').innerText = Number(res.commissions.currentBalance || 0).toFixed(2) + ' ج.م'; setTimeout(() => { try { fawryLive_(); } catch (e) {} }, 0);
     if ($('fawryDiffBadge')) {
       const fd = Number(res.fawry.fawryDiff || 0), b = $('fawryDiffBadge');
       b.className = `badge ${Math.abs(fd) < 0.05 ? 'badge-ok' : (fd > 0 ? 'badge-warn' : 'badge-err')}`;
@@ -98,6 +96,12 @@
     [['trFrom', 'trFromOther'], ['trTo', 'trToOther']].forEach(([s, i]) => { if ($(s) && $(i)) $(i).style.display = $(s).value === 'CUSTOM' ? 'block' : 'none'; });
   }
 
+  function fawryLive_() {
+    const g = id => { const v = Number(String(($(id) || {}).value || '').replace(/[^0-9.\-]/g, '')); return isFinite(v) ? v : 0; };
+    const tot = Number((g('fawryCash') + g('fawryAir') + g('fawryMain')).toFixed(2)), exp = Number((g('fawryCap') + (STATE.fawryNet || 0)).toFixed(2)), d = Number((tot - exp).toFixed(2)), b = $('fawryDiffBadge');
+    if ($('fawryTypedTotal')) $('fawryTypedTotal').innerText = tot.toFixed(2); if ($('fawryExpectedNow')) $('fawryExpectedNow').innerText = exp.toFixed(2);
+    if (b) { b.className = 'badge ' + (Math.abs(d) < 0.05 ? 'badge-ok' : (d > 0 ? 'badge-warn' : 'badge-err')); b.innerText = Math.abs(d) < 0.05 ? 'مطابق ✅' : (d > 0 ? 'زايد ' + d.toFixed(2) + ' ج.م' : 'ناقص ' + Math.abs(d).toFixed(2) + ' ج.م'); }
+  }
   async function saveFawryAudit() { showLoader('جاري الحفظ...'); const r = await runServer('saveFawryAuditData', { fawryCash: $('fawryCash').value, fawryAir: $('fawryAir').value, fawryMain: $('fawryMain').value, fawryCap: $('fawryCap').value }, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) loadCashDashboard(); }
   async function saveCashTol() { const r = await runServer('saveStoreSettings', { cashTolerance: $('cashTol').value }, STATE.password); toast(r.success ? 'تم حفظ الحد ✅' : r.message, !r.success); if (r.success) renderCashExpected(); }
   function numAr(v) { if (typeof v === 'number') return isFinite(v) ? v : 0; let t = String(v == null ? '' : v).replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 1632)).replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 1776)).replace(/\u066B|\u060C/g, '.').replace(/\u066C/g, '').replace(/,/g, '.').replace(/\s/g, ''); const n = parseFloat(t); return isFinite(n) ? n : 0; }
