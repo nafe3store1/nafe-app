@@ -1,0 +1,69 @@
+(function () {
+  const app = $('appV'); if (!app || $('tabBar')) return;
+  const top = app.querySelector('.top');
+  const tabs = [['sale', '🛒 بيع'], ['sales', '🧾 المبيعات'], ['cust', '👥 العملاء']];
+  const bar = document.createElement('div'); bar.id = 'tabBar'; bar.className = 'row'; bar.style.cssText = 'margin-bottom:10px;overflow-x:auto';
+  bar.innerHTML = tabs.map(t => '<button class="btn sec sm tb" data-t="' + t[0] + '" style="white-space:nowrap">' + t[1] + '</button>').join('');
+  top.after(bar);
+  const rest = [...app.children].filter(e => e !== top && e !== bar);
+  const mk = id => { const d = document.createElement('div'); d.id = 'tab_' + id; app.appendChild(d); return d; };
+  const tSale = mk('sale'); rest.forEach(e => tSale.appendChild(e));
+  const tSales = mk('sales'), tCust = mk('cust');
+  tSales.innerHTML = '<div class="card"><div class="row"><select id="spd" style="width:auto;background:var(--sf2);color:var(--tx);border:1px solid var(--bd);border-radius:10px;padding:9px"><option value="today">اليوم</option><option value="month">هذا الشهر</option></select><input id="sq" placeholder="بحث في المبيعات"><button class="btn sec" id="sgo">🔄</button></div><div id="sst" class="mu" style="margin-top:8px"></div></div><div class="card" id="slist"></div>';
+  tCust.innerHTML = '<div class="card"><div class="row"><input id="cq" placeholder="بحث باسم العميل أو رقمه"><button class="btn sec" id="cgo">🔄</button></div><div id="cst" class="mu" style="margin-top:8px"></div></div><div class="card" id="clist"></div><div id="cprof"></div>';
+  let cur = 'sale';
+  function show(t) { cur = t; ['sale', 'sales', 'cust'].forEach(x => $('tab_' + x).classList.toggle('hide', x !== t)); bar.querySelectorAll('.tb').forEach(b => { b.style.background = b.dataset.t === t ? 'var(--gold)' : ''; b.style.color = b.dataset.t === t ? '#111' : ''; }); if (t === 'sales' && !SL.loaded) loadSales(); if (t === 'cust' && !CL.loaded) loadCust(); }
+  bar.onclick = e => { const b = e.target.closest('.tb'); if (b) show(b.dataset.t); };
+  const SL = { loaded: false, list: [] }, CL = { loaded: false, list: [] };
+  const money = x => (Math.round((Number(x) || 0) * 100) / 100).toFixed(2);
+  async function loadSales() {
+    $('slist').innerHTML = '<div class="mu">جاري التحميل...</div>';
+    try {
+      const r = await call('getSalesData', [$('spd').value, '']);
+      if (!r || !r.success) { $('slist').innerHTML = '<div class="mu">' + esc((r && r.message) || 'تعذر التحميل') + '</div>'; return; }
+      SL.list = r.sales || []; SL.loaded = true; SL.stats = r.stats || {}; renderSales();
+    } catch (e) { $('slist').innerHTML = '<div class="mu">مفيش اتصال</div>'; }
+  }
+  function renderSales() {
+    const q = nrm($('sq').value), st = SL.stats || {};
+    $('sst').innerHTML = 'مبيعات ' + money(st.totalSales) + ' • مصروفات/مرتجع ' + money(st.totalReturns) + ' • صافي ' + money(st.netSales) + ' • الدرج ' + money(st.drawerCash);
+    const rows = SL.list.filter(x => !x.isOpeningRow && !x.isClosingRow && (!q || nrm([x.invoiceId, x.desc, x.customerName, x.customerPhone, x.notes].join(' ')).includes(q))).slice(0, 80);
+    $('slist').innerHTML = rows.length ? rows.map(x => '<div class="item"><div style="min-width:0"><b>' + esc(x.desc) + '</b> <span class="pill">' + esc(x.transactionType) + '</span><div class="mu">' + esc(x.invoiceId) + ' • ' + esc(x.date) + ' ' + esc(x.time) + (x.customerName ? ' • ' + esc(x.customerName) : '') + '</div></div><div style="text-align:left;white-space:nowrap"><b style="color:' + (x.isReturned ? 'var(--bad)' : x.price < 0 ? 'var(--bad)' : 'var(--ok)') + '">' + money(x.price) + '</b>' + (/بيع منتج/.test(x.transactionType) && !x.isReturned ? '<div><button class="btn sec sm" data-ret="' + x.rowIndex + '">↩️ مرتجع</button></div>' : (x.isReturned ? '<div class="mu">مرتجع</div>' : '')) + '</div></div>').join('') : '<div class="mu">لا توجد عمليات</div>';
+  }
+  async function doRefund(idx, after) {
+    if (!confirm('تأكيد إرجاع الصنف ورد قيمته من الدرج؟')) return;
+    if (doRefund.busy) return; doRefund.busy = true;
+    try { const r = await call('refundSale', [Number(idx)]); toast((r && r.message) || (r && r.success ? 'تم المرتجع' : 'فشل المرتجع')); if (r && r.success) { SL.loaded = false; CL.loaded = false; if (after) after(); else loadSales(); } }
+    catch (e) { toast('مفيش اتصال، اتأكد من القائمة قبل ما تعيد'); }
+    finally { doRefund.busy = false; }
+  }
+  $('slist').onclick = e => { const b = e.target.closest('[data-ret]'); if (b) doRefund(b.dataset.ret); };
+  $('sgo').onclick = () => { SL.loaded = false; loadSales(); }; $('spd').onchange = () => { SL.loaded = false; loadSales(); }; $('sq').oninput = renderSales;
+  async function loadCust() {
+    $('clist').innerHTML = '<div class="mu">جاري التحميل...</div>';
+    try { const r = await call('getAllCustomers', []); if (!r || !r.success) { $('clist').innerHTML = '<div class="mu">' + esc((r && r.message) || 'تعذر التحميل') + '</div>'; return; } CL.list = r.customers || []; CL.loaded = true; renderCust(); }
+    catch (e) { $('clist').innerHTML = '<div class="mu">مفيش اتصال</div>'; }
+  }
+  function renderCust() {
+    const q = nrm($('cq').value), neg = CL.list.filter(c => Number(c.points) < 0).length;
+    $('cst').textContent = CL.list.length + ' عميل' + (neg ? ' • ' + neg + ' برصيد نقاط سالب' : '');
+    const rows = CL.list.filter(c => !q || nrm(c.name + ' ' + c.phone).includes(q)).slice(0, 60);
+    $('clist').innerHTML = rows.length ? rows.map(c => '<div class="item" data-ph="' + esc(c.phone) + '" data-nm="' + esc(c.name) + '" style="cursor:pointer"><div><b>' + esc(c.name || '—') + '</b><div class="mu">' + esc(c.phone) + '</div></div><div style="text-align:left"><b style="color:' + (c.points < 0 ? 'var(--bad)' : 'var(--gold)') + '">' + money(c.points) + '</b><div class="mu">نقطة</div></div></div>').join('') : '<div class="mu">لا يوجد عملاء</div>';
+  }
+  $('cgo').onclick = () => { CL.loaded = false; loadCust(); }; $('cq').oninput = renderCust;
+  $('clist').onclick = e => { const r = e.target.closest('[data-ph]'); if (r) openProf(r.dataset.ph, r.dataset.nm); };
+  async function openProf(ph, nm) {
+    $('cprof').innerHTML = '<div class="card mu">جاري فتح الملف...</div>';
+    try {
+      const r = await call('getCustomerProfileData', [ph, nm]);
+      if (!r || !r.success) { $('cprof').innerHTML = '<div class="card mu">' + esc((r && r.message) || 'تعذر الفتح') + '</div>'; return; }
+      const c = r.customer || {}, ps = r.purchases || [];
+      $('cprof').innerHTML = '<div class="card"><div class="row" style="justify-content:space-between"><b>' + esc(c.name) + '</b><button class="btn sec sm" id="pcl">✕</button></div><div class="mu">' + esc(c.phone) + ' • نقاط: ' + money(c.points) + '</div>' + (c.notes ? '<div class="mu">' + esc(c.notes) + '</div>' : '') +
+        '<div style="margin-top:8px">' + (ps.length ? ps.slice(0, 40).map(p => '<div class="item"><div style="min-width:0"><b>' + esc(p.itemName) + '</b><div class="mu">' + esc(p.invoiceId) + ' • ' + esc(p.date) + ' • ' + esc(p.warrantyStatus || '') + '</div></div><div style="text-align:left;white-space:nowrap"><b style="color:' + (p.isReturned ? 'var(--bad)' : 'var(--ok)') + '">' + money(p.price) + '</b>' + (!p.isReturned ? '<div><button class="btn sec sm" data-pr="' + p.rowIndex + '">↩️ مرتجع</button></div>' : '<div class="mu">مرتجع</div>') + '</div></div>').join('') : '<div class="mu">لا توجد مشتريات</div>') + '</div></div>';
+      $('pcl').onclick = () => { $('cprof').innerHTML = ''; };
+      $('cprof').onclick = e => { const b = e.target.closest('[data-pr]'); if (b) doRefund(b.dataset.pr, () => openProf(ph, nm)); };
+      $('cprof').scrollIntoView({ behavior: 'smooth' });
+    } catch (e) { $('cprof').innerHTML = '<div class="card mu">مفيش اتصال</div>'; }
+  }
+  show('sale');
+})();
