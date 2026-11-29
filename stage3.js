@@ -1,18 +1,18 @@
 (function () {
   const app = $('appV'); if (!app || $('tabBar')) return;
   const top = app.querySelector('.top');
-  const tabs = [['sale', '🛒 بيع'], ['sales', '🧾 المبيعات'], ['cust', '👥 العملاء']];
+  const tabs = [['sale', '🛒 بيع'], ['sales', '🧾 المبيعات'], ['cust', '👥 العملاء'], ['unsync', '📤 غير محفوظ']];
   const bar = document.createElement('div'); bar.id = 'tabBar'; bar.className = 'row'; bar.style.cssText = 'margin-bottom:10px;overflow-x:auto';
   bar.innerHTML = tabs.map(t => '<button class="btn sec sm tb" data-t="' + t[0] + '" style="white-space:nowrap">' + t[1] + '</button>').join('');
   top.after(bar);
   const rest = [...app.children].filter(e => e !== top && e !== bar);
   const mk = id => { const d = document.createElement('div'); d.id = 'tab_' + id; app.appendChild(d); return d; };
   const tSale = mk('sale'); rest.forEach(e => tSale.appendChild(e));
-  const tSales = mk('sales'), tCust = mk('cust');
+  const tSales = mk('sales'), tCust = mk('cust'), tUn = mk('unsync');
   tSales.innerHTML = '<div class="card"><div class="row"><select id="spd" style="width:auto;background:var(--sf2);color:var(--tx);border:1px solid var(--bd);border-radius:10px;padding:9px"><option value="today">اليوم</option><option value="month">هذا الشهر</option><option value="year">هذه السنة</option><option value="all">كل الفترات</option></select><input id="sq" placeholder="بحث في المبيعات"><button class="btn sec" id="sgo">🔄</button></div><div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap"><label class="mu">من <input type="date" id="sdf" style="width:auto"></label><label class="mu">إلى <input type="date" id="sdt" style="width:auto"></label><select id="sty" style="width:auto;background:var(--sf2);color:var(--tx);border:1px solid var(--bd);border-radius:10px;padding:9px"><option value="">كل الأنواع</option><option value="sale">مبيعات</option><option value="ret">مرتجعات</option><option value="exp">مصروفات وتحويلات</option></select></div><div id="sst" class="mu" style="margin-top:8px"></div></div><div class="card" id="slist"></div>';
   tCust.innerHTML = '<div class="card"><div class="row"><input id="cq" placeholder="بحث باسم العميل أو رقمه"><button class="btn sec" id="cgo">🔄</button></div><div id="cst" class="mu" style="margin-top:8px"></div></div><div class="card" id="clist"></div><div id="cprof"></div>';
   let cur = 'sale';
-  function show(t) { cur = t; ['sale', 'sales', 'cust'].forEach(x => $('tab_' + x).classList.toggle('hide', x !== t)); bar.querySelectorAll('.tb').forEach(b => { b.style.background = b.dataset.t === t ? 'var(--gold)' : ''; b.style.color = b.dataset.t === t ? '#111' : ''; }); if (t === 'sales' && !SL.loaded) loadSales(); if (t === 'cust' && !CL.loaded) loadCust(); }
+  function show(t) { cur = t; ['sale', 'sales', 'cust', 'unsync'].forEach(x => $('tab_' + x).classList.toggle('hide', x !== t)); bar.querySelectorAll('.tb').forEach(b => { b.style.background = b.dataset.t === t ? 'var(--gold)' : ''; b.style.color = b.dataset.t === t ? '#111' : ''; }); if (t === 'sales' && !SL.loaded) loadSales(); if (t === 'cust' && !CL.loaded) loadCust(); if (t === 'unsync' && window.__unsyncPaint) window.__unsyncPaint(); }
   bar.onclick = e => { const b = e.target.closest('.tb'); if (b) show(b.dataset.t); };
   const SL = { loaded: false, list: [] }, CL = { loaded: false, list: [] };
   const money = x => (Math.round((Number(x) || 0) * 100) / 100).toFixed(2);
