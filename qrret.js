@@ -2,7 +2,31 @@
   const QR = 'https://nafe3store1.github.io/QrNafe3/';
   const here = () => location.origin + location.pathname;
   const url = () => QR + '?return=' + encodeURIComponent(here());
-  const sc0 = document.getElementById('pScan'); if (sc0) sc0.onclick = () => { location.href = url(); };
+  let ov = null;
+  const closeOv = () => { if (ov) { ov.remove(); ov = null; } };
+  const addByCode = async (code, name, ex) => {
+    let ok = (S.products || []).some(x => String(x.code) === String(code));
+    if (!ok) { try { await loadProducts(); } catch (e) {} ok = (S.products || []).some(x => String(x.code) === String(code)); }
+    if (!ok && ex && Number(ex.qty) > 0) { S.products = (S.products || []).concat([{ code: String(code), name: name || String(code), category: ex.cat || 'عام', retailPrice: Number(ex.price) || 0, stock: Number(ex.qty) || 0 }]); ok = true; }
+    if (ok) { addCart(String(code)); toast('اتضاف: ' + (name || code)); } else toast('الصنف اتسجل بس مش ظاهر في القائمة. حدّث القائمة', true);
+  };
+  window.addEventListener('message', e => {
+    if (e.origin !== location.origin || !e.data || e.data.qrnafe !== 1 || !ov) return;
+    const d = e.data;
+    if (d.type === 'scanned' && d.code) {
+      const c = String(d.code).trim(), lc = c.toLowerCase();
+      const l = (S.products || []).find(x => String(x.code) === c || String(x.kw || '').trim().toLowerCase() === lc || (x.serial && String(x.serial).trim().toLowerCase() === lc));
+      if (l) { closeOv(); addByCode(l.code, l.name); }
+    } else if (d.type === 'close') closeOv();
+    else if ((d.type === 'found' || d.type === 'registered') && d.item && d.item.code) { closeOv(); addByCode(d.item.code, d.item.name, d.type === 'registered' ? d.item : null).catch(err => toast('تعذر الإضافة: ' + (err && err.message || err), true)); }
+  });
+  const openOv = () => {
+    if (ov) return;
+    ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#0b0b0b';
+    const f = document.createElement('iframe'); f.setAttribute('allow', 'camera; microphone'); f.src = QR + '?embed=1'; f.style.cssText = 'width:100%;height:100%;border:0;background:#0b0b0b';
+    ov.appendChild(f); document.body.appendChild(ov);
+  };
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#pScan'); if (b) { e.preventDefault(); e.stopImmediatePropagation(); openOv(); } }, true);
   const p = new URLSearchParams(location.search), code = (p.get('qr') || '').trim();
   if (!code) return;
   history.replaceState(null, '', here());
