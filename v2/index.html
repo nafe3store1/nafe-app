@@ -105,6 +105,7 @@
     .chat-msg.mine { border-right-color:var(--gold); background:rgba(245,158,11,.08); }
     .ext-link-row { background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:10px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
   </style>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0b1120">
 </head>
 <body>
 
@@ -450,6 +451,7 @@
   <div class="modal-box"><div class="modal-head"><strong id="modalTitle" style="color:var(--gold);font-size:15px;"></strong><button class="btn btn-sm btn-danger" onclick="closeModal()">✕</button></div><div id="modalBody"></div></div>
 </div>
 
+<script>if("serviceWorker" in navigator)window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})</script>
 <script src="config.js"></script>
 <script src="shim.js"></script>
 <script src="app1.js"></script>
