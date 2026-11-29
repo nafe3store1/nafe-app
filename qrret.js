@@ -2,12 +2,7 @@
   const QR = 'https://nafe3store1.github.io/QrNafe3/';
   const here = () => location.origin + location.pathname;
   const url = () => QR + '?return=' + encodeURIComponent(here());
-  const bw = document.querySelector('.bw');
-  if (bw && !document.getElementById('pQr')) {
-    const b = document.createElement('button'); b.className = 'btn sec'; b.id = 'pQr'; b.textContent = '📷 كيو آر نافع';
-    b.onclick = () => { location.href = url(); };
-    const sc = document.getElementById('pScan'); if (sc && sc.nextSibling) bw.insertBefore(b, sc.nextSibling); else bw.appendChild(b);
-  }
+  const sc0 = document.getElementById('pScan'); if (sc0) sc0.onclick = () => { location.href = url(); };
   const p = new URLSearchParams(location.search), code = (p.get('qr') || '').trim();
   if (!code) return;
   history.replaceState(null, '', here());
