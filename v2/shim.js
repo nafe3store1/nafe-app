@@ -1,7 +1,7 @@
 (function(){
   var API = window.NAFE_API, LS = window.localStorage;
   var NOAUTH = { loginEmployee:1, checkAutoLogin:1 };
-  function dev(){ var d = LS.getItem('nafe_dev'); if(!d){ d = 'W' + Math.random().toString(36).slice(2,12) + Date.now().toString(36); LS.setItem('nafe_dev', d);} return d; }
+  function dev(){ var d = LS.getItem('nf_dev'); if(!d){ d = 'D' + Math.random().toString(36).slice(2,12); LS.setItem('nf_dev', d);} return d; }
   function sess(){ try { return JSON.parse(LS.getItem('nafe_sess')||'null'); } catch(_) { return null; } }
   function post(body){
     return fetch(API, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(Object.assign({api:'nafe', device: dev()}, body)) }).then(function(r){ return r.json(); });
@@ -10,7 +10,7 @@
   function run(fn, args){
     var s = sess();
     if (fn === 'loginEmployee') {
-      return post({ fn:'login', pin:String(args[1]||''), name:'' }).then(function(r){
+      return post({ fn:'login', pin:String(args[1]||''), name:String(args[0]||'') }).then(function(r){
         if(!r || !r.success) return { success:false, message: (r&&r.message)||'فشل الدخول' };
         var o = { success:true, userName:r.name, password:'__PW__', isMaster:!!r.isMaster, storeSettings:r.settings||{}, shiftStatus:r.shift||{}, token:r.token, role:r.role };
         LS.setItem('nafe_sess', JSON.stringify(o)); return o;
@@ -25,7 +25,7 @@
     }
     if (fn === 'getAppUrlData') return Promise.resolve({ url: location.origin + location.pathname });
     if (!s || !s.token) {
-      if (fn === 'getAllUsers') return Promise.resolve({ success:true, users:[{name:'الحساب'}] });
+      if (fn === 'getAllUsers') return post({ fn:'users' }).then(function(r){ return (r && r.users && r.users.length) ? { success:true, users:r.users } : { success:true, users:[{name:''}] }; }, function(){ return { success:true, users:[{name:''}] }; });
       if (fn === 'getPublicStoreBranding') { try { return Promise.resolve(JSON.parse(LS.getItem('nafe_brand')||'{}')); } catch(_) { return Promise.resolve({}); } }
       return Promise.reject(new Error('سجّل دخول الأول'));
     }
