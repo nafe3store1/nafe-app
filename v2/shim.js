@@ -6,20 +6,20 @@
   function post(body){
     return fetch(API, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(Object.assign({api:'nafe', device: dev()}, body)) }).then(function(r){ return r.json(); });
   }
-  function authFail(){ LS.removeItem('nafe_sess'); setTimeout(function(){ location.reload(); }, 400); }
+  function authFail(){ LS.removeItem('nafe_sess'); LS.removeItem('nf_tok'); setTimeout(function(){ location.reload(); }, 400); }
   function run(fn, args){
     var s = sess();
     if (fn === 'loginEmployee') {
       return post({ fn:'login', pin:String(args[1]||''), name:String(args[0]||'') }).then(function(r){
         if(!r || !r.success) return { success:false, message: (r&&r.message)||'فشل الدخول' };
         var o = { success:true, userName:r.name, password:'__PW__', isMaster:!!r.isMaster, storeSettings:r.settings||{}, shiftStatus:r.shift||{}, token:r.token, role:r.role };
-        LS.setItem('nafe_sess', JSON.stringify(o)); return o;
+        LS.setItem('nafe_sess', JSON.stringify(o)); try { LS.setItem('nf_tok', r.token); LS.setItem('nf_name', r.name); } catch(_){} return o;
       });
     }
     if (fn === 'checkAutoLogin') {
       if(!s || !s.token) return Promise.resolve({ success:false });
       return post({ fn:'shift', token:s.token }).then(function(r){
-        if(r && r.success){ s.shiftStatus = r.shift || s.shiftStatus; s.storeSettings = r.settings || s.storeSettings; return s; }
+        if(r && r.success){ try { LS.setItem('nf_tok', s.token); LS.setItem('nf_name', s.userName||''); } catch(_){} s.shiftStatus = r.shift || s.shiftStatus; s.storeSettings = r.settings || s.storeSettings; return s; }
         LS.removeItem('nafe_sess'); return { success:false };
       });
     }
