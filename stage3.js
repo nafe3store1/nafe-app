@@ -29,12 +29,14 @@
     list.forEach(x => { const id = idf(x); if (/^INV-/.test(id || '')) { if (idx[id] === undefined) { idx[id] = out.length; out.push({ id: id, lines: [x] }); } else out[idx[id]].lines.push(x); } else out.push({ id: '', lines: [x] }); });
     return out;
   }
+  let IC = 0;
   function invCard(g, o) {
     const L = g.lines, f = L[0], tot = L.reduce((a, x) => a + (x.isReturned ? 0 : Number(o.pr(x)) || 0), 0);
-    return '<div class="item" data-inv="' + esc(g.id) + '" data-ph="' + esc(o.ph(f)) + '" style="cursor:pointer;display:block"><div class="row" style="justify-content:space-between"><div style="min-width:0"><b>' + esc(g.id) + '</b><div class="mu">' + esc(o.meta(f)) + '</div></div><div style="text-align:left;white-space:nowrap"><b>' + money(tot) + '</b><div><button class="btn sec sm" data-wa="1">📤 واتساب</button></div></div></div>' +
+    return '<div class="item" data-inv="' + esc(g.id) + '" data-ph="' + esc(o.ph(f)) + '" style="cursor:pointer;display:block;border:2px solid ' + (IC++ % 2 ? '#d4a017' : '#4aa3ff') + ';background:' + (IC % 2 ? '#1f2a44' : '#2a2540') + ';border-radius:14px;padding:12px;margin:0 0 14px 0"><div class="row" style="justify-content:space-between"><div style="min-width:0"><b>' + esc(g.id) + '</b><div class="mu">' + esc(o.meta(f)) + '</div></div><div style="text-align:left;white-space:nowrap"><b>' + money(tot) + '</b><div><button class="btn sec sm" data-wa="1">📤 واتساب</button></div></div></div>' +
       L.map((x, i) => '<div class="row" style="justify-content:space-between;border-top:1px solid var(--bd);margin-top:6px;padding-top:6px"><div style="min-width:0">' + (i + 1) + '. ' + esc(o.nm(x)) + (x.isReturned ? ' <span class="pill">مرتجع</span>' : '') + '</div><div style="text-align:left;white-space:nowrap"><b style="color:' + (x.isReturned ? 'var(--bad)' : 'var(--ok)') + '">' + money(o.pr(x)) + '</b>' + (!x.isReturned && o.canRet(x) ? ' <button class="btn sec sm" data-' + o.rk + '="' + x.rowIndex + '">↩️</button>' : '') + '</div></div>').join('') + '</div>';
   }
   function renderSales() {
+    IC = 0;
     const q = nrm($('sq').value), st = SL.stats || {};
     $('sst').innerHTML = 'مبيعات ' + money(st.totalSales) + ' • مصروفات/مرتجع ' + money(st.totalReturns) + ' • صافي ' + money(st.netSales) + ' • الدرج ' + money(st.drawerCash);
     const rows = SL.list.filter(x => !x.isOpeningRow && !x.isClosingRow && (!q || nrm([x.invoiceId, x.desc, x.customerName, x.customerPhone, x.notes].join(' ')).includes(q))).slice(0, 80);
@@ -98,7 +100,7 @@
     try {
       const r = await call('getCustomerProfileData', [ph, nm]);
       if (!r || !r.success) { $('cprof').innerHTML = '<div class="card mu">' + esc((r && r.message) || 'تعذر الفتح') + '</div>'; return; }
-      const c = r.customer || {}, ps = r.purchases || [];
+      const c = r.customer || {}, ps = r.purchases || []; IC = 0;
       $('cprof').innerHTML = '<div class="card"><div class="row" style="justify-content:space-between"><b>' + esc(c.name) + '</b><button class="btn sec sm" id="pcl">✕</button></div><div class="mu">' + esc(c.phone) + ' • نقاط: ' + money(c.points) + '</div>' + (c.notes ? '<div class="mu">' + esc(c.notes) + '</div>' : '') +
         '<div style="margin-top:8px">' + (ps.length ? grp(ps.slice(0, 80), p => p.invoiceId).map(g => g.id ? invCard(g, { rk: 'pr', ph: f => c.phone || '', meta: f => f.date + ' • ' + (f.warrantyStatus || ''), nm: x => x.itemName, pr: x => x.price, canRet: x => true }) : '<div class="item"><div>' + esc(g.lines[0].itemName) + '</div><b>' + money(g.lines[0].price) + '</b></div>').join('') : '<div class="mu">لا توجد مشتريات</div>') + '</div></div>';
       $('pcl').onclick = () => { $('cprof').innerHTML = ''; };
