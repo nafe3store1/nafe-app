@@ -795,4 +795,15 @@
     const m = STATE.products.filter(p => String(p.name).toLowerCase().includes(q) || String(p.code).toLowerCase().includes(q)).slice(0, 8);
     if (!m.length) { box.style.display = 'none'; return; }
     box.innerHTML = m.map(p => `<div class="ac-item" onclick="prPick('${jsAttr(p.code)}')"><span>${esc(p.name)}</span><small style="color:var(--gold);">#${esc(p.code)} • مخزون ${p.stock || 0}</small></div>`).join(''); box.style.display = 'block';
-                                }
+  }
+  function prPick(code) {
+    const p = STATE.products.find(x => x.code === code); if (!p) return;
+    $('prCode').value = p.code; $('prCode').disabled = true; $('prCat').value = p.category || ''; $('prName').value = p.name || ''; $('prBuy').value = p.buyPrice || 0; $('prSell').value = p.retailPrice || 0; $('prMinOffer').value = p.minOfferPrice ?? ''; $('prStock').value = p.stock || 0; $('prWh').value = p.warehouseStock || 0; if ($('prKw')) { $('prKw').value = p.kw || ''; $('prMd').value = p.models || ''; } $('prRe').value = p.reorderLevel || 3;
+    $('prSug').style.display = 'none'; $('prPickNote').innerHTML = `✏️ بتعدّل صنف موجود (#${esc(p.code)}). <a href="#" onclick="prUnpick();return false;" style="color:var(--gold);text-decoration:underline;">إلغاء وإضافته كصنف جديد</a>`;
+  }
+  function prUnpick() { $('prCode').disabled = false; $('prCode').value = ''; $('prPickNote').textContent = ''; }
+  async function saveProductForm() { const a = [$('prCode').value, $('prCat').value, $('prName').value, $('prBuy').value, $('prSell').value, $('prMinOffer').value, $('prStock').value, $('prRe').value, '', STATE.password, $('prWh').value, $('prKw').value, $('prMd').value]; closeModal(); bgSave('الصنف', 'saveOrUpdateProduct', a, { retry: true, ok: () => loadProducts() }); }
+  function openTransferStockModal(code) { const p = STATE.products.find(x => x.code === code); openModal(`نقل مخزون: ${p?.name || code}`, `<div class="form-row"><label>الاتجاه</label><select id="trStDir"><option value="to_shop">سحب من المستودع إلى المحل 📤</option><option value="to_warehouse">تخزين من المحل إلى المستودع 📥</option></select></div><div class="form-row"><label>الكمية</label><input type="number" id="trStQty" value="1" min="1"></div><button class="btn btn-primary w-100" onclick="confirmTransferStock('${jsAttr(code)}')">تنفيذ النقل</button>`); }
+  async function confirmTransferStock(c) { showLoader('جاري النقل...'); const r = await runServer('transferWarehouseStockData', c, $('trStQty').value, $('trStDir').value, '', STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { closeModal(); loadProducts(); } }
+  function openDamageModal(code) { const p = STATE.products.find(x => x.code === code); openModal(`تسجيل تالف: ${p?.name || code}`, `<div class="form-row"><label>الكمية التالفة</label><input type="number" id="dmgQty" value="1" min="1"></div><div class="form-row"><label>السبب</label><input type="text" id="dmgReason"></div><button class="btn btn-danger w-100" onclick="confirmDamage('${jsAttr(code)}')">خصم من المخزن</button>`); }
+  async function confirmDamage(c) { showLoader('جاري التسجيل...'); const r = await runServer('recordDamagedItem', c, $('dmgQty').value, $('dmgReason').value, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { closeModal(); loadProducts(); } }
