@@ -3,9 +3,16 @@
   var NOAUTH = { loginEmployee:1, checkAutoLogin:1 };
   function dev(){ var d = LS.getItem('nf_dev'); if(!d){ d = 'D' + Math.random().toString(36).slice(2,12); LS.setItem('nf_dev', d);} return d; }
   function sess(){ try { return JSON.parse(LS.getItem('nafe_sess')||'null'); } catch(_) { return null; } }
+  var NETOFF = false;
+  function setNet(o){ if (NETOFF !== o) { NETOFF = o; window.NAFE_OFFLINE = o; try { window.dispatchEvent(new Event('nafe-net')); } catch(_){} } }
   function post(body){
-    return fetch(API, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(Object.assign({api:'nafe', device: dev()}, body)) }).then(function(r){ return r.json(); });
+    var ctl = window.AbortController ? new AbortController() : null, t = ctl ? setTimeout(function(){ ctl.abort(); }, 40000) : null;
+    return fetch(API, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, signal: ctl ? ctl.signal : undefined, body: JSON.stringify(Object.assign({api:'nafe', device: dev()}, body)) }).then(function(r){ return r.json(); }).then(function(j){ if (t) clearTimeout(t); setNet(false); return j; }, function(e){ if (t) clearTimeout(t); setNet(true); var er = new Error('أوفلاين: مفيش اتصال بالنت'); er.offline = true; throw er; });
   }
+  function rcKey(fn, a){ var s = fn + '|' + JSON.stringify(a || []), h = 5381, i; for (i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return 'nf_rc_' + fn + '_' + (h >>> 0).toString(36); }
+  function rcPut(fn, a, r){ try { var j = JSON.stringify({ t: Date.now(), r: r }); if (j.length < 900000) { LS.setItem(rcKey(fn, a), j); if (fn === 'getProductsData') LS.setItem('nf_lastsync', String(Date.now())); } } catch(_){} }
+  function rcGet(fn, a){ try { var o = JSON.parse(LS.getItem(rcKey(fn, a)) || 'null'); return o ? o.r : null; } catch(_) { return null; } }
+  window.addEventListener('online', function(){ NETOFF = false; });
   function authFail(){ LS.removeItem('nafe_sess'); LS.removeItem('nf_tok'); setTimeout(function(){ location.reload(); }, 400); }
   function run(fn, args){
     var s = sess();
@@ -18,7 +25,8 @@
     }
     if (fn === 'checkAutoLogin') {
       if(!s || !s.token) return Promise.resolve({ success:false });
-      return post({ fn:'shift', token:s.token }).then(function(r){
+      return post({ fn:'shift', token:s.token }).catch(function(e){ if (e && e.offline) return { success:true, __off:true }; throw e; }).then(function(r){
+        if(r && r.__off){ return s; }
         if(r && r.success){ try { LS.setItem('nf_tok', s.token); LS.setItem('nf_name', s.userName||''); } catch(_){} s.shiftStatus = r.shift || s.shiftStatus; s.storeSettings = r.settings || s.storeSettings; return s; }
         LS.removeItem('nafe_sess'); return { success:false };
       });
@@ -30,7 +38,12 @@
       return Promise.reject(new Error('سجّل دخول الأول'));
     }
     var a = args.slice(0, args.length - 1);
-    return post({ fn:'call', token:s.token, name:fn, args:a }).then(function(r){
+    var isRead = /^get[A-Z]/.test(fn) && fn !== 'getAppUrlData';
+    return post({ fn:'call', token:s.token, name:fn, args:a }).catch(function(e){
+      if (e && e.offline) { if (isRead) { var c = rcGet(fn, a); if (c !== null) return c; var er = new Error('أوفلاين: مفيش بيانات محفوظة للشاشة دي'); er.offline = true; throw er; } var er2 = new Error('أوفلاين: العملية دي محتاجة إنترنت'); er2.offline = true; throw er2; }
+      throw e;
+    }).then(function(r){
+      if (isRead && r && r.success !== false && r.code !== 'AUTH') rcPut(fn, a, r);
       if (r && r.code === 'AUTH') { authFail(); throw new Error(r.message || 'سجّل دخول من جديد'); }
       if (r && r.success === false && r.message === 'غير مدعوم') throw new Error('الوظيفة دي مش مدعومة في التطبيق: ' + fn);
       if (fn === 'getPublicStoreBranding' && r) { try { LS.setItem('nafe_brand', JSON.stringify(r)); } catch(_){} }
