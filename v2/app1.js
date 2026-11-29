@@ -368,6 +368,7 @@
     const prevDebt = (!isG && STATE.selectedCustPoints < 0) ? (Math.abs(STATE.selectedCustPoints) * rate) : 0;
     const netDue = Number((gross - (pts * rate) + prevDebt).toFixed(2));
     $('cartNetTotal').innerText = `${netDue.toFixed(2)} ج.م`;
+    try { const oT_ = STATE.cart.reduce((a, it) => a + (it.price > 0 ? it.price * it.qty : 0), 0), dT_ = Number((oT_ - STATE.cart.reduce((a, it) => a + (it.price > 0 ? Math.max(0, it.price - (it.discount || 0)) * it.qty : 0), 0)).toFixed(2)), bx_ = $('cartDiscBox'); if (bx_) bx_.style.display = dT_ > 0.004 ? '' : 'none'; if (bx_) bx_.innerHTML = dT_ > 0.004 ? '<div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);"><span>الإجمالي قبل الخصم</span><span>' + oT_.toFixed(2) + ' ج.م</span></div><div style="display:flex;justify-content:space-between;font-size:14px;color:#047857;font-weight:700;"><span>' + (STATE.couponUsed ? '🎟️ خصم كوبون (' + esc(String(STATE.couponUsed)) + ')' : '🎁 خصم') + '</span><span>-' + dT_.toFixed(2) + ' ج.م</span></div><div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);"><span>بعد الخصم</span><span>' + (oT_ - dT_).toFixed(2) + ' ج.م</span></div>' : ''; } catch (e) {}
 
     const hint = $('posPaymentCalcHint');
     if (hint && !isG) {
@@ -571,7 +572,7 @@
   }
   function sqRetry(k) { const it = SQ.items[k]; if (!it) return; it.st = 'queued'; it.tries = 0; sqSave(); sqRender(); sqPump(); }
   function sqDrop(k) { const it = SQ.items[k]; if (!it) return; if (it.st === 'sending') return toast('الفاتورة بتتبعت دلوقتي، استنى ثواني', true); if (it.st !== 'done' && !confirm('إلغاء الفاتورة دي؟ مش هتتسجل خالص ومش هترجع. (لو نسيت الدرج أو في مشكلة)')) return; if (it.st !== 'done') { try { (it.meta.sold || []).forEach(l => { if (l.isCustom) return; const p = STATE.products.find(x => x.code === l.code); if (p && typeof p.stock === 'number') p.stock += Math.max(1, parseInt(l.qty, 10) || 1); }); renderPosProducts(); } catch (e) {} } SQ.items.splice(k, 1); sqSave(); sqRender(); }
-  function sqReceipt(k) { const it = SQ.items[k]; if (it && it.res && it.res.invoiceId) { showThermalPngModal(it.res, it.meta.sold); sqClearDone(); waInvClose(); } else toast('الإيصال غير متاح', true); }
+  function sqReceipt(k) { const it = SQ.items[k]; if (it && it.res && it.res.invoiceId) { if (it.meta && it.meta.coupon) it.res.couponCode = it.meta.coupon; showThermalPngModal(it.res, it.meta.sold); sqClearDone(); waInvClose(); } else toast('الإيصال غير متاح', true); }
   function sqClearDone() { SQ.items = SQ.items.filter(x => x.st !== 'done'); SQ.open = false; sqRender(); }
   function sqToggle() { SQ.open = !SQ.open; sqRender(); }
   function sqRender() {
@@ -633,7 +634,7 @@
     tc.font = 'bold 13px Tahoma,Arial'; const niceL = nice ? wrapArabicText(tc, nice, maxW) : [];
     tc.font = '12px Tahoma,Arial'; const footL = wrapArabicText(tc, s.receiptFooter || 'شكراً لزيارتكم!', maxW), accL = inv.accountingNote ? wrapArabicText(tc, inv.accountingNote, maxW) : [];
     const hasPts = !inv.isGuestCustomer && cPh !== '-', hasGross = inv.grossTotal && Number(inv.grossTotal) > Number(inv.netPaid), hasDiff = inv.actualCashCollected !== undefined && Number(inv.actualCashCollected) !== Number(inv.netPaid);
-    const exQr = s.receiptQrMode === 'custom' ? String(s.receiptExtraQr || '').trim() : '', H = 660 + (items.length * 38) + (hasGross ? 24 : 0) + (hasDiff ? 24 : 0) + (hasPts ? (vDays > 0 ? 54 : 34) : 0) + (accL.length * 20) + (niceL.length * 22) + (footL.length * 20);
+    const exQr = s.receiptQrMode === 'custom' ? String(s.receiptExtraQr || '').trim() : '', itOrig = items.reduce((a, it) => a + (it.price > 0 ? Number((it.price * (it.qty || 1)).toFixed(2)) : 0), 0), itFin = items.reduce((a, it) => { const q = it.qty || 1, fu = it.finalUnitPrice !== undefined ? it.finalUnitPrice : (it.price - (it.discount || 0)); return a + (it.price > 0 ? Number((fu * q).toFixed(2)) : 0); }, 0), itDisc = Number((itOrig - itFin).toFixed(2)), itRows = itDisc > 0.004 ? (hasGross ? 1 : 2) : 0, H = 660 + (items.length * 38) + (itRows * 22) + (hasGross ? 24 : 0) + (hasDiff ? 24 : 0) + (hasPts ? (vDays > 0 ? 54 : 34) : 0) + (accL.length * 20) + (niceL.length * 22) + (footL.length * 20);
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const ctx = cv.getContext('2d'); ctx.direction = 'rtl'; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
     const dash = y => { ctx.save(); ctx.strokeStyle = '#94a3b8'; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(22, y); ctx.lineTo(W - 22, y); ctx.stroke(); ctx.restore(); };
@@ -662,6 +663,7 @@
     });
     dash(y - 12); y += 16; ctx.textAlign = 'right';
     if (hasGross) { ctx.font = '13px Tahoma,Arial'; ctx.fillStyle = '#475569'; ctx.fillText(`الإجمالي قبل الخصم: ${Number(inv.grossTotal).toFixed(2)} ج.م`, W - 24, y); y += 22; }
+    if (itDisc > 0.004) { ctx.font = '13px Tahoma,Arial'; ctx.fillStyle = '#475569'; if (!hasGross) { ctx.fillText(`الإجمالي قبل الخصم: ${itOrig.toFixed(2)} ج.م`, W - 24, y); y += 22; } ctx.fillStyle = '#047857'; ctx.fillText(`${inv.couponCode ? '🎟️ خصم كوبون (' + String(inv.couponCode) + ')' : '🎁 خصم'}: -${itDisc.toFixed(2)} ج.م`, W - 24, y); y += 22; }
     ctx.fillStyle = '#0f172a'; ctx.font = 'bold 18px Tahoma,Arial'; ctx.fillText(`الصافي المطلوب: ${Number(inv.netPaid).toFixed(2)} ج.م`, W - 24, y); y += 24;
     if (hasDiff) { ctx.font = 'bold 14px Tahoma,Arial'; ctx.fillStyle = '#1d4ed8'; ctx.fillText(`المدفوع نقداً: ${Number(inv.actualCashCollected).toFixed(2)} ج.م`, W - 24, y); y += 22; }
     if (hasPts) {
@@ -891,4 +893,3 @@
     $('prSug').style.display = 'none'; $('prPickNote').innerHTML = `✏️ بتعدّل صنف موجود (#${esc(p.code)}). <a href="#" onclick="prUnpick();return false;" style="color:var(--gold);text-decoration:underline;">إلغاء وإضافته كصنف جديد</a>`;
   }
   function prUnpick() { $('prCode').disabled = false; $('prCode').value = ''; $('prPickNote').textContent = ''; }
-  async function saveProductForm() { const a = [$('prCode').value, $('prCat').value, $('prName').value, $('prBuy').value, $('prSell').value, $('prMinOffer').value, $('prStock').value, $('prRe').value, '', STATE.password, $('prWh').value, $('prKw').value, $('prMd').value]; closeModal(); bgSave('الصنف', 'saveOrUpdateProduct', a, { retry: true, ok: () => loadProducts() }); }
