@@ -28,7 +28,7 @@
     const q = nrm($('sq').value), st = SL.stats || {};
     $('sst').innerHTML = 'مبيعات ' + money(st.totalSales) + ' • مصروفات/مرتجع ' + money(st.totalReturns) + ' • صافي ' + money(st.netSales) + ' • الدرج ' + money(st.drawerCash);
     const rows = SL.list.filter(x => !x.isOpeningRow && !x.isClosingRow && (!q || nrm([x.invoiceId, x.desc, x.customerName, x.customerPhone, x.notes].join(' ')).includes(q))).slice(0, 80);
-    $('slist').innerHTML = rows.length ? rows.map(x => '<div class="item"><div style="min-width:0"><b>' + esc(x.desc) + '</b> <span class="pill">' + esc(x.transactionType) + '</span><div class="mu">' + esc(x.invoiceId) + ' • ' + esc(x.date) + ' ' + esc(x.time) + (x.customerName ? ' • ' + esc(x.customerName) : '') + '</div></div><div style="text-align:left;white-space:nowrap"><b style="color:' + (x.isReturned ? 'var(--bad)' : x.price < 0 ? 'var(--bad)' : 'var(--ok)') + '">' + money(x.price) + '</b>' + (/بيع منتج/.test(x.transactionType) && !x.isReturned ? '<div><button class="btn sec sm" data-ret="' + x.rowIndex + '">↩️ مرتجع</button></div>' : (x.isReturned ? '<div class="mu">مرتجع</div>' : '')) + '</div></div>').join('') : '<div class="mu">لا توجد عمليات</div>';
+    $('slist').innerHTML = rows.length ? rows.map(x => '<div class="item" data-inv="' + esc(x.invoiceId) + '" data-ph="' + esc(x.customerPhone || '') + '" style="cursor:pointer"><div style="min-width:0"><b>' + esc(x.desc) + '</b> <span class="pill">' + esc(x.transactionType) + '</span><div class="mu">' + esc(x.invoiceId) + ' • ' + esc(x.date) + ' ' + esc(x.time) + (x.customerName ? ' • ' + esc(x.customerName) : '') + '</div></div><div style="text-align:left;white-space:nowrap"><b style="color:' + (x.isReturned ? 'var(--bad)' : x.price < 0 ? 'var(--bad)' : 'var(--ok)') + '">' + money(x.price) + '</b>' + (/^INV-/.test(x.invoiceId || '') ? '<div><button class="btn sec sm" data-wa="1">📤 واتساب</button></div>' : '') + (/بيع منتج/.test(x.transactionType) && !x.isReturned ? '<div><button class="btn sec sm" data-ret="' + x.rowIndex + '">↩️ مرتجع</button></div>' : (x.isReturned ? '<div class="mu">مرتجع</div>' : '')) + '</div></div>').join('') : '<div class="mu">لا توجد عمليات</div>';
   }
   async function doRefund(idx, after) {
     if (!confirm('تأكيد إرجاع الصنف ورد قيمته من الدرج؟')) return;
@@ -37,7 +37,18 @@
     catch (e) { toast('مفيش اتصال، اتأكد من القائمة قبل ما تعيد'); }
     finally { doRefund.busy = false; }
   }
-  $('slist').onclick = e => { const b = e.target.closest('[data-ret]'); if (b) doRefund(b.dataset.ret); };
+  async function openInv(inv, ph, wa) {
+    if (!/^INV-/.test(inv || '')) { toast('مفيش فاتورة للصف ده'); return; }
+    const w = window.open('', '_blank');
+    try {
+      const r = await call('getInvoiceLink', [inv]);
+      if (!r || !r.success || !r.url) { if (w) w.close(); toast('تعذر فتح الفاتورة'); return; }
+      let u = r.url;
+      if (wa) { const d = String(ph || '').replace(/\D/g, ''); u = 'https://wa.me/' + (d.length >= 10 ? '20' + d.slice(-10) : '') + '?text=' + encodeURIComponent('فاتورتك من نافع ستور: ' + r.url); }
+      if (w) w.location.href = u; else location.href = u;
+    } catch (e) { if (w) w.close(); toast('مفيش اتصال'); }
+  }
+  $('slist').onclick = e => { const b = e.target.closest('[data-ret]'); if (b) { doRefund(b.dataset.ret); return; } const wb = e.target.closest('[data-wa]'); const it = e.target.closest('[data-inv]'); if (it) openInv(it.dataset.inv, it.dataset.ph, !!wb); };
   $('sgo').onclick = () => { SL.loaded = false; loadSales(); }; $('spd').onchange = () => { SL.loaded = false; loadSales(); }; $('sq').oninput = renderSales;
   async function loadCust() {
     $('clist').innerHTML = '<div class="mu">جاري التحميل...</div>';
@@ -59,9 +70,9 @@
       if (!r || !r.success) { $('cprof').innerHTML = '<div class="card mu">' + esc((r && r.message) || 'تعذر الفتح') + '</div>'; return; }
       const c = r.customer || {}, ps = r.purchases || [];
       $('cprof').innerHTML = '<div class="card"><div class="row" style="justify-content:space-between"><b>' + esc(c.name) + '</b><button class="btn sec sm" id="pcl">✕</button></div><div class="mu">' + esc(c.phone) + ' • نقاط: ' + money(c.points) + '</div>' + (c.notes ? '<div class="mu">' + esc(c.notes) + '</div>' : '') +
-        '<div style="margin-top:8px">' + (ps.length ? ps.slice(0, 40).map(p => '<div class="item"><div style="min-width:0"><b>' + esc(p.itemName) + '</b><div class="mu">' + esc(p.invoiceId) + ' • ' + esc(p.date) + ' • ' + esc(p.warrantyStatus || '') + '</div></div><div style="text-align:left;white-space:nowrap"><b style="color:' + (p.isReturned ? 'var(--bad)' : 'var(--ok)') + '">' + money(p.price) + '</b>' + (!p.isReturned ? '<div><button class="btn sec sm" data-pr="' + p.rowIndex + '">↩️ مرتجع</button></div>' : '<div class="mu">مرتجع</div>') + '</div></div>').join('') : '<div class="mu">لا توجد مشتريات</div>') + '</div></div>';
+        '<div style="margin-top:8px">' + (ps.length ? ps.slice(0, 40).map(p => '<div class="item" data-inv="' + esc(p.invoiceId) + '" style="cursor:pointer"><div style="min-width:0"><b>' + esc(p.itemName) + '</b><div class="mu">' + esc(p.invoiceId) + ' • ' + esc(p.date) + ' • ' + esc(p.warrantyStatus || '') + '</div></div><div style="text-align:left;white-space:nowrap"><b style="color:' + (p.isReturned ? 'var(--bad)' : 'var(--ok)') + '">' + money(p.price) + '</b>' + '<div><button class="btn sec sm" data-wa="1">📤 واتساب</button></div>' + (!p.isReturned ? '<div><button class="btn sec sm" data-pr="' + p.rowIndex + '">↩️ مرتجع</button></div>' : '<div class="mu">مرتجع</div>') + '</div></div>').join('') : '<div class="mu">لا توجد مشتريات</div>') + '</div></div>';
       $('pcl').onclick = () => { $('cprof').innerHTML = ''; };
-      $('cprof').onclick = e => { const b = e.target.closest('[data-pr]'); if (b) doRefund(b.dataset.pr, () => openProf(ph, nm)); };
+      $('cprof').onclick = e => { const b = e.target.closest('[data-pr]'); if (b) { doRefund(b.dataset.pr, () => openProf(ph, nm)); return; } const wb = e.target.closest('[data-wa]'); const it = e.target.closest('[data-inv]'); if (it) openInv(it.dataset.inv, c.phone, !!wb); };
       $('cprof').scrollIntoView({ behavior: 'smooth' });
     } catch (e) { $('cprof').innerHTML = '<div class="card mu">مفيش اتصال</div>'; }
   }
