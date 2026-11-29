@@ -108,7 +108,7 @@
     document.querySelectorAll('.admin-only').forEach(el => { el.style.display = STATE.isMaster ? '' : 'none'; });
     setTimeout(applyMyPerms, 300);
     setTimeout(loadOwed, 3000); setTimeout(loadTopBar, 1500); if (!STATE.tbTimer) { STATE.tbTimer = setInterval(loadTopBar, 120000); setInterval(tbTick, 6000); } if (!STATE.owedTimer) STATE.owedTimer = setInterval(loadOwed, 120000);
-    if (STATE.isMaster) { setTimeout(() => loadSmart(true), 5000); if (!STATE.smartTimer) STATE.smartTimer = setInterval(() => loadSmart(false), 600000); setTimeout(refreshReqBadge, 1500); if (!STATE.reqTimer) STATE.reqTimer = setInterval(refreshReqBadge, 120000); }
+    setTimeout(oaWeekly_, 9000); if (STATE.isMaster) { setTimeout(() => loadSmart(true), 5000); if (!STATE.smartTimer) STATE.smartTimer = setInterval(() => loadSmart(false), 600000); setTimeout(refreshReqBadge, 1500); if (!STATE.reqTimer) STATE.reqTimer = setInterval(refreshReqBadge, 120000); }
     updateShiftBadge();
     const slow = () => Promise.all([loadProducts(), loadSalesData(false)]).then(() => Promise.all([loadCustomers(), loadCashDashboard()]).catch(() => {}));
     setTimeout(function () { runServer('getRecentInvoicesBundle').then(r => { if (r && r.success) { STATE._invCache = STATE._invCache || {}; (r.invoices || []).forEach(inv => { STATE._invCache[inv.invoiceId] = { t: Date.now(), ttl: 300000, inv: inv }; }); } }).catch(() => {}); }, 4000);
@@ -390,7 +390,7 @@
     else if (f === 'discount') { if (it.price > 0 && n > it.price) { toast(`⚠️ أقصى خصم مسموح هو ثمن المنتج (${it.price} ج.م)!`, true); it.discount = it.price; } else it.discount = it.price > 0 ? Math.max(0, n) : 0; }
     renderCart();
   }
-  function clearCart() { STATE.cart = []; STATE.couponUsed = ''; if ($('posCouponCode')) $('posCouponCode').value = ''; if ($('posGift')) $('posGift').checked = false; renderCart(); }
+  function clearCart() { STATE.cart = []; STATE.oaPay = ''; STATE.couponUsed = ''; if ($('posCouponCode')) $('posCouponCode').value = ''; if ($('posGift')) $('posGift').checked = false; renderCart(); }
   function toggleGuestFields() { $('posCustomerBox').style.display = $('posGuestCheck').checked ? 'none' : 'block'; if ($('posGuestCheck').checked) STATE.selectedCustPoints = 0; renderCart(); }
 
   let _sugT = 0; function suggestPosCustomersSoon() { clearTimeout(_sugT); _sugT = setTimeout(suggestPosCustomers, 120); }
@@ -451,10 +451,46 @@
     const isG = $('posGuestCheck').checked, ph = formatPhoneClient($('posCustPhone').value.trim()), name = $('posCustName').value.trim(), pts = parseFloat($('posRedeemPts').value) || 0, paid = isG ? '' : $('posAmountPaid').value, notes = $('posNotes').value.trim();
     const opId = 'OP' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), sold = JSON.parse(JSON.stringify(STATE.cart)), coupon = STATE.couponUsed || '';
     let tot = 0; sold.forEach(x => { const p = Number(x.price) || 0; tot += (p - Math.min(p, Math.max(0, Number(x.discount) || 0))) * Math.max(1, parseInt(x.qty, 10) || 1); });
-    sqAdd('processSalesInvoice', [ph, sold, pts, name, notes, STATE.user, isG, notes, paid, opId], 'فاتورة ' + tot.toFixed(2) + ' ج' + (name ? ' - ' + name : ''), { gift: !!($('posGift') && $('posGift').checked && $('posGiftRow').style.display !== 'none'), giftPct: ($('posGiftPct') && $('posGiftPct').value) || '', sold: sold, coupon: coupon, ph: ph, isG: isG, opId: opId, name: name, wasNew: !!(STATE.custHint && STATE.custHint.firstTime && !isG) });
+    const oaId_ = STATE.oaPay || '';
+    sqAdd('processSalesInvoice', [ph, sold, pts, name, notes, STATE.user, isG, notes, paid, opId].concat(oaId_ ? [oaId_] : []), (oaId_ ? 'دفع حساب ' : 'فاتورة ') + '' + tot.toFixed(2) + ' ج' + (name ? ' - ' + name : ''), { gift: !!($('posGift') && $('posGift').checked && $('posGiftRow').style.display !== 'none'), giftPct: ($('posGiftPct') && $('posGiftPct').value) || '', sold: sold, coupon: coupon, ph: ph, isG: isG, opId: opId, name: name, wasNew: !!(STATE.custHint && STATE.custHint.firstTime && !isG) });
     { const cn_ = ($('posCustNote').value || '').trim(); if (cn_ && !isG && ph) { runServerQuiet('addCustNoteData', ph, name, cn_, STATE.password); $('posCustNote').value = ''; if ($('posCustNotes')) $('posCustNotes').innerHTML = ''; } }
     clearCart(); $('posNotes').value = ''; $('posRedeemPts').value = '0'; $('posAmountPaid').value = '';
   }
+
+
+  function oaOff_() { if (sqOffline_()) { toast('على الحساب محتاج إنترنت (بيخصم المخزون ويسجل في الشيت)', true); return true; } return false; }
+  async function oaCreate() {
+    if (oaOff_()) return; if (!STATE.cart.length) return toast('ضيف أصناف للسلة الأول', true);
+    if (STATE.oaPay) return toast('السلة دي دفع حساب مفتوح. أكمل الدفع أو فضّي السلة', true);
+    if ($('posGuestCheck').checked) return toast('على الحساب محتاج عميل برقمه (شيل البيع النقدي السريع)', true);
+    const ph = formatPhoneClient($('posCustPhone').value.trim()), name = $('posCustName').value.trim(); if (!ph || ph.replace(/\D/g, '').length < 11) return toast('اكتب رقم العميل الأول', true);
+    if (STATE.cart.some(x => x.isCustom || !(x.price > 0))) return toast('على الحساب للأصناف المسجلة بالمخزن بس', true);
+    const items = STATE.cart.map(x => ({ code: x.code, name: x.name, qty: x.qty, price: Number(x.price) - Math.min(Number(x.price), Math.max(0, Number(x.discount) || 0)) })); const tot = items.reduce((a, x) => a + x.price * x.qty, 0);
+    if (!confirm('تسجيل على حساب ' + (name || ph) + ' بإجمالي ' + tot.toFixed(2) + ' ج؟ المخزون هيتخصم، ومش هتتحسب مبيعات لحد ما يدفع. السعر بيتثبت دلوقتي.')) return;
+    showLoader('جاري التسجيل...'); const r = await runServerQuiet('onAcctCreateData', ph, name, items, ($('posNotes').value || '').trim(), STATE.password); hideLoader();
+    if (!r) return toast('تعذر الاتصال، اتأكد من النت وجرب تاني', true); toast(r.message || (r.success ? 'تم' : 'فشل'), !r.success); if (!r.success) return;
+    if (r.employee) toast('👤 الرقم ده موظف (' + r.employee + '): المدير يقدر يخصمها من راتبه');
+    clearCart(); $('posNotes').value = ''; loadProducts(); STATE._oaPh = '';
+  }
+  async function oaOpen(ph) {
+    if (oaOff_()) return; showLoader('جاري التحميل...'); const r = await runServerQuiet('onAcctListData', ph || '', false, STATE.password); const sm = STATE.isMaster ? await runServerQuiet('onAcctSummaryData', STATE.password) : null; hideLoader();
+    if (!r || !r.success) return toast((r && r.message) || 'تعذر التحميل', true); STATE._oaList = r.list || [];
+    const L = STATE._oaList, ex = x => x.items.map(i => esc(i.name) + ' ×' + i.qty).join('، ');
+    const head = sm && sm.success ? '<div style="background:var(--bg);padding:8px 10px;border-radius:8px;margin-bottom:8px;font-size:13px;">📥 لينا عند العملاء: <b style="color:var(--gold);">' + sm.owedToUs + ' ج</b> (' + sm.openCount + (sm.older ? '، منهم ' + sm.older + ' أقدم من أسبوع ⚠️' : '') + ')<br>📤 علينا للموردين: <b>' + sm.weOwe + ' ج</b></div>' : '';
+    const rows = L.map((x, k) => '<div style="background:var(--surface-2);padding:8px;border-radius:8px;margin-bottom:6px;"><div style="display:flex;justify-content:space-between;gap:6px;"><b>' + esc(x.name || x.phone) + (x.kind === 'employee' ? ' 👤موظف' : '') + '</b><b style="color:var(--gold);">' + x.total + ' ج</b></div><div style="font-size:12px;opacity:.8;">' + esc(x.phone) + ' • ' + esc(x.ts) + ' • ' + esc(x.by) + '</div><div style="font-size:12px;">' + ex(x) + '</div><div class="flex-gap" style="margin-top:6px;flex-wrap:wrap;"><button class="btn btn-sm btn-success" onclick="oaPay(' + k + ')">💳 تم الدفع</button>' + (STATE.isMaster && x.kind === 'employee' ? '<button class="btn btn-sm btn-primary" onclick="oaSalary(' + k + ')">💼 خصم من الراتب</button>' : '') + '<button class="btn btn-sm" onclick="oaWA(' + k + ')">💬 تذكير</button><button class="btn btn-sm btn-danger" onclick="oaCancel(' + k + ')">إلغاء</button></div></div>').join('') || '<p style="color:var(--muted);">مفيش حاجة على الحساب دلوقتي ✅</p>';
+    openModal('🧾 على الحساب' + (ph ? ' - ' + ph : ''), head + '<div style="max-height:60vh;overflow-y:auto;">' + rows + '</div>');
+  }
+  function oaPay(k) {
+    const x = (STATE._oaList || [])[k]; if (!x) return; if (STATE.cart.length && !confirm('السلة الحالية هتتفضّى وتتحمّل أصناف الحساب. تكمّل؟')) return;
+    STATE.cart = x.items.map(i => { const p = STATE.products.find(z => z.code === i.code) || {}; return { code: i.code, name: i.name, category: p.category || '', price: i.price, maxStock: 999, qty: i.qty, discount: 0, isCustom: false }; });
+    $('posGuestCheck').checked = false; $('posCustPhone').value = x.phone; $('posCustName').value = x.name || ''; try { custHintSoon(); } catch (e) {}
+    STATE.oaPay = x.id; renderCart(); closeModal(); const b = $('oaPayBanner'); if (b) { b.style.display = ''; b.textContent = '💳 دفع حساب ' + (x.name || x.phone) + ' - السعر مثبّت (' + x.total + ' ج). كمّل الدفع زي أي فاتورة (كوبون أو نقاط لو في)'; } toast('اتحمّلت أصناف الحساب في السلة');
+  }
+  async function oaCancel(k) { const x = (STATE._oaList || [])[k]; if (!x || oaOff_()) return; if (!confirm('إلغاء الحساب ده؟ المخزون هيرجع ومش هيتسجل بيع.')) return; const r = await runServerQuiet('onAcctCancelData', x.id, STATE.password); toast((r && r.message) || 'تعذر', !(r && r.success)); if (r && r.success) { loadProducts(); oaOpen(); } }
+  async function oaSalary(k) { const x = (STATE._oaList || [])[k]; if (!x || oaOff_()) return; const m = prompt('خصم ' + x.total + ' ج من راتب ' + (x.name || '') + ' عن أي شهر؟ (YYYY-MM)', new Date().toISOString().slice(0, 7)); if (!m) return; const r = await runServerQuiet('onAcctSalaryData', x.id, m, STATE.password); toast((r && r.message) || 'تعذر', !(r && r.success)); if (r && r.success) oaOpen(); }
+  function oaWA(k) { const x = (STATE._oaList || [])[k]; if (!x) return; const u = waLink_(x.phone, 'أهلاً ' + (x.name || '') + ' 👋 تذكير بسيط: عليك ' + x.total + ' ج على الحساب في نافع ستور (' + x.items.map(i => i.name + ' ×' + i.qty).join('، ') + '). في انتظارك 🌟'); if (u) window.open(u, '_blank'); }
+  async function oaWeekly_() { try { if (!STATE.isMaster || sqOffline_()) return; const last = Number(localStorage.getItem('nf_oa_wk') || 0); if (Date.now() - last < 7 * 86400000) return; const sm = await runServerQuiet('onAcctSummaryData', STATE.password); if (!sm || !sm.success) return; localStorage.setItem('nf_oa_wk', String(Date.now())); if (sm.openCount || sm.weOwe) { toast('🧾 تنبيه أسبوعي: لينا ' + sm.owedToUs + ' ج عند العملاء (' + sm.openCount + ') • علينا للموردين ' + sm.weOwe + ' ج'); } } catch (e) {} }
+  async function oaChip_(ph) { try { const el = $('posOaChip'); if (!el) return; if (!ph || sqOffline_()) { el.innerHTML = ''; return; } if (STATE._oaPh === ph && Date.now() - (STATE._oaT || 0) < 20000) { el.innerHTML = STATE._oaHtml || ''; return; } const r = await runServerQuiet('onAcctListData', ph, false, STATE.password); if (!r || !r.success || !(r.list || []).length) { STATE._oaHtml = ''; STATE._oaPh = ph; STATE._oaT = Date.now(); el.innerHTML = ''; return; } const t = r.list.reduce((a, x) => a + x.total, 0); STATE._oaHtml = '<br><span onclick="oaOpen(\'' + ph + '\')" style="cursor:pointer;text-decoration:underline;color:#f97316;">🧾 عليه ' + t.toFixed(2) + ' ج على الحساب (اضغط)</span>'; STATE._oaPh = ph; STATE._oaT = Date.now(); el.innerHTML = STATE._oaHtml; } catch (e) {} }
 
   const SQ = { items: [], busy: false, open: false, key: 'nafe_sq_v1' };
   function sqLoad() { try { SQ.items = JSON.parse(localStorage.getItem(SQ.key) || '[]'); } catch (e) { SQ.items = []; } SQ.items.forEach(x => { if (x.st === 'sending') x.st = 'queued'; }); sqRender(); }
@@ -853,22 +889,4 @@
     const p = STATE.products.find(x => x.code === code); if (!p) return;
     $('prCode').value = p.code; $('prCode').disabled = true; $('prCat').value = p.category || ''; $('prName').value = p.name || ''; $('prBuy').value = p.buyPrice || 0; $('prSell').value = p.retailPrice || 0; $('prMinOffer').value = p.minOfferPrice ?? ''; $('prStock').value = p.stock || 0; $('prWh').value = p.warehouseStock || 0; if ($('prKw')) { $('prKw').value = p.kw || ''; $('prMd').value = p.models || ''; } $('prRe').value = p.reorderLevel || 3;
     $('prSug').style.display = 'none'; $('prPickNote').innerHTML = `✏️ بتعدّل صنف موجود (#${esc(p.code)}). <a href="#" onclick="prUnpick();return false;" style="color:var(--gold);text-decoration:underline;">إلغاء وإضافته كصنف جديد</a>`;
-  }
-  function prUnpick() { $('prCode').disabled = false; $('prCode').value = ''; $('prPickNote').textContent = ''; }
-  async function saveProductForm() { const a = [$('prCode').value, $('prCat').value, $('prName').value, $('prBuy').value, $('prSell').value, $('prMinOffer').value, $('prStock').value, $('prRe').value, '', STATE.password, $('prWh').value, $('prKw').value, $('prMd').value]; closeModal(); bgSave('الصنف', 'saveOrUpdateProduct', a, { retry: true, ok: () => loadProducts() }); }
-  function openTransferStockModal(code) { const p = STATE.products.find(x => x.code === code); openModal(`نقل مخزون: ${p?.name || code}`, `<div class="form-row"><label>الاتجاه</label><select id="trStDir"><option value="to_shop">سحب من المستودع إلى المحل 📤</option><option value="to_warehouse">تخزين من المحل إلى المستودع 📥</option></select></div><div class="form-row"><label>الكمية</label><input type="number" id="trStQty" value="1" min="1"></div><button class="btn btn-primary w-100" onclick="confirmTransferStock('${jsAttr(code)}')">تنفيذ النقل</button>`); }
-  async function confirmTransferStock(c) { showLoader('جاري النقل...'); const r = await runServer('transferWarehouseStockData', c, $('trStQty').value, $('trStDir').value, '', STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { closeModal(); loadProducts(); } }
-  function openDamageModal(code) { const p = STATE.products.find(x => x.code === code); openModal(`تسجيل تالف: ${p?.name || code}`, `<div class="form-row"><label>الكمية التالفة</label><input type="number" id="dmgQty" value="1" min="1"></div><div class="form-row"><label>السبب</label><input type="text" id="dmgReason"></div><button class="btn btn-danger w-100" onclick="confirmDamage('${jsAttr(code)}')">خصم من المخزن</button>`); }
-  async function confirmDamage(c) { showLoader('جاري التسجيل...'); const r = await runServer('recordDamagedItem', c, $('dmgQty').value, $('dmgReason').value, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { closeModal(); loadProducts(); } }
-
-  function suggestPurchaseProduct() {
-    const q = (($('purItemName').value || '').trim() || ($('purItemCode').value || '').trim()).toLowerCase(), box = $('purProdSuggestions');
-    if (q.length < 2) { box.style.display = 'none'; return; }
-    const m = STATE.products.filter(p => p.name.toLowerCase().includes(q) || p.code.includes(q)).slice(0, 6);
-    const h = (STATE.hist || []).map((x, i) => ({ x, i })).filter(o => o.x.name.toLowerCase().includes(q)).slice(0, 4);
-    if (!m.length && !h.length) { box.style.display = 'none'; return; }
-    box.innerHTML = m.map(p => `<div class="ac-item" onclick="pickPurProd('${jsAttr(p.code)}')"><span>${esc(p.name)}</span><small style="color:var(--gold);">#${esc(p.code)}</small></div>`).join('') + h.map(o => `<div class="ac-item" onclick="pickPurHist(${o.i})"><span>${esc(o.x.name)}</span><small style="color:var(--gold);">من السجل${o.x.buy ? ' • شراء ' + o.x.buy : ''}${o.x.sell ? ' • بيع ' + o.x.sell : ''}</small></div>`).join('');
-    box.style.display = 'block';
-  }
-  function pickPurHist(i) { const x = (STATE.hist || [])[i]; if (x) { $('purItemCode').value = ''; $('purItemName').value = x.name; $('purItemCat').value = x.category || ''; $('purItemBuy').value = x.buy || ''; $('purItemSell').value = x.sell || ''; } $('purProdSuggestions').style.display = 'none'; }
-  function pickPurProd(code) { const p = STATE.products.find(x => x.code === code); if (p) { $('purItemCode').value = p.code; $('purItemName').value = p.name; $('purItemCat').value = p.category; $('purItemBuy').value = p.buyPrice || 0; $('purItemSell').value = p.retailPrice || 0; } $('purProdSuggestions').style.display = 'none'; }
+      }
