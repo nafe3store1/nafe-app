@@ -244,5 +244,6 @@ $('submit').onclick = submit; $('scanBtn').onclick = startScan; $('scanX').oncli
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 if (S.token) { S.settings = {}; enter(); } else show('login');
 </script>
+<script src="stage3.js"></script>
 </body>
 </html>
