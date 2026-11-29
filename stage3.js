@@ -2,7 +2,7 @@
   const app = $('appV'); if (!app || $('tabBar')) return;
   const top = app.querySelector('.top');
   const tabs = [['sale', '🛒 بيع'], ['sales', '🧾 المبيعات'], ['cust', '👥 العملاء'], ['unsync', '📤 غير محفوظ']];
-  const bar = document.createElement('div'); bar.id = 'tabBar'; bar.className = 'row'; bar.style.cssText = 'margin-bottom:10px;overflow-x:auto';
+  const bar = document.createElement('div'); bar.id = 'tabBar'; bar.className = 'row'; bar.style.cssText = 'margin-bottom:10px;flex-wrap:wrap';
   bar.innerHTML = tabs.map(t => '<button class="btn sec sm tb" data-t="' + t[0] + '" style="white-space:nowrap">' + t[1] + '</button>').join('');
   top.after(bar);
   const rest = [...app.children].filter(e => e !== top && e !== bar);
