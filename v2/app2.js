@@ -1,19 +1,3 @@
-  function suggestPurchaseProduct() {
-    const q = (($('purItemName').value || '').trim() || ($('purItemCode').value || '').trim()).toLowerCase(), box = $('purProdSuggestions');
-    if (q.length < 2) { box.style.display = 'none'; return; }
-    const m = STATE.products.filter(p => p.name.toLowerCase().includes(q) || p.code.includes(q)).slice(0, 6);
-    const h = (STATE.hist || []).map((x, i) => ({ x, i })).filter(o => o.x.name.toLowerCase().includes(q)).slice(0, 4);
-    if (!m.length && !h.length) { box.style.display = 'none'; return; }
-    box.innerHTML = m.map(p => `<div class="ac-item" onclick="pickPurProd('${jsAttr(p.code)}')"><span>${esc(p.name)}</span><small style="color:var(--gold);">#${esc(p.code)}</small></div>`).join('') + h.map(o => `<div class="ac-item" onclick="pickPurHist(${o.i})"><span>${esc(o.x.name)}</span><small style="color:var(--gold);">من السجل${o.x.buy ? ' • شراء ' + o.x.buy : ''}${o.x.sell ? ' • بيع ' + o.x.sell : ''}</small></div>`).join('');
-    box.style.display = 'block';
-  }
-  function pickPurHist(i) { const x = (STATE.hist || [])[i]; if (x) { $('purItemCode').value = ''; $('purItemName').value = x.name; $('purItemCat').value = x.category || ''; $('purItemBuy').value = x.buy || ''; $('purItemSell').value = x.sell || ''; } $('purProdSuggestions').style.display = 'none'; }
-  function pickPurProd(code) { const p = STATE.products.find(x => x.code === code); if (p) { $('purItemCode').value = p.code; $('purItemName').value = p.name; $('purItemCat').value = p.category; $('purItemBuy').value = p.buyPrice || 0; $('purItemSell').value = p.retailPrice || 0; } $('purProdSuggestions').style.display = 'none'; }
-  function addPurchaseItem() {
-    const n = $('purItemName').value.trim(); if (!n) return toast('اكتب اسم الصنف', true);
-    STATE.purItems.push({ code: $('purItemCode').value.trim(), name: n, category: ($('purItemCat').value || '').trim() || 'عام', qty: parseInt($('purItemQty').value, 10) || 1, buyPrice: parseFloat($('purItemBuy').value) || 0, retailPrice: parseFloat($('purItemSell').value) || 0 });
-    $('purItemCode').value = ''; $('purItemName').value = ''; $('purItemCat').value = ''; renderPurchaseItems();
-  }
   function renderPurchaseItems() { if ($('purPayHint')) setTimeout(purPayChange, 0); $('purItemsBody').innerHTML = STATE.purItems.map((it, i) => `<tr><td>${esc(it.name)}</td><td>${it.qty}</td><td>${it.buyPrice}</td><td>${it.retailPrice}</td><td><button class="btn btn-sm btn-danger" onclick="STATE.purItems.splice(${i},1);renderPurchaseItems();">✕</button></td></tr>`).join(''); }
   function purPayChange() {
     const t = $('purPayType').value, tot = (STATE.purItems || []).reduce((a, it) => a + it.qty * it.buyPrice, 0), paid = t === 'cash' ? tot : (t === 'credit' ? 0 : (parseFloat($('purPaidAmt').value) || 0));
@@ -362,18 +346,25 @@
     const xr = len; str('xref\n0 ' + (tot + 1) + '\n0000000000 65535 f \n'); for (let id = 1; id <= tot; id++) str(String(offs[id]).padStart(10, '0') + ' 00000 n \n'); str('trailer\n<< /Size ' + (tot + 1) + ' /Root 1 0 R >>\nstartxref\n' + xr + '\n%%EOF');
     dlBlob_(new Blob(parts, { type: 'application/pdf' }), 'coupons-A4.pdf'); toast('تم تنزيل PDF (' + n + ' كوبون)'); }
   async function makeCoupon() { const ph = $('cpPh').value.trim(), r = await runServer('createCoupon', ph ? formatPhoneClient(ph) : '', $('cpPct').value, $('cpDays').value, $('cpMax').value, STATE.password); if (!r.success) return toast(r.message, true); STATE.lastCoupon = r; const cv = buildCouponCanvas(r); openModal('🎟️ ' + r.code, '<div style="text-align:center;background:#1e293b;padding:12px;border-radius:10px;"><img id="cpImg" src="' + cv.toDataURL('image/png') + '" style="max-width:100%;background:#fff;"></div><button class="btn btn-gold w-100" style="margin-top:8px;" onclick="downloadCouponPng()">⬇️ تحميل PNG للطباعة</button>'); cv.width = cv.height = 0; }
+  function cpBaseUrl_() { return window.NAFE_API || STATE.appUrl || ''; }
   function buildCouponCanvas(k) {
-    const W = 440, H = 370, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d'); x.direction = 'rtl'; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.strokeStyle = '#000'; x.lineWidth = 4; x.strokeRect(10, 10, W - 20, H - 20); x.lineWidth = 1.5; x.setLineDash([8, 5]); x.strokeRect(20, 20, W - 40, H - 40); x.setLineDash([]);
+    let q0 = null; try { if (typeof qrcode !== 'undefined') { const base = cpBaseUrl_(); q0 = qrcode(0, 'L'); q0.addData(base ? base + (base.indexOf('?') < 0 ? '?' : '&') + 'cpn=' + encodeURIComponent(k.code) : String(k.code)); q0.make(); } } catch (e) { q0 = null; }
+    const qn = q0 ? q0.getModuleCount() : 0, qcell = q0 ? Math.max(3, Math.floor(170 / (qn + 2))) : 0, qsize = q0 ? (qn + 2) * qcell : 0, W = 440, H = 222 + (q0 ? qsize + 20 + 26 : 74) + 22 + (k.days ? 22 : 0) + 30, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d'); x.direction = 'rtl'; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.strokeStyle = '#000'; x.lineWidth = 4; x.strokeRect(10, 10, W - 20, H - 20); x.lineWidth = 1.5; x.setLineDash([8, 5]); x.strokeRect(20, 20, W - 40, H - 40); x.setLineDash([]);
     x.textAlign = 'center'; x.fillStyle = '#000'; x.font = 'bold 26px Tahoma,Arial'; x.fillText(k.store || (STATE.settings && STATE.settings.storeName) || 'نافع ستور', W / 2, 54);
     x.font = 'bold 28px Tahoma,Arial'; x.fillText('كوبون خصم', W / 2, 92); x.font = 'bold 58px Tahoma,Arial'; x.fillText(k.pct + '%', W / 2, 152);
     x.lineWidth = 3; x.strokeRect(70, 166, W - 140, 46); x.font = 'bold 30px Courier New,monospace'; x.fillText(k.code, W / 2, 200);
-    try { if (window.JsBarcode) { const bc = document.createElement('canvas'); JsBarcode(bc, String(k.code), { format: 'CODE128', displayValue: false, width: 2, height: 50, margin: 0 }); const bw = Math.min(280, bc.width), bh = 50; x.drawImage(bc, (W - bw) / 2, 222, bw, bh); } } catch (e) {}
-    x.font = 'bold 17px Tahoma,Arial'; let yy = 304; x.fillText('تاريخ الانتهاء: ' + k.expiry, W / 2, yy); yy += 22;
-    if (k.maxUses > 0) { x.fillText('عدد مرات الاستخدام: ' + k.maxUses, W / 2, yy); yy += 22; }
+    let qrOk = false;
+    try { if (q0) { const n = qn, cell = qcell, size = qsize, ox = Math.round((W - size) / 2), oy = 222, q = q0; x.fillStyle = '#fff'; x.fillRect(ox, oy, size, size); x.fillStyle = '#000'; for (let r = 0; r < n; r++) for (let c2 = 0; c2 < n; c2++) if (q.isDark(r, c2)) x.fillRect(ox + (c2 + 1) * cell, oy + (r + 1) * cell, cell, cell); qrOk = size; } } catch (e) {}
+    let yy = 222 + (qrOk || 0) + 20;
+    if (!qrOk) { try { if (window.JsBarcode) { const bc = document.createElement('canvas'); JsBarcode(bc, String(k.code), { format: 'CODE128', displayValue: false, width: 2, height: 50, margin: 0 }); const bw = Math.min(280, bc.width), bh = 50; x.drawImage(bc, (W - bw) / 2, 222, bw, bh); yy = 222 + bh + 24; } } catch (e) {} }
+    x.font = '14px Tahoma,Arial'; if (qrOk) { x.fillText('امسح للتحقق من الكوبون', W / 2, yy); yy += 26; }
+    x.font = 'bold 17px Tahoma,Arial'; x.fillText('تاريخ الانتهاء: ' + k.expiry, W / 2, yy); yy += 22;
     if (k.days) x.fillText('صالح لمدة ' + k.days + ' يوم', W / 2, yy);
     return cv;
   }
   function cpCanvasOf_(i) { const c = (STATE.cpListData || [])[i]; if (!c) return null; return buildCouponCanvas({ code: c.code, pct: c.pct, expiry: c.expiry, maxUses: Number(c.max) || 0 }); }
+  function cpViewClose() { const o = document.getElementById('cpViewOv'); if (o) o.remove(); }
+  function cpView(i) { const cv = cpCanvasOf_(i); if (!cv) return; const u = cv.toDataURL('image/png'); cv.width = cv.height = 0; cpViewClose(); const o = document.createElement('div'); o.id = 'cpViewOv'; o.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;overflow:auto;'; o.onclick = e => { if (e.target === o) cpViewClose(); }; const im = document.createElement('img'); im.src = u; im.alt = 'coupon'; im.style.cssText = 'width:100%;max-width:440px;height:auto;background:#fff;border-radius:6px;-webkit-touch-callout:default;user-select:auto;'; const t = document.createElement('div'); t.textContent = 'اضغط مطوّلاً على الكوبون واختار حفظ الصورة'; t.style.cssText = 'color:#fff;font-size:14px;margin-top:12px;text-align:center;'; const b = document.createElement('button'); b.textContent = '✕ إغلاق'; b.className = 'btn'; b.style.cssText = 'margin-top:12px;'; b.onclick = cpViewClose; o.appendChild(im); o.appendChild(t); o.appendChild(b); document.body.appendChild(o); }
   function cpSaveImg(i) { const cv = cpCanvasOf_(i); if (!cv) return; const c = STATE.cpListData[i]; cv.toBlob(bl => { try { dlBlob_(bl, 'coupon-' + c.code + '.png'); toast('اتنزل صورة الكوبون ' + c.code); } catch (e) { toast('تعذر التنزيل', true); } cv.width = cv.height = 0; }, 'image/png'); }
   function cpShareImg(i) { const cv = cpCanvasOf_(i); if (!cv) return; const c = STATE.cpListData[i]; cv.toBlob(bl => { const f = new File([bl], 'coupon-' + c.code + '.png', { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: 'كوبون ' + c.code }).catch(() => {}); else { dlBlob_(bl, 'coupon-' + c.code + '.png'); toast('المشاركة مش متاحة هنا، اتنزلت الصورة'); } cv.width = cv.height = 0; }, 'image/png'); }
   function cpPrintHtml_(urls, perRow) {
@@ -382,7 +373,7 @@
     setTimeout(() => { try { iff.contentWindow.focus(); iff.contentWindow.print(); } catch (e) { toast('الطباعة مش متاحة من هنا. نزّل الصورة واطبعها', true); } setTimeout(() => iff.remove(), 60000); }, 700);
   }
   function cpPrint(i) { const cv = cpCanvasOf_(i); if (!cv) return; cpPrintHtml_([cv.toDataURL('image/png')], 1); cv.width = cv.height = 0; }
-  function cpActiveIdx_() { const t = new Date().toISOString().slice(0, 10); return (STATE.cpListData || []).map((c, i) => i).filter(i => { const c = STATE.cpListData[i]; return Number(c.used) < Number(c.max) && String(c.expiry).replace(/\//g, '-') >= t; }); }
+  function cpActiveIdx_() { const t = new Date().toISOString().slice(0, 10); return (STATE.cpListData || []).map((c, i) => i).filter(i => { const c = STATE.cpListData[i]; return !c.off && Number(c.used) < Number(c.max) && String(c.expiry).replace(/\//g, '-') >= t; }); }
   function cpPrintAll() { const ix = cpActiveIdx_(); if (!ix.length) return toast('مفيش كوبونات شغالة', true); const urls = ix.map(i => { const cv = cpCanvasOf_(i), u = cv.toDataURL('image/png'); cv.width = cv.height = 0; return u; }); cpPrintHtml_(urls, 2); }
   function cpPdfAll() { const ix = cpActiveIdx_(); if (!ix.length) return toast('مفيش كوبونات شغالة', true); STATE.cpBatchCv = ix.map(i => cpCanvasOf_(i)); STATE.cpBatch = { codes: ix.map(i => STATE.cpListData[i].code) }; dlCouponPdf(); }
   async function cpPngAll() { const ix = cpActiveIdx_(); if (!ix.length) return toast('مفيش كوبونات شغالة', true); for (const i of ix) { cpSaveImg(i); await new Promise(r => setTimeout(r, 500)); } }
@@ -486,11 +477,38 @@
   }
   async function runSheetsArchive() { if (!confirm('هتنقل السجلات القديمة للأرشيف بعد التأكد. متأكد؟')) return; showLoader('جاري النقل والتحقق...'); const r = await runServer('sheetsArchiveRunData', STATE.password); hideLoader(); toast(r.message, !r.success); openSheetsArchive(); }
   async function restoreSheetsArchive(tab) { if (!confirm('هترجّع سطور ' + tab + ' للشيت الأصلي؟ (الأرشيف هيفضل زي ما هو)')) return; showLoader('جاري الاسترجاع...'); const r = await runServer('sheetsArchiveRestoreData', tab, STATE.password); hideLoader(); toast(r.message, !r.success); }
-  async function loadCouponsTab() { const r = await runServer('listCouponsData', STATE.password); if (!r || !r.success) return toast((r && r.message) || 'خطأ', true); renderCouponList_(r.list || []); }
+  async function loadCouponsTab() { if (!window.NAFE_API && !STATE.appUrl) { try { const u_ = await runServer('getAppUrlData'); if (u_ && u_.url) STATE.appUrl = u_.url; } catch (_) {} } const r = await runServer('listCouponsData', STATE.password); if (!r || !r.success) return toast((r && r.message) || 'خطأ', true); renderCouponList_(r.list || []); }
   function renderCouponList_(list) {
-    STATE.cpListData = list;
-    const head = list.length ? '<div class="flex-gap" style="margin-bottom:8px;flex-wrap:wrap;"><button class="btn btn-sm btn-gold" onclick="cpPrintAll()">🖨️ طباعة كل الشغّال</button><button class="btn btn-sm btn-success" onclick="cpPdfAll()">📄 PDF A4</button><button class="btn btn-sm" onclick="cpPngAll()">⬇️ كل الصور</button></div>' : '';
-    $('cpList').innerHTML = head + (list.map((c, i) => `<div style="border-bottom:1px solid var(--border);padding:6px 0;font-size:13px;"><b>${esc(c.code)}</b> ${c.pct}% ${c.phone ? '📞' + esc(c.phone) : ''} (${c.used}/${c.max})<div class="flex-gap"><input type="date" id="cpx${i}" value="${esc(c.expiry)}" style="width:auto;"><button class="btn btn-sm btn-gold" onclick="saveCouponExp('${esc(c.code)}',${i})">حفظ الانتهاء</button></div><div class="flex-gap" style="margin-top:6px;"><button class="btn btn-sm" onclick="cpSaveImg(${i})">🖼️ تحميل صورة</button><button class="btn btn-sm" onclick="cpPrint(${i})">🖨️ طباعة</button><button class="btn btn-sm" onclick="cpShareImg(${i})">📤 مشاركة</button></div></div>`).join('') || 'مفيش كوبونات');
+    STATE.cpListData = list; const act = list.filter(c => !c.off).length;
+    $('cpList').innerHTML = list.length ? '<button class="btn btn-gold" style="width:100%;" onclick="openCpPage()">🎟️ صفحة الكوبونات (' + act + ' شغّال' + (list.length > act ? ' + ' + (list.length - act) + ' معطّل' : '') + ')</button>' : 'مفيش كوبونات';
+    if ($('cpPageOv')) cpPageRender_();
+  }
+  function cpPageClose() { const o = $('cpPageOv'); if (o) o.remove(); try { if (history.state && history.state.cpp) { STATE.cpSkipPop = true; history.back(); } } catch (_) {} }
+  function openCpPage() {
+    if ($('cpPageOv')) return; const o = document.createElement('div'); o.id = 'cpPageOv'; o.style.cssText = 'position:fixed;inset:0;z-index:9000;background:var(--bg,#0b1220);overflow:auto;padding:10px;'; document.body.appendChild(o); STATE.cpShowOff = false; cpPageRender_();
+    try { history.pushState({ cpp: 1 }, ''); window.addEventListener('popstate', cpPop_); } catch (_) {}
+  }
+  function cpPop_() { window.removeEventListener('popstate', cpPop_); if (STATE.cpSkipPop) { STATE.cpSkipPop = false; return; } const o = $('cpPageOv'); if (o) o.remove(); }
+  function cpToggleOff() { STATE.cpShowOff = !STATE.cpShowOff; cpPageRender_(); }
+  function cpPageRender_() {
+    const o = $('cpPageOv'); if (!o) return; const list = STATE.cpListData || [], off = list.filter(c => c.off).length, st = o.scrollTop;
+    const head = '<div style="position:sticky;top:0;background:var(--bg,#0b1220);padding:6px 0;z-index:2;"><div class="flex-gap" style="flex-wrap:wrap;"><button class="btn btn-sm btn-danger" onclick="cpPageClose()">✕ رجوع</button><button class="btn btn-sm btn-gold" onclick="cpPrintAll()">🖨️ طباعة كل الشغّال</button><button class="btn btn-sm btn-success" onclick="cpPdfAll()">📄 PDF A4</button><button class="btn btn-sm" onclick="cpPngAll()">⬇️ كل الصور</button>' + (off ? '<button class="btn btn-sm" onclick="cpToggleOff()">' + (STATE.cpShowOff ? 'إخفاء المعطّل' : 'إظهار المعطّل (' + off + ')') + '</button>' : '') + '</div><div style="font-size:12px;opacity:.8;margin-top:4px;">اضغط مطوّلاً على أي كوبون واختار حفظ الصورة</div></div>';
+    const items = list.map((c, i) => ({ c, i })).filter(x => STATE.cpShowOff || !x.c.off);
+    o.innerHTML = head + (items.map(({ c, i }) => { const cv = cpCanvasOf_(i), u = cv ? cv.toDataURL('image/png') : ''; if (cv) cv.width = cv.height = 0; return `<div style="margin:14px 0;padding-bottom:12px;border-bottom:1px solid var(--border);${c.off ? 'opacity:.55;' : ''}"><img src="${u}" alt="${esc(c.code)}" style="width:100%;max-width:440px;display:block;margin:0 auto;background:#fff;border-radius:6px;-webkit-touch-callout:default;"><div style="font-size:13px;text-align:center;margin:6px 0;">${c.phone ? '📞' + esc(c.phone) + ' · ' : ''}استُخدم ${c.used}/${c.max}${c.off ? ' · <b style="color:var(--danger,#ef4444);">معطّل</b>' : ''}</div><div class="flex-gap" style="justify-content:center;flex-wrap:wrap;"><button class="btn btn-sm btn-gold" onclick="cpEdit(${i})">✏️ تعديل</button>${c.off ? `<button class="btn btn-sm btn-success" onclick="cpSetActive(${i},true)">♻️ استرجاع</button>` : `<button class="btn btn-sm btn-danger" onclick="cpSetActive(${i},false)">🚫 تعطيل</button>`}<button class="btn btn-sm" onclick="cpSaveImg(${i})">🖼️ تحميل</button><button class="btn btn-sm" onclick="cpPrint(${i})">🖨️ طباعة</button><button class="btn btn-sm" onclick="cpShareImg(${i})">📤 مشاركة</button></div><div id="cpEd${i}" style="display:none;margin-top:8px;"></div></div>`; }).join('') || '<div style="text-align:center;padding:30px;">مفيش كوبونات</div>');
+    o.scrollTop = st;
+  }
+  function cpEdit(i) {
+    const c = STATE.cpListData[i], b = $('cpEd' + i); if (!b) return; if (b.style.display === 'block') { b.style.display = 'none'; return; }
+    b.style.display = 'block'; b.innerHTML = `<div style="max-width:440px;margin:0 auto;"><label style="font-size:12px;">نسبة الخصم % (1 إلى 50)</label><input type="number" id="cpEp${i}" value="${Number(c.pct)}" min="1" max="50"><label style="font-size:12px;">تاريخ الانتهاء</label><input type="date" id="cpEd_${i}" value="${esc(String(c.expiry).replace(/\//g, '-'))}"><label style="font-size:12px;">عدد مرات الاستخدام</label><input type="number" id="cpEm${i}" value="${Number(c.max)}" min="1" max="1000"><button class="btn btn-gold" style="width:100%;margin-top:8px;" onclick="cpEditSave(${i})">💾 حفظ التعديل</button></div>`;
+  }
+  async function cpEditSave(i) {
+    const c = STATE.cpListData[i], pct = Number($('cpEp' + i).value), d = $('cpEd_' + i).value, mx = Number($('cpEm' + i).value);
+    if (!(pct > 0 && pct <= 50)) return toast('النسبة من 1 إلى 50', true); if (!d) return toast('اكتب تاريخ الانتهاء', true); if (!(mx >= 1 && mx <= 1000)) return toast('عدد الاستخدام من 1 إلى 1000', true);
+    const r = await runServer('updateCouponData', c.code, pct, d, mx, STATE.password); toast((r && r.message) || 'خطأ', !(r && r.success)); if (r && r.success) loadCouponsTab();
+  }
+  async function cpSetActive(i, on) {
+    const c = STATE.cpListData[i]; if (!on && !confirm('تعطيل الكوبون ' + c.code + '؟ مش هيتحذف، تقدر ترجّعه.')) return;
+    const r = await runServer('setCouponActiveData', c.code, on, STATE.password); toast((r && r.message) || 'خطأ', !(r && r.success)); if (r && r.success) loadCouponsTab();
   }
   function openCoupons() { switchTab('coupons', null); }
   async function saveCouponExp(code, i) { const r = await runServer('updateCouponExpiryData', code, $('cpx' + i).value, STATE.password); toast(r.message, !r.success); }
