@@ -483,7 +483,7 @@
   }
   async function nxtAttach_(res, m) {
     if (!res || res.duplicate || !res.invoiceId) return; const r = await runServer('issueNextCouponData', res.invoiceId, m.giftPct || '', STATE.password); if (!r || !r.success) return toast('🎁 الكوبون الهدية: ' + ((r && r.message) || 'مش اتعمل'), true);
-    giftSet_(res.invoiceId, { code: r.code, amt: r.amt, expiry: r.expiry, store: r.store || '' }); toast('🎁 اتضاف كوبون هدية ' + r.amt + ' ج لإيصال الفاتورة (الكود ' + r.code + ')');
+    giftSet_(res.invoiceId, { code: r.code, amt: r.amt, use: r.use || 0, expiry: r.expiry, store: r.store || '' }); toast('🎁 اتضاف كوبون هدية ' + r.amt + ' ج لإيصال الفاتورة (الكود ' + r.code + ')');
     try { if (STATE.currentReceiptData && STATE.currentReceiptData.invoiceId === res.invoiceId && $('rcptPreviewImg')) renderReceiptCanvas(); } catch (e) {}
   }
   function giftPctRange_() { const st = STATE.settings || {}, mn = Math.max(1, Math.round(Number(st.nxtPctMin == null ? 1 : st.nxtPctMin)) || 1), mx = Math.max(mn, Math.round(Number(st.nxtPctMax == null ? 10 : st.nxtPctMax)) || mn), df = Math.min(mx, Math.max(mn, Math.round(Number(st.nxtPct == null ? 10 : st.nxtPct)) || mn)); return { mn, mx, df }; }
@@ -497,8 +497,8 @@
   async function nxtIssue() {
     const el = document.getElementById('nxtChip'); if (!el) return; const inv = el._inv, m = el._m || {}; nxtClose();
     const r = await runServer('issueNextCouponData', inv, '', STATE.password); if (!r || !r.success) return toast((r && r.message) || 'خطأ', true);
-    giftSet_(inv, { code: r.code, amt: r.amt, expiry: r.expiry, store: r.store || '' }); try { if (STATE.currentReceiptData && STATE.currentReceiptData.invoiceId === inv && $('rcptPreviewImg')) renderReceiptCanvas(); } catch (e) {}
-    const cv = buildCouponCanvas({ code: r.code, pct: 0, amt: r.amt, expiry: r.expiry, store: r.store || '' }), u = cv.toDataURL('image/png'); cv.width = cv.height = 0; STATE.nxtLast = { code: r.code, amt: r.amt, expiry: r.expiry, url: u, ph: m.ph || '' };
+    giftSet_(inv, { code: r.code, amt: r.amt, use: r.use || 0, expiry: r.expiry, store: r.store || '' }); try { if (STATE.currentReceiptData && STATE.currentReceiptData.invoiceId === inv && $('rcptPreviewImg')) renderReceiptCanvas(); } catch (e) {}
+    const cv = buildCouponCanvas({ code: r.code, pct: 0, amt: r.amt, use: r.use || 0, expiry: r.expiry, store: r.store || '' }), u = cv.toDataURL('image/png'); cv.width = cv.height = 0; STATE.nxtLast = { code: r.code, amt: r.amt, expiry: r.expiry, url: u, ph: m.ph || '' };
     const wa = m.ph && m.ph !== '-' ? 'https://wa.me/' + String(m.ph).replace(/\D/g, '').replace(/^0/, '20') + '?text=' + encodeURIComponent('🎁 كوبون خصم ' + r.amt + ' جنيه على فاتورتك الجاية. الكود: ' + r.code + ' (صالح لحد ' + r.expiry + ')') : '';
     openModal('🎁 كوبون الزيارة الجاية' + (r.existing ? ' (اتعمل قبل كده)' : ''), '<img src="' + u + '" alt="coupon" style="width:100%;max-width:440px;display:block;margin:0 auto;background:#fff;border-radius:6px;-webkit-touch-callout:default;"><div style="text-align:center;font-size:12px;margin:6px 0;">اضغط مطوّلاً على الكوبون واختار حفظ الصورة. الكوبون لأي حد معاه (مش مربوط برقم).</div><div class="flex-gap" style="justify-content:center;flex-wrap:wrap;"><button class="btn btn-sm" onclick="nxtSave()">🖼️ تحميل</button><button class="btn btn-sm" onclick="nxtPrint()">🖨️ طباعة</button>' + (wa ? '<a class="btn btn-sm btn-success" href="' + wa + '" target="_blank" rel="noopener">📲 واتساب</a>' : '') + '</div>');
   }
@@ -519,7 +519,7 @@
   function sqDone(it) {
     const m = it.meta || {}, res = it.res; it.doneAt = Date.now(); setTimeout(sqRender, 9000); STATE.allSalesCache = null;
     if (res.requestSaved) { toast(res.message, true); return; }
-    if (m.coupon && !res.duplicate) { runServer('couponRedeem', m.coupon, m.ph, STATE.password).then(q => { if (q && !q.success) toast('تنبيه الكوبون: ' + (q.message || ''), true); }).catch(() => {}); }
+    if (m.coupon && !res.duplicate) { runServer('couponRedeem', m.coupon, m.ph, res.invoiceId || '', STATE.password).then(q => { if (q && !q.success) toast('تنبيه الكوبون: ' + (q.message || ''), true); else if (q && q.warn) toast('⚠️ ' + q.warn, true); }).catch(() => {}); }
     if (!m.isG && m.ph && m.ph !== '-' && formatPhoneClient($('posCustPhone').value.trim()) === m.ph) { STATE.selectedCustPoints = res.newTotalPoints || 0; $('posCustPtsHint').innerText = 'الرصيد المحدث بعد الفاتورة: ' + res.newTotalPoints + ' نقطة'; }
     setTimeout(() => { try { loadProducts(); loadCustomers(); } catch (e) {} }, 1500);
     toast('✅ اتحفظت ' + it.label);
@@ -572,7 +572,7 @@
   function giftSet_(id, g) { try { STATE.gifts = STATE.gifts || {}; STATE.gifts[id] = g; const m = JSON.parse(localStorage.getItem('nafe_gifts_v1') || '{}'); m[id] = g; const ks = Object.keys(m); if (ks.length > 40) delete m[ks[0]]; localStorage.setItem('nafe_gifts_v1', JSON.stringify(m)); } catch (e) {} }
   function buildReceiptCanvasElement(ov) {
     const cv = buildReceiptBase_(ov); if (!cv) return cv; const inv = ov ? ov.inv : STATE.currentReceiptData, g = inv && inv.invoiceId ? giftGet_(inv.invoiceId) : null; if (!g) return cv;
-    try { const gc = buildCouponCanvas({ code: g.code, pct: 0, amt: g.amt, expiry: g.expiry, store: g.store || '' }), GAP = 36, out = document.createElement('canvas'); out.width = Math.max(cv.width, gc.width); out.height = cv.height + GAP + gc.height; const x = out.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, out.width, out.height); x.drawImage(cv, (out.width - cv.width) / 2, 0); x.strokeStyle = '#000'; x.lineWidth = 1.5; x.setLineDash([8, 6]); x.beginPath(); x.moveTo(14, cv.height + GAP / 2); x.lineTo(out.width - 14, cv.height + GAP / 2); x.stroke(); x.setLineDash([]); x.fillStyle = '#000'; x.font = '13px Tahoma,Arial'; x.textAlign = 'center'; x.fillStyle = '#fff'; x.fillRect(out.width / 2 - 52, cv.height + GAP / 2 - 9, 104, 18); x.fillStyle = '#000'; x.fillText('✂ قص هنا', out.width / 2, cv.height + GAP / 2 + 5); x.drawImage(gc, (out.width - gc.width) / 2, cv.height + GAP); cv.width = cv.height = 0; gc.width = gc.height = 0; return out; } catch (e) { return cv; }
+    try { const gc = buildCouponCanvas({ code: g.code, pct: 0, amt: g.amt, use: g.use || 0, expiry: g.expiry, store: g.store || '' }), GAP = 36, out = document.createElement('canvas'); out.width = Math.max(cv.width, gc.width); out.height = cv.height + GAP + gc.height; const x = out.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, out.width, out.height); x.drawImage(cv, (out.width - cv.width) / 2, 0); x.strokeStyle = '#000'; x.lineWidth = 1.5; x.setLineDash([8, 6]); x.beginPath(); x.moveTo(14, cv.height + GAP / 2); x.lineTo(out.width - 14, cv.height + GAP / 2); x.stroke(); x.setLineDash([]); x.fillStyle = '#000'; x.font = '13px Tahoma,Arial'; x.textAlign = 'center'; x.fillStyle = '#fff'; x.fillRect(out.width / 2 - 52, cv.height + GAP / 2 - 9, 104, 18); x.fillStyle = '#000'; x.fillText('✂ قص هنا', out.width / 2, cv.height + GAP / 2 + 5); x.drawImage(gc, (out.width - gc.width) / 2, cv.height + GAP); cv.width = cv.height = 0; gc.width = gc.height = 0; return out; } catch (e) { return cv; }
   }
   function buildReceiptBase_(ov) {
     const inv = ov ? ov.inv : STATE.currentReceiptData, items = ov ? ov.items : (STATE.currentReceiptItems || []); if (!inv) return null;
