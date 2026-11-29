@@ -1,4 +1,3 @@
-  function openDamageModal(code) { const p = STATE.products.find(x => x.code === code); openModal(`تسجيل تالف: ${p?.name || code}`, `<div class="form-row"><label>الكمية التالفة</label><input type="number" id="dmgQty" value="1" min="1"></div><div class="form-row"><label>السبب</label><input type="text" id="dmgReason"></div><button class="btn btn-danger w-100" onclick="confirmDamage('${jsAttr(code)}')">خصم من المخزن</button>`); }
   async function confirmDamage(c) { showLoader('جاري التسجيل...'); const r = await runServer('recordDamagedItem', c, $('dmgQty').value, $('dmgReason').value, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { closeModal(); loadProducts(); } }
 
   function suggestPurchaseProduct() {
@@ -830,6 +829,7 @@
     if (r.success) { saveQrLinkToApps(ns.receiptExtraQr); } if (r.success) { if (np) STATE.password = np; Object.assign(STATE.settings, ns); $('setStorePhone').value = cp; applyBrandingToUI(STATE.settings); }
   }
 
+  async function addTelegramChatId() { const v = ($('tgChatAddInput').value || '').trim(); if (!/^-?\d{5,20}$/.test(v)) return toast('اكتب أرقام فقط', true); showLoader('جاري الإضافة...'); const r = await runServer('addTelegramChatIdData', v, STATE.password); hideLoader(); toast(r.message, !r.success); if (r.success) { $('tgChatInput').value = r.chatId || ''; $('tgChatAddInput').value = ''; } }
   async function saveTelegramSettings() { showLoader('جاري ربط تليجرام وحفظ البيانات في Admin...'); const r = await runServer('saveTelegramConfigData', $('tgTokenInput').value, $('tgChatInput').value, STATE.password); hideLoader(); toast(r.message, !r.success); }
 
   function curMonthStr() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
