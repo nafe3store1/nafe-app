@@ -1,3 +1,10 @@
+  function pickPurHist(i) { const x = (STATE.hist || [])[i]; if (x) { $('purItemCode').value = ''; $('purItemName').value = x.name; $('purItemCat').value = x.category || ''; $('purItemBuy').value = x.buy || ''; $('purItemSell').value = x.sell || ''; } $('purProdSuggestions').style.display = 'none'; }
+  function pickPurProd(code) { const p = STATE.products.find(x => x.code === code); if (p) { $('purItemCode').value = p.code; $('purItemName').value = p.name; $('purItemCat').value = p.category; $('purItemBuy').value = p.buyPrice || 0; $('purItemSell').value = p.retailPrice || 0; } $('purProdSuggestions').style.display = 'none'; }
+  function addPurchaseItem() {
+    const n = $('purItemName').value.trim(); if (!n) return toast('اكتب اسم الصنف', true);
+    STATE.purItems.push({ code: $('purItemCode').value.trim(), name: n, category: ($('purItemCat').value || '').trim() || 'عام', qty: parseInt($('purItemQty').value, 10) || 1, buyPrice: parseFloat($('purItemBuy').value) || 0, retailPrice: parseFloat($('purItemSell').value) || 0 });
+    $('purItemCode').value = ''; $('purItemName').value = ''; $('purItemCat').value = ''; renderPurchaseItems();
+  }
   function renderPurchaseItems() { if ($('purPayHint')) setTimeout(purPayChange, 0); $('purItemsBody').innerHTML = STATE.purItems.map((it, i) => `<tr><td>${esc(it.name)}</td><td>${it.qty}</td><td>${it.buyPrice}</td><td>${it.retailPrice}</td><td><button class="btn btn-sm btn-danger" onclick="STATE.purItems.splice(${i},1);renderPurchaseItems();">✕</button></td></tr>`).join(''); }
   function purPayChange() {
     const t = $('purPayType').value, tot = (STATE.purItems || []).reduce((a, it) => a + it.qty * it.buyPrice, 0), paid = t === 'cash' ? tot : (t === 'credit' ? 0 : (parseFloat($('purPaidAmt').value) || 0));
@@ -429,22 +436,12 @@
     if (sqOffline_()) return toast('الكوبون محتاج إنترنت (بيتأكد من الشيت إنه لسه صالح). كمّل البيع من غيره أو استنى النت', true);
     if (!STATE.cart.length) return toast('ضيف أصناف للسلة الأول وبعدين طبّق الكوبون', true);
     if (STATE.couponUsed) return toast('فيه عرض متطبق على الفاتورة دي (' + STATE.couponUsed + '). عرض واحد بس للفاتورة. فضّي السلة لو عايز تغيّره', true);
-    let ph = formatPhoneClient($('posCustPhone').value.trim());
-    if (!ph || ph.replace(/\D/g, '').length < 10 || /^K[A-Z]{2}\d{4}$/.test(v)) {
-      const rs = await runServer('resolveScanCode', v, STATE.password);
-      if (rs && rs.success && (rs.kind === 'coupon' || rs.kind === 'card')) {
-        const cur = ph && ph.replace(/\D/g, '').length >= 10 ? ph : '';
-        if (rs.phone && cur && formatPhoneClient(rs.phone) !== cur) return toast('الكود ده لعميل تاني غير الرقم المكتوب في الفاتورة', true);
-        if (rs.phone && !cur) { const g = $('posGuestCheck'); if (g && g.checked) { g.checked = false; try { toggleGuestFields(); } catch (e) {} } $('posCustPhone').value = formatPhoneClient(rs.phone); ph = formatPhoneClient(rs.phone); if ($('posCustName') && !$('posCustName').value.trim() && rs.name) $('posCustName').value = rs.name; try { custHintSoon(); } catch (e) {} }
-        if (rs.kind === 'card') { if (!rs.coupons || !rs.coupons.length) { if (box) box.value = ''; return toast('تم تسجيل بيانات العميل. مفيش كوبون متاح على الكارت ده', true); } v = rs.coupons[0]; if (box) box.value = v; }
-      }
-    }
-    const r = await runServer('validateCoupon', v, ph, cartPreTotal_(), STATE.password);
-    if (!r || !r.success) { toast((r && r.message) || 'كود غير صحيح', true); return; }
+    let ph = formatPhoneClient($('posCustPhone').value.trim()); if (ph && ph.replace(/\D/g, '').length < 10) ph = '';
+    const lines = STATE.cart.map(it => ({ code: it.code, qty: it.qty, price: it.price, discount: it.discount || 0, isCustom: !!it.isCustom })), pl = await runServer('applyCodeFast', v, ph, lines, cartPreTotal_(), STATE.password);
+    if (pl && pl.phone && !ph) { const g = $('posGuestCheck'); if (g && g.checked) { g.checked = false; try { toggleGuestFields(); } catch (e) {} } $('posCustPhone').value = formatPhoneClient(pl.phone); ph = formatPhoneClient(pl.phone); if ($('posCustName') && !$('posCustName').value.trim() && pl.name) $('posCustName').value = pl.name; try { custHintSoon(); } catch (e) {} }
+    if (pl && pl.code) { v = pl.code; if (box) box.value = v; }
+    if (!pl || !pl.success) { if (box && !(pl && pl.code)) box.value = ''; return toast((pl && pl.message) || 'كود غير صحيح', true); }
     if (STATE.couponUsed) return toast('فيه عرض متطبق بالفعل. عرض واحد بس للفاتورة', true);
-    let amt = 0, pc = 0; if (Number(r.cap) > 0 && Number(r.pct) > 0) amt = Number(r.disc) > 0 ? Number(r.disc) : Math.floor(Math.min(cartPreTotal_() * Number(r.pct) / 100, Number(r.cap))); else if (Number(r.amt) > 0) amt = Number(r.amt); else pc = Number(r.pct) || 0;
-    const lines = STATE.cart.map(it => ({ code: it.code, qty: it.qty, price: it.price, discount: it.discount || 0, isCustom: !!it.isCustom })), pl = await runServer('offerApply', lines, amt, pc, STATE.password);
-    if (!pl || !pl.success) return toast((pl && pl.message) || 'مفيش خصم ينفع', true);
     pl.discounts.forEach((d, k) => { if (STATE.cart[k]) STATE.cart[k].discount = d; }); STATE.couponUsed = v; renderCart(); try { cpnSugLoad_(ph); } catch (e) {} toast('✅ اتطبق خصم عرض ' + pl.given + ' ج (حد العرض = الأشد من حد الصنف وسعر الشراء +10%)');
     if (STATE.couponUsed && box) box.value = v + ' ✅'; }
   function openCountForm() { STATE.count = {}; openModal('🧮 جرد بالباركود', '<div class="form-row"><label>الكود أو الباركود (Enter يزود 1)</label><input type="text" id="ctCode" onkeydown="if(event.key===\'Enter\'){countAdd();}"></div><div id="ctList"></div><div id="ctBtn"></div><div style="font-size:12px;color:var(--muted);margin-top:6px;">الجرد مش بيغير حاجة إلا لما تضغط تطبيق الفروقات (للأدمن). كل تعديل بيتسجل في شيت سجل الجرد.</div>'); setTimeout(() => $('ctCode') && $('ctCode').focus(), 100); }
