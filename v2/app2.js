@@ -1,11 +1,3 @@
-  function prSuggest(from) {
-    const box = $('prSug'); if (!box) return; if ($('prCode').disabled) { box.style.display = 'none'; return; }
-    const q = String($(from === 'code' ? 'prCode' : 'prName').value || '').trim().toLowerCase();
-    if (q.length < 2) { box.style.display = 'none'; return; }
-    const m = STATE.products.filter(p => String(p.name).toLowerCase().includes(q) || String(p.code).toLowerCase().includes(q)).slice(0, 8);
-    if (!m.length) { box.style.display = 'none'; return; }
-    box.innerHTML = m.map(p => `<div class="ac-item" onclick="prPick('${jsAttr(p.code)}')"><span>${esc(p.name)}</span><small style="color:var(--gold);">#${esc(p.code)} • مخزون ${p.stock || 0}</small></div>`).join(''); box.style.display = 'block';
-  }
   function prPick(code) {
     const p = STATE.products.find(x => x.code === code); if (!p) return;
     $('prCode').value = p.code; $('prCode').disabled = true; $('prCat').value = p.category || ''; $('prName').value = p.name || ''; $('prBuy').value = p.buyPrice || 0; $('prSell').value = p.retailPrice || 0; $('prMinOffer').value = p.minOfferPrice ?? ''; $('prStock').value = p.stock || 0; $('prWh').value = p.warehouseStock || 0; if ($('prKw')) { $('prKw').value = p.kw || ''; $('prMd').value = p.models || ''; } $('prRe').value = p.reorderLevel || 3;
@@ -62,8 +54,8 @@
       b.innerText = Math.abs(fd) < 0.05 ? 'مطابق ✅' : (fd > 0 ? `أعلى (+${fd.toFixed(2)} ج.م)` : `أقل (${fd.toFixed(2)} ج.م)`);
     }
     $('cashPhys').value = res.wallets.physicalCash; $('cashCap').value = res.wallets.capital; if ($('cashCap')) $('cashCap').disabled = !STATE.isMaster; if ($('fawryCap')) $('fawryCap').disabled = !STATE.isMaster;
-    STATE.dynamicWallets = res.wallets.list || []; STATE.fawryCurrentTotal = Number(res.fawry.totalActual || 0);
-    renderDynamicWallets(); populateDynamicWalletDropdowns(); renderCashExpected();
+    STATE.dynamicWallets = res.wallets.list || []; STATE.fawryCurrentTotal = Number(res.fawry.totalActual || 0); STATE.cashBal = { drawer: res.drawerBalance != null ? res.drawerBalance : (STATE.shift || {}).drawerCash, phys: res.wallets.physicalCash, fm: res.fawry.machineCash, fmain: res.fawry.mainBalance, fair: res.fawry.airtime, w: null };
+    renderDynamicWallets(); populateDynamicWalletDropdowns(); renderCashExpected(); try { loadEntries_(); } catch (_) {}
     if ($('walletsAuditHistoryBody')) {
       $('walletsAuditHistoryBody').innerHTML = (res.walletsAuditHistory || []).map(h => `
         <tr>
@@ -109,8 +101,14 @@
     if ($('trTo')) { $('trTo').innerHTML = opts + supOpts; if ($('trTo').options.length > 1) $('trTo').selectedIndex = 1; }
     toggleTrOther();
   }
+  function trBalOf_(v) { const B = STATE.cashBal || {}, f = n => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); if (!v) return null; if (v === 'CUSTOM') return { txt: 'حساب خارجي، مفيش رصيد', n: null }; if (v === 'drawer') return B.drawer == null ? null : { txt: B.drawer, n: Number(B.drawer), lbl: 'رصيد الدرج' }; if (v === 'physicalCash') return B.phys == null ? null : { n: Number(B.phys), lbl: 'رصيد الكاش' }; if (v === 'fawryMachineCash') return B.fm == null ? null : { n: Number(B.fm), lbl: 'رصيد فلوس المكنة' }; if (v === 'fawryMainBalance') return B.fmain == null ? null : { n: Number(B.fmain), lbl: 'رصيد فوري الأساسي' }; if (v === 'fawryAirtime') return B.fair == null ? null : { n: Number(B.fair), lbl: 'رصيد الهواء' }; if (v.indexOf('WALLET:') === 0) { const id = v.slice(7), w = (B.w && B.w[id] != null) ? B.w[id] : ((STATE.dynamicWallets || []).find(x => x.id === id) || {}).balance; return w == null ? null : { n: Number(w), lbl: 'رصيد المحفظة' }; } if (v.indexOf('SUPPLIER:') === 0) { const s = (STATE.suppliers || []).find(x => 'SUPPLIER:' + x.id === v); return s ? { n: Number(s.remainingDebt), lbl: 'المتبقي على المورد', debt: true } : null; } return null; }
+  function trShowBal_() { const amt = numAr(($('trAmt') || {}).value || 0); [['trFrom', 'trFromBal', -1], ['trTo', 'trToBal', 1]].forEach(([s, d, sign]) => { const el = $(d); if (!el || !$(s)) return; const r = trBalOf_($(s).value); if (!r) { el.innerHTML = ''; return; } if (r.n == null) { el.innerHTML = '<span style="color:var(--muted);">' + r.txt + '</span>'; return; } const f = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); let h = r.lbl + ' دلوقتي: <b style="color:var(--gold);">' + f(r.n) + ' ج.م</b>'; if (amt > 0) { const after = r.debt ? r.n - amt : r.n + sign * amt, bad = !r.debt && sign < 0 && after < 0; h += ' | بعد التحويل: <b style="color:' + (bad ? 'var(--danger)' : 'var(--success)') + ';">' + f(after) + ' ج.م</b>' + (bad ? ' ⚠️ الرصيد مش كفاية' : ''); } el.innerHTML = h; }); }
+  async function trRefreshBal_() { const r = await runServerQuiet('getCashDashboardData', STATE.password); if (!r || !r.success) return; const w = {}; ((r.wallets && r.wallets.list) || []).forEach(x => { w[x.id] = Number(x.balance); }); STATE.cashBal = { drawer: r.drawerBalance != null ? r.drawerBalance : (STATE.shift || {}).drawerCash, phys: r.wallets.physicalCash, fm: r.fawry.machineCash, fmain: r.fawry.mainBalance, fair: r.fawry.airtime, w: w }; trShowBal_(); }
+  async function loadEntries_() { const el = $('edList'); if (!el || !STATE.isMaster) return; if ($('edDate') && !$('edDate').value) { const d = new Date(Date.now() - 86400000 + 2 * 3600000); $('edDate').value = d.toISOString().slice(0, 10); } const r = await runServerQuiet('getRecentEntriesData', STATE.password); if (!r || !r.success) { el.textContent = 'تعذر التحميل'; return; } STATE.edList = r.list; const f = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); el.innerHTML = r.list.map((m, ix) => '<div style="border-bottom:1px solid #334155;padding:6px 0;display:flex;justify-content:space-between;gap:6px;align-items:center;"><span style="font-size:12px;"><b>' + esc(m.type) + '</b> ' + esc(m.customer) + '<br><small style="color:var(--muted);">' + esc(m.date) + ' | ' + esc(m.wallet) + ' | ' + f(m.amount) + ' ج.م' + (m.rows > 1 ? ' (' + m.rows + ' سطر)' : '') + '</small></span><button class="btn btn-sm btn-gold" onclick="doChangeEntryDate_(' + ix + ')">نقل لليوم ده</button></div>').join('') || 'لا يوجد'; }
+  async function doChangeEntryDate_(ix) { const m = (STATE.edList || [])[ix], nd = ($('edDate') || {}).value; if (!m) return; if (!nd) return toast('اختار التاريخ الجديد الأول', true); if (!confirm('نقل القيد (' + m.type + ' ' + m.customer + ' ' + m.amount + ' ج.م) من ' + m.date + ' إلى ' + nd + ' 23:59 ؟\nالمبلغ ما بيتغيرش، والتغيير بيتسجل في سجل الإدارة.')) return; showLoader('جاري نقل التاريخ...'); const r = await runServer('changeEntryDate', m.id, nd, STATE.password); hideLoader(); if (!r || !r.success) return toast((r && r.message) || 'خطأ', true); toast('تم نقل القيد' + ((r.opening && r.opening.length) ? ' | ' + r.opening.join(' ; ') : '')); loadEntries_(); loadCashDashboard(); loadSalesData(true); }
   function toggleTrOther() {
     [['trFrom', 'trFromOther'], ['trTo', 'trToOther']].forEach(([s, i]) => { if ($(s) && $(i)) $(i).style.display = $(s).value === 'CUSTOM' ? 'block' : 'none'; });
+    trShowBal_();
   }
 
   function fawryLive_() {
@@ -142,7 +140,6 @@
     window.__cx = r; paintCashTiles();
     box.innerHTML = '<div style="border:1px solid #334155;border-radius:10px;padding:8px 10px;">'
       + row('رصيد أول الشهر (كاش+محافظ)', f(r.opening.pool)) + row('رأس المال (مرجع فقط)', f(r.opening.original)) + '<div style="font-size:10px;color:var(--muted);">' + esc(r.opening.src) + '</div>'
-      + '<div style="border-top:1px dashed #334155;margin-top:6px;padding-top:4px;"><div style="font-weight:700;font-size:13px;">➕ عمولات</div><div class="flex-gap" style="margin-top:4px;"><input type="number" id="cxAmt" placeholder="مبلغ العمولة" style="flex:1;"><input type="text" id="cxNote" placeholder="ملاحظة" style="flex:1;"></div><button class="btn btn-success w-100" style="margin-top:4px;" onclick="addCommissionFromCash()">+ إضافة عمولة</button></div>'
       + '<div style="font-size:12px;margin-top:6px;">الفرق المسموح (±ج): <input type="number" id="cashTol" value="' + r.tol + '" style="width:64px;"> <button class="btn btn-sm" onclick="saveCashTol()">حفظ</button></div>'
       + '<details id="cashMovesBox" ontoggle="if(this.open)loadCashMoves()"><summary style="cursor:pointer;color:var(--gold);font-size:13px;margin-top:6px;">📜 سجل الكاش والمحافظ هذا الشهر</summary><div id="cashMovesList" style="font-size:12px;">جاري التحميل...</div></details></div>';
   }
@@ -158,7 +155,7 @@
       showLoader('جاري سداد المورد...'); const rs = await runServer('paySupplierDebtData', toAcc.slice(9), $('trAmt').value, fromAcc, $('trDesc').value || 'تحويل لسداد مورد', STATE.user); hideLoader(); toast(rs.message, !rs.success);
       if (rs.success) { STATE.suppliers = null; loadCashDashboard(); loadSalesData(true); if (typeof vch === 'function') vch(rs); } return;
     }
-    showLoader('جاري التحويل...'); const r = await runServer('transferCashFunds', { fromAcc: fromAcc, toAcc: toAcc, amount: $('trAmt').value, desc: $('trDesc').value }, STATE.user, STATE.password); hideLoader(); toast(r.message, !r.success); if (r.success) { loadCashDashboard(); loadSalesData(true); vch(r); } }
+    showLoader('جاري التحويل...'); const r = await runServer('transferCashFunds', { fromAcc: fromAcc, toAcc: toAcc, amount: $('trAmt').value, desc: $('trDesc').value }, STATE.user, STATE.password); hideLoader(); toast(r.message, !r.success); if (r.success) { loadCashDashboard(); loadSalesData(true); vch(r); setTimeout(trRefreshBal_, 1500); } }
   async function addCommission() { showLoader('جاري الإيداع...'); const r = await runServer('addCashCommission', $('comAddAmt').value, $('comAddNote').value, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { $('comAddAmt').value = ''; loadCashDashboard(); vch(r); } }
   async function withdrawCommission() { showLoader('جاري الصرف...'); const r = await runServer('withdrawCashCommission', $('comWithAmt').value, $('comWithDest').value, '', STATE.user, STATE.password); hideLoader(); toast(r.message, !r.success); if (r.success) { $('comWithAmt').value = ''; loadCashDashboard(); vch(r); } }
 
