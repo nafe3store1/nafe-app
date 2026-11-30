@@ -355,30 +355,30 @@
   function cpnSig_() { return (STATE.cart || []).filter(it => !it.isCustom && it.price > 0).map(it => it.code + ':' + it.qty + ':' + it.price).join('|'); }
   let _cpnBusy = 0;
   function cpnLocal_() {
-    const pc = Number(STATE.cpnPct) || 0, sg = cpnSig_();
-    STATE.cart.forEach(it => { if (it.isCustom || !(it.price > 0)) return; const p = STATE.products.find(x => x.code === it.code), floor = p ? (Number(p.floor) || Number(p.minOfferPrice) || 0) : 0, base = Math.max(0, (it.discount || 0) - (it.cpnD || 0)), d = Math.round(Math.min(Math.round(it.price * pc) / 100, Math.max(0, it.price - floor)) * 100) / 100, nd = Math.max(base, d); it.cpnD = Math.max(0, nd - base); it.discount = nd; });
+    const pc = Number(STATE.cpnPct) || 0, sg = cpnSig_(), cap = Number(STATE.cpnCap) || 0, mn = Number(STATE.cpnMin) || 0;
+    const base = STATE.cart.map(it => Math.max(0, (it.discount || 0) - (it.cpnD || 0)));
+    const gross = STATE.cart.reduce((a, it, k) => a + (it.isCustom || !(it.price > 0) ? 0 : Math.max(0, it.price - base[k]) * it.qty), 0);
+    const ds = STATE.cart.map((it, k) => { if (it.isCustom || !(it.price > 0)) return base[k]; const p = STATE.products.find(x => x.code === it.code), floor = p ? (Number(p.floor) || Number(p.minOfferPrice) || 0) : 0, d = Math.round(Math.min(Math.round(it.price * pc) / 100, Math.max(0, it.price - floor)) * 100) / 100; return Math.max(base[k], d); });
+    let tot = STATE.cart.reduce((a, it, k) => a + (it.isCustom || !(it.price > 0) ? 0 : (ds[k] - base[k]) * it.qty), 0);
+    if (mn > 0 && !(gross > mn)) { tot = 0; ds.forEach((d, k) => { ds[k] = base[k]; }); }
+    else if (cap > 0 && tot > cap) { const f = cap / tot; ds.forEach((d, k) => { ds[k] = Math.round((base[k] + Math.floor((d - base[k]) * f * 100) / 100) * 100) / 100; }); }
+    STATE.cart.forEach((it, k) => { if (it.isCustom) return; it.cpnD = Math.max(0, ds[k] - base[k]); it.discount = ds[k]; });
     STATE.cpnSig = sg;
   }
-  async function cpnWait_() {
-    for (let k = 0; k < 40; k++) { if (!(STATE.cpnPend && STATE.couponUsed && STATE.cpnSimple)) return; if (!_cpnBusy && STATE.cpnVSig === cpnSig_()) return; if (!_cpnBusy) cpnAuto_(); await new Promise(r => setTimeout(r, 250)); }
+  async function cpnVerify_() {
+    if (!STATE.cpnPend || !STATE.couponUsed || !(STATE.cart || []).length) return 'ok';
+    const base = STATE.cart.map(it => Math.max(0, (it.discount || 0) - (it.cpnD || 0))), cur = STATE.cart.map(it => it.discount || 0);
+    const lines = STATE.cart.map((it, k) => ({ code: it.code, qty: it.qty, price: it.price, discount: base[k], isCustom: !!it.isCustom }));
+    let ph = formatPhoneClient($('posCustPhone').value.trim()); if (ph && ph.replace(/\D/g, '').length < 10) ph = '';
+    const pre = STATE.cart.reduce((a, it, k) => a + (it.price > 0 ? Math.max(0, it.price - base[k]) * it.qty : 0), 0), r = await runServerQuiet('applyCodeFast', STATE.couponUsed, ph, lines, pre);
+    if (r && r.success && r.discounts && r.discounts.length === STATE.cart.length) {
+      let ch = false; STATE.cart.forEach((it, k) => { if (it.isCustom) return; const d = Number(r.discounts[k]) || 0; if (Math.abs(d - cur[k]) > 0.004) ch = true; it.cpnD = Math.max(0, d - base[k]); it.discount = d; });
+      STATE.cpnSig = cpnSig_(); renderCart(); return ch ? 'changed' : 'ok';
+    }
+    STATE.cart.forEach((it, k) => { it.discount = base[k]; it.cpnD = 0; }); STATE.cpnSig = cpnSig_(); renderCart();
+    toast((r && r.message) || 'تعذر التأكد من الكوبون', true); return 'fail';
   }
-  async function cpnAuto_() {
-    if (!STATE.cpnPend || !STATE.couponUsed || _cpnBusy || !(STATE.cart || []).length) return;
-    const sg = cpnSig_(); if (sg === (STATE.cpnSimple ? STATE.cpnVSig : STATE.cpnSig)) return; _cpnBusy = 1;
-    try {
-      const base = STATE.cart.map(it => Math.max(0, (it.discount || 0) - (it.cpnD || 0)));
-      const lines = STATE.cart.map((it, k) => ({ code: it.code, qty: it.qty, price: it.price, discount: base[k], isCustom: !!it.isCustom }));
-      let ph = formatPhoneClient($('posCustPhone').value.trim()); if (ph && ph.replace(/\D/g, '').length < 10) ph = '';
-      const pre = STATE.cart.reduce((a, it, k) => a + (it.price > 0 ? Math.max(0, it.price - base[k]) * it.qty : 0), 0), r = await runServerQuiet('applyCodeFast', STATE.couponUsed, ph, lines, pre);
-      if (cpnSig_() === sg) {
-        if (r && r.success && r.discounts && r.discounts.length === STATE.cart.length) STATE.cart.forEach((it, k) => { if (it.isCustom) return; const d = Number(r.discounts[k]) || 0; it.cpnD = Math.max(0, d - base[k]); it.discount = d; });
-        else { STATE.cart.forEach((it, k) => { it.discount = base[k]; it.cpnD = 0; }); if (r && r.message && STATE.cpnMsg !== r.message) { STATE.cpnMsg = r.message; toast(r.message, true); } }
-        STATE.cpnSig = sg; STATE.cpnVSig = sg;
-      }
-    } catch (e) {}
-    _cpnBusy = 0; renderCart();
-  }
-  function renderCart() { if (STATE.cpnPend && STATE.couponUsed && STATE.cpnSimple && STATE.cart.length && cpnSig_() !== STATE.cpnSig) cpnLocal_(); setTimeout(offersSoon, 0); setTimeout(cpnAuto_, 0);
+  function renderCart() { if (STATE.cpnPend && STATE.couponUsed && STATE.cpnSimple && STATE.cart.length && cpnSig_() !== STATE.cpnSig) cpnLocal_(); setTimeout(offersSoon, 0);
     let gross = 0;
     const cpnRow_ = STATE.couponUsed ? '<tr><td colspan="6" style="background:rgba(34,197,94,.12);color:#22c55e;font-weight:700;">🎟️ كوبون ' + esc(String(STATE.couponUsed)) + (STATE.cpnPct ? ' • خصم ' + STATE.cpnPct + '% بيتحسب تلقائي على كل صنف' : '') + '</td></tr>' : '';
     $('cartTableBody').innerHTML = cpnRow_ + STATE.cart.map((it, i) => {
@@ -475,7 +475,7 @@
 
   async function submitInvoice() {
     if (!STATE.cart.length) return toast('السلة فارغة!', true);
-    await cpnWait_();
+    if (STATE.cpnPend && STATE.couponUsed) { const vs_ = await cpnVerify_(); if (vs_ === 'fail') return; if (vs_ === 'changed') return toast('السيرفر عدّل الخصم لحد السعر الأدنى أو حد الكوبون. راجع الإجمالي واضغط إتمام تاني', true); }
     if (STATE.isMaster) { const lows_ = STATE.cart.filter(it => { if (it.isCustom || !(it.price > 0)) return false; const p_ = STATE.products.find(z => z.code === it.code), f_ = p_ ? Number(p_.floor) || 0 : 0; return f_ > 0 && (it.price - Math.min(it.price, Math.max(0, it.discount || 0))) < f_; }); if (lows_.length && !confirm('تحذير: ' + lows_.map(it => it.name).join('، ') + ' بسعر أقل من الحد المسموح. تكمل البيع؟')) return; }
     const isG = $('posGuestCheck').checked, ph = formatPhoneClient($('posCustPhone').value.trim()), name = $('posCustName').value.trim(), pts = parseFloat($('posRedeemPts').value) || 0, paid = isG ? '' : $('posAmountPaid').value, notes = $('posNotes').value.trim();
     const opId = 'OP' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), sold = JSON.parse(JSON.stringify(STATE.cart)), coupon = STATE.couponUsed || '';
