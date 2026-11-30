@@ -355,12 +355,18 @@
   function cpnSig_() { return (STATE.cart || []).filter(it => !it.isCustom && it.price > 0).map(it => it.code + ':' + it.qty + ':' + it.price).join('|'); }
   let _cpnBusy = 0;
   async function cpnAuto_() {
-    if (!STATE.cpnPct || !STATE.couponUsed || _cpnBusy || !(STATE.cart || []).length) return;
+    if (!STATE.cpnPend || !STATE.couponUsed || _cpnBusy || !(STATE.cart || []).length) return;
     const sg = cpnSig_(); if (sg === STATE.cpnSig) return; _cpnBusy = 1;
     try {
-      const lines = STATE.cart.map(it => ({ code: it.code, qty: it.qty, price: it.price, discount: it.discount || 0, isCustom: !!it.isCustom })), r = await runServerQuiet('offerApply', lines, 0, STATE.cpnPct);
-      if (r && r.success && r.discounts && r.discounts.length === STATE.cart.length && cpnSig_() === sg) { r.discounts.forEach((d, k) => { if (STATE.cart[k] && !STATE.cart[k].isCustom && d > (STATE.cart[k].discount || 0)) STATE.cart[k].discount = d; }); }
-      STATE.cpnSig = sg;
+      const base = STATE.cart.map(it => Math.max(0, (it.discount || 0) - (it.cpnD || 0)));
+      const lines = STATE.cart.map((it, k) => ({ code: it.code, qty: it.qty, price: it.price, discount: base[k], isCustom: !!it.isCustom }));
+      let ph = formatPhoneClient($('posCustPhone').value.trim()); if (ph && ph.replace(/\D/g, '').length < 10) ph = '';
+      const pre = STATE.cart.reduce((a, it, k) => a + (it.price > 0 ? Math.max(0, it.price - base[k]) * it.qty : 0), 0), r = await runServerQuiet('applyCodeFast', STATE.couponUsed, ph, lines, pre);
+      if (cpnSig_() === sg) {
+        if (r && r.success && r.discounts && r.discounts.length === STATE.cart.length) STATE.cart.forEach((it, k) => { if (it.isCustom) return; const d = Number(r.discounts[k]) || 0; it.cpnD = Math.max(0, d - base[k]); it.discount = d; });
+        else { STATE.cart.forEach((it, k) => { it.discount = base[k]; it.cpnD = 0; }); if (r && r.message && STATE.cpnMsg !== r.message) { STATE.cpnMsg = r.message; toast(r.message, true); } }
+        STATE.cpnSig = sg;
+      }
     } catch (e) {}
     _cpnBusy = 0; renderCart();
   }
@@ -404,7 +410,7 @@
     else if (f === 'discount') { if (it.price > 0 && n > it.price) { toast(`⚠️ أقصى خصم مسموح هو ثمن المنتج (${it.price} ج.م)!`, true); it.discount = it.price; } else it.discount = it.price > 0 ? Math.max(0, n) : 0; }
     renderCart();
   }
-  function clearCart() { STATE.cart = []; STATE.oaPay = ''; STATE.couponUsed = ''; STATE.cpnPct = 0; STATE.cpnSig = ''; if ($('posCouponCode')) $('posCouponCode').value = ''; if ($('posGift')) $('posGift').checked = false; if ($('posGiftOpen')) $('posGiftOpen').checked = false; renderCart(); }
+  function clearCart() { STATE.cart = []; STATE.oaPay = ''; STATE.couponUsed = ''; STATE.cpnPct = 0; STATE.cpnPend = false; STATE.cpnSig = ''; if ($('posCouponCode')) $('posCouponCode').value = ''; if ($('posGift')) $('posGift').checked = false; if ($('posGiftOpen')) $('posGiftOpen').checked = false; renderCart(); }
   function toggleGuestFields() { $('posCustomerBox').style.display = $('posGuestCheck').checked ? 'none' : 'block'; if ($('posGuestCheck').checked) STATE.selectedCustPoints = 0; renderCart(); }
 
   let _sugT = 0; function suggestPosCustomersSoon() { clearTimeout(_sugT); _sugT = setTimeout(suggestPosCustomers, 120); }
