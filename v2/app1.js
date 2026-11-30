@@ -352,9 +352,22 @@
     STATE.cart.push({ code: 'EXPENSE-' + Date.now(), name: n, category: 'مصروفات وصادر', price: -Math.abs(a), qty: 1, discount: 0, isCustom: true }); closeModal(); renderCart();
   }
 
-  function renderCart() { setTimeout(offersSoon, 0);
+  function cpnSig_() { return (STATE.cart || []).filter(it => !it.isCustom && it.price > 0).map(it => it.code + ':' + it.qty + ':' + it.price).join('|'); }
+  let _cpnBusy = 0;
+  async function cpnAuto_() {
+    if (!STATE.cpnPct || !STATE.couponUsed || _cpnBusy || !(STATE.cart || []).length) return;
+    const sg = cpnSig_(); if (sg === STATE.cpnSig) return; _cpnBusy = 1;
+    try {
+      const lines = STATE.cart.map(it => ({ code: it.code, qty: it.qty, price: it.price, discount: it.discount || 0, isCustom: !!it.isCustom })), r = await runServerQuiet('offerApply', lines, 0, STATE.cpnPct);
+      if (r && r.success && r.discounts && r.discounts.length === STATE.cart.length && cpnSig_() === sg) { r.discounts.forEach((d, k) => { if (STATE.cart[k] && !STATE.cart[k].isCustom && d > (STATE.cart[k].discount || 0)) STATE.cart[k].discount = d; }); }
+      STATE.cpnSig = sg;
+    } catch (e) {}
+    _cpnBusy = 0; renderCart();
+  }
+  function renderCart() { setTimeout(offersSoon, 0); setTimeout(cpnAuto_, 0);
     let gross = 0;
-    $('cartTableBody').innerHTML = STATE.cart.map((it, i) => {
+    const cpnRow_ = STATE.couponUsed ? '<tr><td colspan="6" style="background:rgba(34,197,94,.12);color:#22c55e;font-weight:700;">🎟️ كوبون ' + esc(String(STATE.couponUsed)) + (STATE.cpnPct ? ' • خصم ' + STATE.cpnPct + '% بيتحسب تلقائي على كل صنف' : '') + '</td></tr>' : '';
+    $('cartTableBody').innerHTML = cpnRow_ + STATE.cart.map((it, i) => {
       if (it.price > 0 && it.discount > it.price) it.discount = it.price;
       const tot = (it.price < 0 ? it.price : Math.max(0, it.price - (it.discount || 0))) * it.qty;
       gross += tot;
@@ -391,7 +404,7 @@
     else if (f === 'discount') { if (it.price > 0 && n > it.price) { toast(`⚠️ أقصى خصم مسموح هو ثمن المنتج (${it.price} ج.م)!`, true); it.discount = it.price; } else it.discount = it.price > 0 ? Math.max(0, n) : 0; }
     renderCart();
   }
-  function clearCart() { STATE.cart = []; STATE.oaPay = ''; STATE.couponUsed = ''; if ($('posCouponCode')) $('posCouponCode').value = ''; if ($('posGift')) $('posGift').checked = false; if ($('posGiftOpen')) $('posGiftOpen').checked = false; renderCart(); }
+  function clearCart() { STATE.cart = []; STATE.oaPay = ''; STATE.couponUsed = ''; STATE.cpnPct = 0; STATE.cpnSig = ''; if ($('posCouponCode')) $('posCouponCode').value = ''; if ($('posGift')) $('posGift').checked = false; if ($('posGiftOpen')) $('posGiftOpen').checked = false; renderCart(); }
   function toggleGuestFields() { $('posCustomerBox').style.display = $('posGuestCheck').checked ? 'none' : 'block'; if ($('posGuestCheck').checked) STATE.selectedCustPoints = 0; renderCart(); }
 
   let _sugT = 0; function suggestPosCustomersSoon() { clearTimeout(_sugT); _sugT = setTimeout(suggestPosCustomers, 120); }
@@ -897,3 +910,4 @@
   function openTransferStockModal(code) { const p = STATE.products.find(x => x.code === code); openModal(`نقل مخزون: ${p?.name || code}`, `<div class="form-row"><label>الاتجاه</label><select id="trStDir"><option value="to_shop">سحب من المستودع إلى المحل 📤</option><option value="to_warehouse">تخزين من المحل إلى المستودع 📥</option></select></div><div class="form-row"><label>الكمية</label><input type="number" id="trStQty" value="1" min="1"></div><button class="btn btn-primary w-100" onclick="confirmTransferStock('${jsAttr(code)}')">تنفيذ النقل</button>`); }
   async function confirmTransferStock(c) { showLoader('جاري النقل...'); const r = await runServer('transferWarehouseStockData', c, $('trStQty').value, $('trStDir').value, '', STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { closeModal(); loadProducts(); } }
   function openDamageModal(code) { const p = STATE.products.find(x => x.code === code); openModal(`تسجيل تالف: ${p?.name || code}`, `<div class="form-row"><label>الكمية التالفة</label><input type="number" id="dmgQty" value="1" min="1"></div><div class="form-row"><label>السبب</label><input type="text" id="dmgReason"></div><button class="btn btn-danger w-100" onclick="confirmDamage('${jsAttr(code)}')">خصم من المخزن</button>`); }
+  async function confirmDamage(c) { showLoader('جاري التسجيل...'); const r = await runServer('recordDamagedItem', c, $('dmgQty').value, $('dmgReason').value, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { closeModal(); loadProducts(); } }
