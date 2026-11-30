@@ -336,12 +336,6 @@
         <div class="form-row"><label>البيان / السبب<br><small style="color:var(--muted);font-weight:400;">جملة قصيرة تفسر ليه بتحول (بتتسجل في السجل).</small></label><input type="text" id="trDesc" placeholder="مثال: تحويل من الدرج للكاش"></div>
         <button class="btn btn-gold w-100" onclick="doTransferFunds()">تنفيذ التحويل</button>
       </div>
-      <div class="card admin-only" id="edCard">
-        <div class="card-header"><span class="card-title">🗓️ تعديل تاريخ قيد (لشهر أو يوم سابق)</span><button class="btn btn-sm btn-primary" onclick="loadEntries_()">تحديث</button></div>
-        <div class="form-row"><label>التاريخ الجديد للقيد<br><small style="color:var(--muted);font-weight:400;">اليوم اللي القيد المفروض يتحسب فيه (لحد 5 أيام لورا). بيتسجل الساعة 11:59 مساءً في اليوم ده. المبلغ ما بيتغيرش.</small></label><input type="date" id="edDate"></div>
-        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">اختار القيد من القايمة (آخر 40) واضغط "نقل لليوم ده":</div>
-        <div id="edList" style="max-height:320px;overflow:auto;"></div>
-      </div>
       <div class="card">
         <div class="card-header"><span class="card-title">💰 عمولات الكاش</span><b style="color:var(--gold);" id="cwComBal2">0 ج.م</b></div>
         <div class="form-row"><input type="number" id="comAddAmt" placeholder="مبلغ العمولة للإيداع"></div>
