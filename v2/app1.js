@@ -931,4 +931,12 @@
       <div class="form-row"><label>كلمات مفتاحية للبحث (افصل بفاصلة)</label><input type="text" id="prKw" maxlength="300" value="${esc(p.kw || '')}" placeholder="مثال: باك, شفاف, كفر"></div>
       <div class="form-row"><label>موديلات متوافقة (افصل بفاصلة)</label><input type="text" id="prMd" maxlength="500" value="${esc(p.models || '')}" placeholder="مثال: ريدمي نوت 13, نوت 13 برو"></div>
       <button class="btn btn-gold w-100" onclick="saveProductForm()">حفظ الصنف</button>`);
-    }
+  }
+  function prSuggest(from) {
+    const box = $('prSug'); if (!box) return; if ($('prCode').disabled) { box.style.display = 'none'; return; }
+    const q = String($(from === 'code' ? 'prCode' : 'prName').value || '').trim().toLowerCase();
+    if (q.length < 2) { box.style.display = 'none'; return; }
+    const m = STATE.products.filter(p => String(p.name).toLowerCase().includes(q) || String(p.code).toLowerCase().includes(q)).slice(0, 8);
+    if (!m.length) { box.style.display = 'none'; return; }
+    box.innerHTML = m.map(p => `<div class="ac-item" onclick="prPick('${jsAttr(p.code)}')"><span>${esc(p.name)}</span><small style="color:var(--gold);">#${esc(p.code)} • مخزون ${p.stock || 0}</small></div>`).join(''); box.style.display = 'block';
+                                             }
