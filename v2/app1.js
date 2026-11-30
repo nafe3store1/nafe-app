@@ -160,7 +160,7 @@
   function switchTab(id, btn) {
     document.querySelectorAll('.tab-pane,.nav-btn').forEach(x => x.classList.remove('active'));
     $('tab-' + id).classList.add('active'); if (btn) btn.classList.add('active');
-    tabLoad_(id); if (id === 'admin') loadEmp();
+    tbTick(); tabLoad_(id); if (id === 'admin') loadEmp();
   }
 
   function loadImageScaled(file, maxSide) {
