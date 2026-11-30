@@ -55,7 +55,7 @@
     }
     $('cashPhys').value = res.wallets.physicalCash; $('cashCap').value = res.wallets.capital; if ($('cashCap')) $('cashCap').disabled = !STATE.isMaster; if ($('fawryCap')) $('fawryCap').disabled = !STATE.isMaster;
     STATE.dynamicWallets = res.wallets.list || []; STATE.fawryCurrentTotal = Number(res.fawry.totalActual || 0); STATE.cashBal = { drawer: res.drawerBalance != null ? res.drawerBalance : (STATE.shift || {}).drawerCash, phys: res.wallets.physicalCash, fm: res.fawry.machineCash, fmain: res.fawry.mainBalance, fair: res.fawry.airtime, w: null };
-    renderDynamicWallets(); populateDynamicWalletDropdowns(); renderCashExpected(); try { loadEntries_(); } catch (_) {}
+    renderDynamicWallets(); populateDynamicWalletDropdowns(); renderCashExpected();
     if ($('walletsAuditHistoryBody')) {
       $('walletsAuditHistoryBody').innerHTML = (res.walletsAuditHistory || []).map(h => `
         <tr>
