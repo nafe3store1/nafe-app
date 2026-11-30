@@ -212,7 +212,7 @@
   function qrState_() { try { const cart = (STATE.cart || []).map(c => c.isCustom ? { n: c.name, g: c.category, p: c.price, q: c.qty, d: c.discount, x: 1 } : { c: c.code, q: c.qty, d: c.discount, p: c.price }); const o = { t: Date.now(), c: cart, g: $('posGuestCheck').checked ? 1 : 0, ph: $('posCustPhone').value, nm: $('posCustName').value, r: $('posRedeemPts').value, a: $('posAmountPaid').value, no: $('posNotes').value }; if (!cart.length && !o.ph && !o.no) return ''; const s = btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); return s.length > 3000 ? null : s; } catch (e) { return null; } }
   function openQrNafe(regCode) { const st = qrState_(); if (st === null) return toast('الفاتورة كبيرة على الحفظ المؤقت. اتمّها أو فرّغها الأول وبعدين امسح', true); google.script.run.withSuccessHandler(r => { const app = r && r.url; if (!app) return toast('تعذر معرفة رابط النظام', true); const u = QRNAFE_URL + '?' + (regCode ? 'reg=' + encodeURIComponent(regCode) + '&' : '') + 'return=' + encodeURIComponent(app + (st ? '?st=' + st : '')); window.open(u, '_top'); }).withFailureHandler(() => toast('تعذر فتح كيو آر', true)).getAppUrlData(); }
   function qrRestore_(s) { try { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const o = JSON.parse(decodeURIComponent(escape(atob(s)))); if (!o || !o.t || Date.now() - o.t > 900000) return; STATE.cart = []; let miss = 0; (o.c || []).forEach(l => { const q = Math.max(1, Number(l.q) || 1), d = Number(l.d) || 0; if (l.x) { STATE.cart.push({ code: 'CUSTOM-' + Date.now() + '-' + STATE.cart.length, name: String(l.n || '').slice(0, 80), category: String(l.g || 'عام').slice(0, 40), price: Number(l.p) || 0, qty: q, discount: d, isCustom: true }); return; } const p = STATE.products.find(x => x.code === l.c); if (!p) { miss++; return; } STATE.cart.push({ code: p.code, name: p.name, category: p.category, price: (l.p !== undefined && isFinite(Number(l.p))) ? Number(l.p) : p.retailPrice, maxStock: p.stock, qty: Math.min(q, Math.max(p.stock, 0)) || 1, discount: d, isCustom: false }); }); $('posGuestCheck').checked = !!o.g; $('posCustPhone').value = o.ph || ''; $('posCustName').value = o.nm || ''; $('posRedeemPts').value = o.r || '0'; $('posAmountPaid').value = o.a || ''; $('posNotes').value = o.no || ''; toggleGuestFields(); renderCart(); try { if (o.ph && typeof custHintSoon === 'function') custHintSoon(); } catch (e) {} toast('اتسترجعت الفاتورة اللي كانت شغالة (' + STATE.cart.length + ' صنف)' + (miss ? ' وفيه ' + miss + ' صنف مش موجود' : '')); } catch (e) {} }
-  function qrReturnInit_() { const code = String(window.__QR || '').trim(), st = String(window.__ST || ''); if (!code && !st) return; window.__QR = ''; window.__ST = ''; let n = 0; const t = setInterval(() => { n++; const ls = $('loginScreen'); if (n > 240) return clearInterval(t); if (!STATE.products || !STATE.products.length || (ls && ls.style.display !== 'none')) return; clearInterval(t); if (st) qrRestore_(st); if (!code) return; const cc_ = couponFromScan_(code); if (cc_) { setTimeout(() => applyCouponCode_(cc_), 600); return; } const f = STATE.products.find(p => p.code === code) || STATE.products.find(p => p.kw && String(p.kw).split(/[,،;\s]+/).some(k => k && k.toLowerCase() === code.toLowerCase())) || STATE.products.find(p => p.serial && String(p.serial).toLowerCase() === code.toLowerCase()); if (f) { addToCart(f.code); toast('اتضاف: ' + f.name); } else { openModal('غير مسجل', '<div style="word-break:break-all;margin-bottom:10px;">' + esc(code) + '</div><button class="btn btn-gold w-100" onclick="openQrNafe(\'' + jsAttr(code) + '\')">➕ تسجيل منتج في كيو آر</button>'); } }, 500); }
+  function qrReturnInit_() { const code = String(window.__QR || '').trim(), st = String(window.__ST || ''); if (!code && !st) return; window.__QR = ''; window.__ST = ''; let n = 0; const t = setInterval(() => { n++; const ls = $('loginScreen'); if (n > 240) return clearInterval(t); if (!STATE.products || !STATE.products.length || (ls && ls.style.display !== 'none')) return; clearInterval(t); if (st) qrRestore_(st); if (!code) return; posScanAny_(code); }, 500); }
   setTimeout(qrReturnInit_, 1500);
   function openBarcodeScanner(ctx) {
     openModal('📷 قارئ الباركود بالكاميرا', '<div id="qrReaderBox" style="width:100%;border-radius:10px;overflow:hidden;background:#000;"></div><div style="text-align:center;font-size:12px;color:var(--muted);margin-top:8px;">وجّه الكاميرا نحو باركود المنتج أو QR الفاتورة</div><div style="text-align:center;margin-top:10px;"><label class="btn btn-sm btn-gold" style="cursor:pointer;display:inline-block;">📸 لو الكاميرا مش بتقرأ: صوّر أو اختار صورة الكود<input type="file" accept="image/*" style="display:none" onchange="scanFromPhoto(this,\'' + ctx + '\')"></label></div><div id="qrPhotoStatus" style="text-align:center;font-size:12px;color:var(--gold);margin-top:8px;"></div><div style="text-align:center;margin-top:12px;"><button type="button" class="btn btn-sm btn-danger" onclick="closeModal()">✕ إغلاق</button></div><div id="qrFileTmp" style="display:none"></div>');
@@ -236,16 +236,21 @@
     const t = String(raw || '').trim(), m = t.match(/[?&]inv=(INV-[A-Za-z0-9-]+)/);
     return m ? m[1] : t;
   }
-  function posInvoiceEnter() {
-    const v = ($('posSearch').value || '').trim();
-    if (/^INV-/i.test(v)) { $('posSearch').value = ''; renderPosProducts(); openSingleInvoicePng(v.toUpperCase()); return; }
-    const cc_ = couponFromScan_(v); if (cc_) { $('posSearch').value = ''; try { posProdShow_(); } catch (e) {} renderPosProducts(); applyCouponCode_(cc_); }
+  function scanProduct_(raw) { const v = String(raw == null ? '' : raw).trim(); return (STATE.products || []).find(p => String(p.code).trim() === v) || (STATE.products || []).find(p => (p.serial && String(p.serial).trim().toLowerCase() === v.toLowerCase()) || (p.kw && String(p.kw).toLowerCase().split(/[,،;\s]+/).indexOf(v.toLowerCase()) >= 0)); }
+  function scanUnknown_(v) { STATE.scanUnknownValue = v; $('posSearch').value = v; renderPosProducts(); openModal('منتج جديد / كود غير مسجل', '<div style="word-break:break-all;margin-bottom:10px;">' + esc(v) + '</div><div>مش موجود في المنتجات ولا الأكواد المحفوظة. مفيش منتج اتسجل تلقائي.</div><button class="btn btn-gold w-100" onclick="openQrNafe(STATE.scanUnknownValue)">➕ تسجيل منتج في كيو آر</button>'); }
+  async function posScanAny_(raw) {
+    const v = String(raw == null ? '' : raw).trim(); if (!v) return;
+    const f = scanProduct_(v); if (f) { $('posSearch').value = ''; renderPosProducts(); addToCart(f.code); return; }
+    const iv = extractScanCode(v); if (/^INV-/i.test(iv)) { $('posSearch').value = ''; renderPosProducts(); return openSingleInvoicePng(iv.toUpperCase()); }
+    if (STATE.scanLookupBusy) return toast('استنى البحث عن الكود يخلص'); STATE.scanLookupBusy = true;
+    try { await applyCouponCode_(v, true); } finally { STATE.scanLookupBusy = false; }
   }
+  function posInvoiceEnter() { return posScanAny_($('posSearch').value); }
   function handleScannedBarcode(ctx, code) {
-    if (ctx === 'pos') { const cc = couponFromScan_(code); if (cc) return applyCouponCode_(cc); }
+    if (ctx === 'pos') return posScanAny_(code);
     code = extractScanCode(code);
-    if (/^INV-/i.test(code) && (ctx === 'pos' || ctx === 'sales')) { if (ctx === 'sales') { $('salesFilterInput').value = code; handleGlobalSalesSearch(code); } return openSingleInvoicePng(code.toUpperCase()); }
-    if (ctx === 'pos') { const f = STATE.products.find(p => p.code === code) || STATE.products.find(p => p.serial && String(p.serial).toLowerCase() === String(code).toLowerCase()); if (f) addToCart(f.code); else { $('posSearch').value = code; renderPosProducts(); toast(`الكود (${code}) غير مسجل بالمخزن`, true); } }
+    if (/^INV-/i.test(code) && ctx === 'sales') { $('salesFilterInput').value = code; handleGlobalSalesSearch(code); return openSingleInvoicePng(code.toUpperCase()); }
+    if (false) {}
     else if (ctx === 'productModal') { if ($('prCode')) $('prCode').value = code; toast(`تم التقاط الكود: ${code}`); }
     else if (ctx === 'purchase') {
       $('purItemCode').value = code; const f = STATE.products.find(p => p.code === code);
@@ -915,10 +920,4 @@
     const m = STATE.products.filter(p => String(p.name).toLowerCase().includes(q) || String(p.code).toLowerCase().includes(q)).slice(0, 8);
     if (!m.length) { box.style.display = 'none'; return; }
     box.innerHTML = m.map(p => `<div class="ac-item" onclick="prPick('${jsAttr(p.code)}')"><span>${esc(p.name)}</span><small style="color:var(--gold);">#${esc(p.code)} • مخزون ${p.stock || 0}</small></div>`).join(''); box.style.display = 'block';
-  }
-  function prPick(code) {
-    const p = STATE.products.find(x => x.code === code); if (!p) return;
-    $('prCode').value = p.code; $('prCode').disabled = true; $('prCat').value = p.category || ''; $('prName').value = p.name || ''; $('prBuy').value = p.buyPrice || 0; $('prSell').value = p.retailPrice || 0; $('prMinOffer').value = p.minOfferPrice ?? ''; $('prStock').value = p.stock || 0; $('prWh').value = p.warehouseStock || 0; if ($('prKw')) { $('prKw').value = p.kw || ''; $('prMd').value = p.models || ''; } $('prRe').value = p.reorderLevel || 3;
-    $('prSug').style.display = 'none'; $('prPickNote').innerHTML = `✏️ بتعدّل صنف موجود (#${esc(p.code)}). <a href="#" onclick="prUnpick();return false;" style="color:var(--gold);text-decoration:underline;">إلغاء وإضافته كصنف جديد</a>`;
-  }
-  function prUnpick() { $('prCode').disabled = false; $('prCode').value = ''; $('prPickNote').textContent = ''; }
+    }
