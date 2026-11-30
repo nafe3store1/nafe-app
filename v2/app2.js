@@ -1,3 +1,12 @@
+  function suggestPurchaseProduct() {
+    const q = (($('purItemName').value || '').trim() || ($('purItemCode').value || '').trim()).toLowerCase(), box = $('purProdSuggestions');
+    if (q.length < 2) { box.style.display = 'none'; return; }
+    const m = STATE.products.filter(p => p.name.toLowerCase().includes(q) || p.code.includes(q)).slice(0, 6);
+    const h = (STATE.hist || []).map((x, i) => ({ x, i })).filter(o => o.x.name.toLowerCase().includes(q)).slice(0, 4);
+    if (!m.length && !h.length) { box.style.display = 'none'; return; }
+    box.innerHTML = m.map(p => `<div class="ac-item" onclick="pickPurProd('${jsAttr(p.code)}')"><span>${esc(p.name)}</span><small style="color:var(--gold);">#${esc(p.code)}</small></div>`).join('') + h.map(o => `<div class="ac-item" onclick="pickPurHist(${o.i})"><span>${esc(o.x.name)}</span><small style="color:var(--gold);">من السجل${o.x.buy ? ' • شراء ' + o.x.buy : ''}${o.x.sell ? ' • بيع ' + o.x.sell : ''}</small></div>`).join('');
+    box.style.display = 'block';
+  }
   function pickPurHist(i) { const x = (STATE.hist || [])[i]; if (x) { $('purItemCode').value = ''; $('purItemName').value = x.name; $('purItemCat').value = x.category || ''; $('purItemBuy').value = x.buy || ''; $('purItemSell').value = x.sell || ''; } $('purProdSuggestions').style.display = 'none'; }
   function pickPurProd(code) { const p = STATE.products.find(x => x.code === code); if (p) { $('purItemCode').value = p.code; $('purItemName').value = p.name; $('purItemCat').value = p.category; $('purItemBuy').value = p.buyPrice || 0; $('purItemSell').value = p.retailPrice || 0; } $('purProdSuggestions').style.display = 'none'; }
   function addPurchaseItem() {
@@ -342,9 +351,9 @@
     STATE.couponUsed = coupon; renderCart(); toast('✅ اتطبق خصم ' + (Math.round(given * 100) / 100) + ' ج من ' + amt + ' ج' + (given + 0.5 < amt ? ' (الباقي هيقلل السعر عن حد العرض)' : ''), given + 0.5 < amt);
   }
   function applyPct(pct, coupon) {
-    const h = { discountPct: Number(pct) || 0 }; if (!(h.discountPct > 0)) return; if (!STATE.cart.length) return toast('السلة فاضية', true);
+    const h = { discountPct: Number(pct) || 0 }; if (!(h.discountPct > 0)) return; if (!STATE.cart.length) { if (coupon && !STATE.couponUsed) { STATE.couponUsed = coupon; STATE.cpnPct = h.discountPct; STATE.cpnSig = ''; renderCart(); return toast('✅ الكوبون اتسجل على الفاتورة. ضيف الأصناف والخصم هيتحسب لوحده'); } return toast('السلة فاضية', true); }
     let n = 0; STATE.cart.forEach(it => { if (it.isCustom || !(it.price > 0)) return; const p = STATE.products.find(x => x.code === it.code), floor = p ? (Number(p.floor) || Number(p.minOfferPrice) || 0) : 0, d = Math.min(Math.round(it.price * h.discountPct) / 100, Math.max(0, it.price - floor)); if (d > (it.discount || 0)) { it.discount = Math.round(d * 100) / 100; n++; } });
-    if (coupon && n) STATE.couponUsed = coupon; renderCart(); toast(n ? `✅ اتطبق خصم ${h.discountPct}% على ${n} صنف (مش تحت حد العرض)` : 'مفيش خصم ينفع (الأسعار عند حد العرض)');
+    if (coupon && n) { STATE.couponUsed = coupon; STATE.cpnPct = h.discountPct; STATE.cpnSig = cpnSig_(); } renderCart(); toast(n ? `✅ اتطبق خصم ${h.discountPct}% على ${n} صنف (مش تحت حد العرض)` : 'مفيش خصم ينفع (الأسعار عند حد العرض)');
   }
   async function loadSmart(float) {
     if (!STATE.isMaster) return; const r = await runServer('getSmartSuggestions', STATE.password); if (!r || !r.success) return;
@@ -434,7 +443,6 @@
     let v = couponFromScan_(raw) || String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); const box = $('posCouponCode'); if (box) box.value = v;
     if (v.length < 6) return toast('اكتب كود الكوبون كامل', true);
     if (sqOffline_()) return toast('الكوبون محتاج إنترنت (بيتأكد من الشيت إنه لسه صالح). كمّل البيع من غيره أو استنى النت', true);
-    if (!STATE.cart.length) return toast('ضيف أصناف للسلة الأول وبعدين طبّق الكوبون', true);
     if (STATE.couponUsed) return toast('فيه عرض متطبق على الفاتورة دي (' + STATE.couponUsed + '). عرض واحد بس للفاتورة. فضّي السلة لو عايز تغيّره', true);
     let ph = formatPhoneClient($('posCustPhone').value.trim()); if (ph && ph.replace(/\D/g, '').length < 10) ph = '';
     const lines = STATE.cart.map(it => ({ code: it.code, qty: it.qty, price: it.price, discount: it.discount || 0, isCustom: !!it.isCustom })), pl = await runServer('applyCodeFast', v, ph, lines, cartPreTotal_(), STATE.password);
@@ -442,7 +450,8 @@
     if (pl && pl.code) { v = pl.code; if (box) box.value = v; }
     if (!pl || !pl.success) { if (box && !(pl && pl.code)) box.value = ''; return toast((pl && pl.message) || 'كود غير صحيح', true); }
     if (STATE.couponUsed) return toast('فيه عرض متطبق بالفعل. عرض واحد بس للفاتورة', true);
-    pl.discounts.forEach((d, k) => { if (STATE.cart[k]) STATE.cart[k].discount = d; }); STATE.couponUsed = v; renderCart(); try { cpnSugLoad_(ph); } catch (e) {} toast('✅ اتطبق خصم عرض ' + pl.given + ' ج (حد العرض = الأشد من حد الصنف وسعر الشراء +10%)');
+    if (pl.pending && STATE.cart.length) return toast('تعذر تطبيق الكوبون', true);
+    pl.discounts.forEach((d, k) => { if (STATE.cart[k]) STATE.cart[k].discount = d; }); STATE.couponUsed = v; STATE.cpnPct = Number(pl.pct) || 0; STATE.cpnSig = cpnSig_(); if (pl.pending) { renderCart(); try { cpnSugLoad_(ph); } catch (e) {} return toast('✅ الكوبون اتسجل على الفاتورة (خصم ' + pl.pct + '%). ضيف الأصناف والخصم هيتحسب لوحده'); } renderCart(); try { cpnSugLoad_(ph); } catch (e) {} toast('✅ اتطبق خصم عرض ' + pl.given + ' ج (حد العرض = الأشد من حد الصنف وسعر الشراء +10%)');
     if (STATE.couponUsed && box) box.value = v + ' ✅'; }
   function openCountForm() { STATE.count = {}; openModal('🧮 جرد بالباركود', '<div class="form-row"><label>الكود أو الباركود (Enter يزود 1)</label><input type="text" id="ctCode" onkeydown="if(event.key===\'Enter\'){countAdd();}"></div><div id="ctList"></div><div id="ctBtn"></div><div style="font-size:12px;color:var(--muted);margin-top:6px;">الجرد مش بيغير حاجة إلا لما تضغط تطبيق الفروقات (للأدمن). كل تعديل بيتسجل في شيت سجل الجرد.</div>'); setTimeout(() => $('ctCode') && $('ctCode').focus(), 100); }
   function countAdd() { const code = $('ctCode').value.trim(); if (!code) return; const p = STATE.products.find(x => x.code.toLowerCase() === code.toLowerCase()); if (!p) { toast('كود غير موجود', true); } else { STATE.count[p.code] = (STATE.count[p.code] || 0) + 1; } $('ctCode').value = ''; countRender(); }
