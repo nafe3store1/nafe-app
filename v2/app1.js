@@ -660,6 +660,28 @@
     const cv = buildReceiptBase_(ov); if (!cv) return cv; const inv = ov ? ov.inv : STATE.currentReceiptData, g = inv && inv.invoiceId ? giftGet_(inv.invoiceId) : null; if (!g) return cv;
     try { const gc = buildCouponCanvas({ code: g.code, pct: g.pct || 0, cap: g.cap || 0, amt: g.cap ? 0 : g.amt, use: g.use || 0, expiry: g.expiry, store: g.store || '', owner: g.owner || '' }), GAP = 36, out = document.createElement('canvas'); out.width = Math.max(cv.width, gc.width); out.height = cv.height + GAP + gc.height; const x = out.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, out.width, out.height); x.drawImage(cv, (out.width - cv.width) / 2, 0); x.strokeStyle = '#000'; x.lineWidth = 1.5; x.setLineDash([8, 6]); x.beginPath(); x.moveTo(14, cv.height + GAP / 2); x.lineTo(out.width - 14, cv.height + GAP / 2); x.stroke(); x.setLineDash([]); x.fillStyle = '#000'; x.font = '13px Tahoma,Arial'; x.textAlign = 'center'; x.fillStyle = '#fff'; x.fillRect(out.width / 2 - 52, cv.height + GAP / 2 - 9, 104, 18); x.fillStyle = '#000'; x.fillText('✂ قص هنا', out.width / 2, cv.height + GAP / 2 + 5); x.drawImage(gc, (out.width - gc.width) / 2, cv.height + GAP); cv.width = cv.height = 0; gc.width = gc.height = 0; return out; } catch (e) { return cv; }
   }
+  let _rcptTplHead = null, _rcptTplFoot = null;
+  function rcptTplHead_(s) {
+    const key = [s.storeName || '', s.storeSubTitle || '', s.storePhone || ''].join('|');
+    if (_rcptTplHead && _rcptTplHead.key === key) return _rcptTplHead.cv;
+    const W = 440, H = 246, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d'); ctx.direction = 'rtl'; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    const dash = y => { ctx.save(); ctx.strokeStyle = '#94a3b8'; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(22, y); ctx.lineTo(W - 22, y); ctx.stroke(); ctx.restore(); };
+    const sPh = formatPhoneClient(s.storePhone || '01050805027');
+    ctx.textAlign = 'center'; ctx.fillStyle = '#0f172a'; ctx.font = 'bold 24px Tahoma,Arial'; ctx.fillText(s.storeName || 'نافــع ستور - NAFE3.STORE', W / 2, 42);
+    ctx.font = '14px Tahoma,Arial'; ctx.fillStyle = '#334155'; ctx.fillText(s.storeSubTitle || '', W / 2, 66); if (sPh && sPh !== '-') ctx.fillText('هاتف: ' + sPh, W / 2, 88);
+    dash(104);
+    ctx.fillStyle = '#0f172a'; ctx.font = 'bold 13px Tahoma,Arial'; ctx.textAlign = 'right'; ctx.fillText('الصنف', W - 24, 232); ctx.textAlign = 'center'; ctx.fillText('الكمية', 175, 232); ctx.textAlign = 'left'; ctx.fillText('السعر', 24, 232); dash(244);
+    _rcptTplHead = { key: key, cv: cv }; return cv;
+  }
+  function rcptTplFoot_(lines) {
+    const key = (lines || []).join('|');
+    if (_rcptTplFoot && _rcptTplFoot.key === key) return _rcptTplFoot.cv;
+    const W = 440, H = Math.max(1, (lines || []).length * 20), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d'); ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.font = '12px Tahoma,Arial'; ctx.fillStyle = '#475569';
+    (lines || []).forEach((l, i) => ctx.fillText(l, W / 2, 15 + i * 20));
+    _rcptTplFoot = { key: key, cv: cv }; return cv;
+  }
   function buildReceiptBase_(ov) {
     const inv = ov ? ov.inv : STATE.currentReceiptData, items = ov ? ov.items : (STATE.currentReceiptItems || []); if (!inv) return null;
     let nice = ov ? (ov.nice || '') : ($('rcptCustomNiceNote')?.value || '').trim(); const s = ov ? ov.s : (inv.storeSettings || STATE.settings); if (!ov && inv.cpn && inv.cpn.code) nice = (nice ? nice + ' • ' : '') + '🎁 كوبون ' + inv.cpn.pct + '% للفاتورة الجاية: ' + inv.cpn.code + ' (لحد ' + inv.cpn.expiry + ')';
@@ -672,14 +694,11 @@
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const ctx = cv.getContext('2d'); ctx.direction = 'rtl'; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
     const dash = y => { ctx.save(); ctx.strokeStyle = '#94a3b8'; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(22, y); ctx.lineTo(W - 22, y); ctx.stroke(); ctx.restore(); };
-    ctx.textAlign = 'center'; ctx.fillStyle = '#0f172a'; ctx.font = 'bold 24px Tahoma,Arial'; ctx.fillText(s.storeName || 'نافــع ستور - NAFE3.STORE', W / 2, 42);
-    ctx.font = '14px Tahoma,Arial'; ctx.fillStyle = '#334155'; ctx.fillText(s.storeSubTitle || '', W / 2, 66); if (sPh && sPh !== '-') ctx.fillText(`هاتف: ${sPh}`, W / 2, 88);
-    dash(104);
+    ctx.drawImage(rcptTplHead_(s), 0, 0);
     ctx.textAlign = 'right'; ctx.fillStyle = '#0f172a'; ctx.font = 'bold 14px Tahoma,Arial'; ctx.fillText(`رقم الفاتورة: ${inv.invoiceId}`, W - 24, 128);
     ctx.font = '13px Tahoma,Arial'; ctx.fillText(`التاريخ: ${inv.dateFormatted}  |  ${inv.timeFormatted || ''}`, W - 24, 150);
     ctx.fillText(`العميل: ${inv.customerName} (${cPh})`, W - 24, 172); ctx.fillText(`الكاشير: ${inv.cashierName || STATE.user}`, W - 24, 194);
     dash(210);
-    ctx.font = 'bold 13px Tahoma,Arial'; ctx.textAlign = 'right'; ctx.fillText('الصنف', W - 24, 232); ctx.textAlign = 'center'; ctx.fillText('الكمية', 175, 232); ctx.textAlign = 'left'; ctx.fillText('السعر', 24, 232); dash(244);
 
     let y = 270;
     items.forEach(it => {
@@ -707,7 +726,7 @@
     }
     if (accL.length) { ctx.font = 'bold 11px Tahoma,Arial'; ctx.fillStyle = '#b45309'; accL.forEach(l => { ctx.fillText(l, W - 24, y); y += 18; }); }
     if (niceL.length) { dash(y - 4); y += 18; ctx.textAlign = 'center'; ctx.font = 'bold 13px Tahoma,Arial'; ctx.fillStyle = '#0f172a'; niceL.forEach(l => { ctx.fillText(l, W / 2, y); y += 22; }); }
-    y += 6; ctx.textAlign = 'center'; ctx.font = '12px Tahoma,Arial'; ctx.fillStyle = '#475569'; footL.forEach(l => { ctx.fillText(l, W / 2, y); y += 20; }); y += 6;
+    y += 6; if (footL.length) { ctx.drawImage(rcptTplFoot_(footL), 0, y - 15); y += footL.length * 20; } y += 6;
     try {
       if (typeof JsBarcode !== 'undefined' && inv.invoiceId) {
         const bc = document.createElement('canvas');
@@ -912,12 +931,4 @@
       <div class="form-row"><label>كلمات مفتاحية للبحث (افصل بفاصلة)</label><input type="text" id="prKw" maxlength="300" value="${esc(p.kw || '')}" placeholder="مثال: باك, شفاف, كفر"></div>
       <div class="form-row"><label>موديلات متوافقة (افصل بفاصلة)</label><input type="text" id="prMd" maxlength="500" value="${esc(p.models || '')}" placeholder="مثال: ريدمي نوت 13, نوت 13 برو"></div>
       <button class="btn btn-gold w-100" onclick="saveProductForm()">حفظ الصنف</button>`);
-  }
-  function prSuggest(from) {
-    const box = $('prSug'); if (!box) return; if ($('prCode').disabled) { box.style.display = 'none'; return; }
-    const q = String($(from === 'code' ? 'prCode' : 'prName').value || '').trim().toLowerCase();
-    if (q.length < 2) { box.style.display = 'none'; return; }
-    const m = STATE.products.filter(p => String(p.name).toLowerCase().includes(q) || String(p.code).toLowerCase().includes(q)).slice(0, 8);
-    if (!m.length) { box.style.display = 'none'; return; }
-    box.innerHTML = m.map(p => `<div class="ac-item" onclick="prPick('${jsAttr(p.code)}')"><span>${esc(p.name)}</span><small style="color:var(--gold);">#${esc(p.code)} • مخزون ${p.stock || 0}</small></div>`).join(''); box.style.display = 'block';
     }
