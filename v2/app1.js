@@ -238,7 +238,8 @@
   }
   function posInvoiceEnter() {
     const v = ($('posSearch').value || '').trim();
-    if (/^INV-/i.test(v)) { $('posSearch').value = ''; renderPosProducts(); openSingleInvoicePng(v.toUpperCase()); }
+    if (/^INV-/i.test(v)) { $('posSearch').value = ''; renderPosProducts(); openSingleInvoicePng(v.toUpperCase()); return; }
+    const cc_ = couponFromScan_(v); if (cc_) { $('posSearch').value = ''; try { posProdShow_(); } catch (e) {} renderPosProducts(); applyCouponCode_(cc_); }
   }
   function handleScannedBarcode(ctx, code) {
     if (ctx === 'pos') { const cc = couponFromScan_(code); if (cc) return applyCouponCode_(cc); }
@@ -921,4 +922,3 @@
     $('prSug').style.display = 'none'; $('prPickNote').innerHTML = `✏️ بتعدّل صنف موجود (#${esc(p.code)}). <a href="#" onclick="prUnpick();return false;" style="color:var(--gold);text-decoration:underline;">إلغاء وإضافته كصنف جديد</a>`;
   }
   function prUnpick() { $('prCode').disabled = false; $('prCode').value = ''; $('prPickNote').textContent = ''; }
-  async function saveProductForm() { const a = [$('prCode').value, $('prCat').value, $('prName').value, $('prBuy').value, $('prSell').value, $('prMinOffer').value, $('prStock').value, $('prRe').value, '', STATE.password, $('prWh').value, $('prKw').value, $('prMd').value]; closeModal(); bgSave('الصنف', 'saveOrUpdateProduct', a, { retry: true, ok: () => loadProducts() }); }
