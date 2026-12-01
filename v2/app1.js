@@ -570,6 +570,15 @@
     clearTimeout(el._t); el._t = setTimeout(nxtClose, 60000);
   }
   async function giftFetch_(id) { try { const r = await runServer('getInvoiceCouponData', id, STATE.password); if (r && r.success && r.code) { giftSet_(id, { nx: 1, code: r.code, pct: r.pct || 0, cap: r.cap || 0, amt: r.amt || 0, use: r.use || 0, expiry: r.expiry, store: r.store || '', owner: r.owner || '' }); return giftGet_(id); } } catch (e) {} return null; }
+  async function nxtMapLoad_() { if (STATE.nxtMapBusy) return; STATE.nxtMapBusy = true; try { const r = await runServer('getInvoiceCouponIdsData', STATE.password); const m = {}; if (r && r.success) (r.ids || []).forEach(i => { m[i] = 1; }); STATE.nxtMap = m; } catch (e) { STATE.nxtMap = {}; } STATE.nxtMapBusy = false; try { renderSalesTable(); } catch (e) {} }
+  async function nxtTick(id, cb) {
+    if (!confirm('هيتصدر كوبون خصم للفاتورة الجاية للفاتورة ' + id + '، مرة واحدة ومينفعش يتلغي. نكمل؟')) { cb.checked = false; return; }
+    cb.disabled = true; const r = await runServer('issueNextCouponData', id, '', '', STATE.password);
+    if (!r || !r.success) { cb.checked = false; cb.disabled = false; return toast((r && r.message) || 'خطأ', true); }
+    STATE.nxtMap = STATE.nxtMap || {}; STATE.nxtMap[id] = 1; giftSet_(id, { nx: 1, code: r.code, pct: r.pct || 0, cap: r.cap || 0, amt: r.amt, use: r.use || 0, expiry: r.expiry, store: r.store || '', owner: r.owner || '' });
+    try { renderSalesTable(); } catch (e) {}
+    const s = (STATE.salesList || []).find(x => x.invoiceId === id) || {}; nxtClose(); const el = document.createElement('div'); el.id = 'nxtChip'; el.style.display = 'none'; el._inv = id; el._m = { ph: s.customerPhone || '' }; document.body.appendChild(el); nxtIssue();
+  }
   function nxtFromReceipt() { const d = STATE.currentReceiptData; if (!d || !d.invoiceId) return; nxtClose(); const el = document.createElement('div'); el.id = 'nxtChip'; el.style.display = 'none'; el._inv = d.invoiceId; el._m = { ph: d.customerPhone || '' }; document.body.appendChild(el); nxtIssue(); }
   async function nxtAttach_(res, m) {
     if (!res || res.duplicate || !res.invoiceId) return; const r = await runServer('issueNextCouponData', res.invoiceId, m.giftPct || '', m.giftOpen ? 'open' : '', STATE.password); if (!r || !r.success) return toast('🎁 الكوبون الهدية: ' + ((r && r.message) || 'مش اتعمل'), true);
@@ -810,13 +819,14 @@
 
   function renderSalesTable() {
     const q = ($('salesFilterInput')?.value || '').toLowerCase().trim();
+    if (!STATE.nxtMap && !STATE.nxtMapBusy) nxtMapLoad_();
     const list = STATE.salesList.filter(s => !q || `${s.invoiceId} ${s.desc} ${s.customerName} ${s.customerPhone}`.toLowerCase().includes(q));
     $('salesTableBody').innerHTML = list.map(s => `
       <tr>
         <td>${esc(s.date)}<div><small style="color:var(--muted);">${esc(s.time)}</small></div></td>
         <td><span class="badge badge-warn">${esc(s.invoiceId || '-')}</span></td><td><div class="clamp">${esc(s.desc)}</div></td><td>${esc(s.customerName)}</td>
         <td style="font-weight:700;color:${s.price < 0 ? 'var(--danger)' : 'var(--success)'};">${s.price.toFixed(2)}</td><td>${s.drawerRunningTotal.toFixed(2)}</td>
-        <td class="flex-gap">${s.invoiceId?.startsWith('INV-') ? `<button class="btn btn-sm btn-primary" onclick="openSingleInvoicePng('${jsAttr(s.invoiceId)}')">🧾 إيصال PNG</button>` : (/^[A-Z]{2,4}-[A-Za-z0-9\-]{3,40}$/.test(s.invoiceId || '') && !s.isOpeningRow && !s.isClosingRow ? `<button class="btn btn-sm btn-primary" onclick="openVoucher('${jsAttr(s.invoiceId)}')">🧾 سند PNG</button>` : '')}${(!s.isReturned && s.price > 0 && !s.isOpeningRow && !s.isClosingRow) ? `<button class="btn btn-sm btn-danger" onclick="doRefund(${s.rowIndex})">مرتجع ↩️</button>` : ''}</td>
+        <td class="flex-gap">${s.invoiceId?.startsWith('INV-') && s.price > 0 && !s.isReturned ? `<label style="font-size:12px;display:flex;align-items:center;gap:4px;"><input type="checkbox" ${STATE.nxtMap && STATE.nxtMap[s.invoiceId] ? 'checked disabled' : ''} ${STATE.nxtMap ? '' : 'disabled'} onchange="nxtTick('${jsAttr(s.invoiceId)}',this)"> 10% الفاتورة الجاية</label>` : ''}${s.invoiceId?.startsWith('INV-') ? `<button class="btn btn-sm btn-primary" onclick="openSingleInvoicePng('${jsAttr(s.invoiceId)}')">🧾 إيصال PNG</button>` : (/^[A-Z]{2,4}-[A-Za-z0-9\-]{3,40}$/.test(s.invoiceId || '') && !s.isOpeningRow && !s.isClosingRow ? `<button class="btn btn-sm btn-primary" onclick="openVoucher('${jsAttr(s.invoiceId)}')">🧾 سند PNG</button>` : '')}${(!s.isReturned && s.price > 0 && !s.isOpeningRow && !s.isClosingRow) ? `<button class="btn btn-sm btn-danger" onclick="doRefund(${s.rowIndex})">مرتجع ↩️</button>` : ''}</td>
       </tr>`).join('');
   }
 
