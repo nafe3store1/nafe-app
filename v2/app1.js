@@ -439,6 +439,7 @@
 
   let _sugT = 0; function suggestPosCustomersSoon() { clearTimeout(_sugT); _sugT = setTimeout(suggestPosCustomers, 120); }
   let _sugT2 = 0; function suggestPosCustomersFrom(v, id) { clearTimeout(_sugT2); _sugT2 = setTimeout(() => { suggestPosCustomers(v, id); if (!custMatch_(v, 1).length) srvCustFallback_(v, id); }, 120); }
+  function posNameSug_(v) { const ph = String(($('posCustPhone') && $('posCustPhone').value) || '').replace(/\D/g, ''); if (ph.length >= 10) { clearTimeout(_sugT2); const bx = $('posCustSug2'); if (bx) { bx.style.display = 'none'; bx.innerHTML = ''; } return; } suggestPosCustomersFrom(v, 'posCustSug2'); }
   async function srvCustFallback_(v, id) {
     const q = String(v || '').trim(); if (nrmAr_(q).length < 3 || STATE.srvQ === q) return; STATE.srvQ = q;
     const dg = q.replace(/\D/g, ''); if (dg.length >= 11 && q.replace(/[\d\s+\-]/g, '') === '' && !STATE.customers.some(c => formatPhoneClient(c.phone).replace(/\D/g, '') === dg)) { const nm = $('posCustName'); if (nm && document.activeElement === $('posCustPhone')) nm.focus(); }
@@ -961,4 +962,4 @@
     const m = STATE.products.filter(p => String(p.name).toLowerCase().includes(q) || String(p.code).toLowerCase().includes(q)).slice(0, 8);
     if (!m.length) { box.style.display = 'none'; return; }
     box.innerHTML = m.map(p => `<div class="ac-item" onclick="prPick('${jsAttr(p.code)}')"><span>${esc(p.name)}</span><small style="color:var(--gold);">#${esc(p.code)} • مخزون ${p.stock || 0}</small></div>`).join(''); box.style.display = 'block';
-                       }
+    }
