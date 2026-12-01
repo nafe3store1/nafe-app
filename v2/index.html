@@ -318,6 +318,15 @@
         </div>
         <div id="dynamicWalletsList" style="max-height:260px;overflow-y:auto;margin-bottom:6px;display:flex;flex-direction:column;gap:8px;"></div>
         <button class="btn btn-sm btn-gold w-100" style="margin-bottom:10px;" onclick="addDynamicWalletRow()">+ إضافة محفظة / خط</button>
+        <div class="admin-only" style="border-top:1px solid var(--border);padding-top:10px;margin-bottom:10px;">
+          <label style="font-weight:700;">📝 فلوس مكتوبة (زي المحافظ: رقم موبايل واسم، وعلامة صح لو عاوزها تتحسب)</label>
+          <div style="font-size:12px;color:var(--muted);margin:4px 0 8px;">اكتب المبلغ والاسم ورقم الموبايل. علامة "تتحسب" بتخلي المبلغ يدخل في إجمالي الفعلي (كاش + محافظ) وفي الجرد والتقارير. من غيرها بتتسجل كفلوس بره للعلم بس.</div>
+          <div class="flex-gap form-row"><input type="number" inputmode="decimal" id="nmAmt" placeholder="المبلغ" style="flex:1;"><input type="text" id="nmName" placeholder="الاسم" maxlength="60" style="flex:1;"><input type="tel" inputmode="tel" id="nmNum" placeholder="رقم الموبايل" maxlength="20" style="flex:1;"></div>
+          <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin:6px 0;"><input type="checkbox" id="nmIncl"> تتحسب في الإجمالي</label>
+          <button class="btn btn-sm btn-gold w-100" onclick="saveNoteMoney()">حفظ</button>
+          <div id="nmList" style="margin-top:8px;font-size:13px;"></div>
+          <div style="font-size:12px;margin-top:6px;">مضمّنة (بتتحسب): <b id="nmTotalIn" style="color:var(--success);">0</b> ج.م | فلوس بره (للعلم بس): <b id="nmTotalOut" style="color:var(--gold);">0</b> ج.م</div>
+        </div>
         <div style="background:var(--bg);padding:8px 12px;border-radius:8px;margin-bottom:10px;display:none;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:12px;">
           <span>مجموع المحافظ: <b id="dynWalletsOnlySum" style="color:var(--gold);">0</b> ج.م</span>
           <span>الكاش + المحافظ: <b id="dynWalletsGrandSum" style="color:var(--success);">0</b> ج.م</span>
@@ -349,7 +358,7 @@
     </div>
     <div class="card">
       <div class="card-header"><span class="card-title">📅 سجل جرد الكاش والمحافظ يوماً بيوم</span><button class="btn btn-sm btn-primary" onclick="loadCashDashboard()">تحديث السجل</button></div>
-      <div class="table-wrap"><table><thead><tr><th>التاريخ والوقت</th><th>الكاش باليد</th><th>تفاصيل أرصدة المحافظ وقت التثبيت</th><th>الإجمالي الكلي</th><th>المسؤول</th></tr></thead><tbody id="walletsAuditHistoryBody"></tbody></table></div>
+      <p style="font-size:13px;color:var(--muted);margin:0 0 10px;">كل بطاقة لقطة محفوظة وقت الجرد، مش الرصيد الحالي. الأرصدة الحالية في خانات المحافظ فوق. الأحدث أولاً.</p><div id="walletsAuditHistoryBody"></div>
     </div>
   </section>
 
