@@ -595,7 +595,7 @@
   async function waInvChip_(m, res) {
     if (!res || res.duplicate || m.isG || !m.ph || m.ph === '-' || /^(0|false|off)$/i.test(String((STATE.settings && STATE.settings.waInvOn) || '1'))) return;
     const items = (m.sold || []).map(x => String(x.name || '') + (x.qty > 1 ? ' x' + x.qty : '')).filter(Boolean).join('، '), total = Number(res.netPaid != null ? res.netPaid : res.grossTotal || 0);
-    const msg = waTpl_('waTplInv', 'أهلاً {name} 🧾 فاتورتك رقم {inv}: {items}. الإجمالي {total} ج. رصيد نقاطك {pts} نقطة. شكراً لتعاملك مع نافع ستور 🌟', { name: m.name || '', inv: res.invoiceId || '', items: items, total: total, pts: res.newTotalPoints != null ? res.newTotalPoints : '' }) + (res.cpn && res.cpn.code ? ' ' + waTpl_('waTplCpn', '🎁 هديتنا ليك: كوبون خصم {cpct}% على فاتورتك الجاية، الكود {coupon} (صالح لحد {cexp}).', { cpct: res.cpn.pct, coupon: res.cpn.code, cexp: res.cpn.expiry }) : ''); let lk = ''; try { const r1 = await runServer('getInvoiceLink', res.invoiceId, STATE.password); if (r1 && r1.success) lk = r1.url; } catch (_) {} const u = waLink_(m.ph, lk ? msg + ' ' + lk : msg);
+    const msg = waTpl_('waTplInv', 'أهلاً {name}، فاتورتك {inv} الإجمالي {total} ج. شكراً لتعاملك مع نافع ستور.', { name: m.name || '', inv: res.invoiceId || '', items: items, total: total, pts: res.newTotalPoints != null ? res.newTotalPoints : '' }) + (res.cpn && res.cpn.code ? ' ' + waTpl_('waTplCpn', '🎁 هديتنا ليك: كوبون خصم {cpct}% على فاتورتك الجاية، الكود {coupon} (صالح لحد {cexp}).', { cpct: res.cpn.pct, coupon: res.cpn.code, cexp: res.cpn.expiry }) : ''); let lk = ''; try { const r1 = await runServer('getInvoiceLink', res.invoiceId, STATE.password); if (r1 && r1.success) lk = r1.url; } catch (_) {} const u = waLink_(m.ph, lk ? msg + ' ' + lk : msg);
     if (!u) return;
     const uTxt = waLink_(m.ph, msg);
     let nmBlob = null; try { const r0 = await runServer('getInvoiceImageData', res.invoiceId, STATE.password); if (r0 && r0.success) { const cv0 = buildReceiptCanvasElement(r0); if (cv0) { nmBlob = await new Promise(r => cv0.toBlob(r, 'image/png')); cv0.width = cv0.height = 0; } } } catch (_) {}
@@ -961,4 +961,4 @@
     const m = STATE.products.filter(p => String(p.name).toLowerCase().includes(q) || String(p.code).toLowerCase().includes(q)).slice(0, 8);
     if (!m.length) { box.style.display = 'none'; return; }
     box.innerHTML = m.map(p => `<div class="ac-item" onclick="prPick('${jsAttr(p.code)}')"><span>${esc(p.name)}</span><small style="color:var(--gold);">#${esc(p.code)} • مخزون ${p.stock || 0}</small></div>`).join(''); box.style.display = 'block';
-      }
+                       }
