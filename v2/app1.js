@@ -62,20 +62,28 @@
     return new Promise((res, rej) => google.script.run.withSuccessHandler(res).withFailureHandler(e => { hideLoader(); if (e && e.offline) { const nw = Date.now(); if (nw - (window.__offToastAt || 0) > 8000) { window.__offToastAt = nw; toast(e.message, true); } } else toast((e && e.message) || 'خطأ في الاتصال', true); rej(e); })[fn](...args, STATE.password || ''));
   }
 
+  function fillLoginUsers_(list) {
+    const sel = $('loginUserSelect'); if (!sel || !list || !list.length) return;
+    const names = list.map(u => u.name), cur = sel.value;
+    const same = sel.options.length === names.length && names.every((n, k) => sel.options[k].value === n);
+    if (!same) {
+      if (document.activeElement === sel) { try { sel.blur(); } catch (_) {} }
+      sel.innerHTML = names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+      if (names.indexOf(cur) >= 0) sel.value = cur;
+    }
+    sel.disabled = false; STATE.usersList = list;
+    const h = $('loginLoadHint'); if (h) h.style.display = 'none';
+    try { localStorage.setItem('nafe_login_users', JSON.stringify(names)); } catch (_) {}
+  }
+
   window.onload = async () => {
-    try {
-      const [brand, users, auto] = await Promise.all([
-        runServer('getPublicStoreBranding').catch(() => null),
-        runServer('getAllUsers').catch(() => null),
-        runServer('checkAutoLogin', getDeviceId()).catch(() => null)
-      ]);
-      if (brand) applyBrandingToUI(brand);
-      if (users?.users) {
-        STATE.usersList = users.users;
-        $('loginUserSelect').innerHTML = users.users.map(u => `<option value="${esc(u.name)}">${esc(u.name)}</option>`).join('');
-      }
-      if (auto?.success) applyAuthSession(auto);
-    } catch (_) {}
+    const sel = $('loginUserSelect');
+    try { const c = JSON.parse(localStorage.getItem('nafe_login_users') || 'null'); if (c && c.length) fillLoginUsers_(c.map(n => ({ name: n }))); } catch (_) {}
+    if (sel && sel.options.length < 2) { sel.disabled = true; const h = $('loginLoadHint'); if (h) h.style.display = 'block'; }
+    const loadUsers = async () => { for (let t = 0; t < 3; t++) { const r = await runServer('getAllUsers').catch(() => null); if (r && r.users && r.users.length) { fillLoginUsers_(r.users); return; } await new Promise(z => setTimeout(z, 1500)); } if (sel) sel.disabled = false; const h = $('loginLoadHint'); if (h) { h.innerText = 'تعذر تحميل قائمة الموظفين. أعد فتح الصفحة.'; } };
+    runServer('getPublicStoreBranding').then(brand => { if (brand) applyBrandingToUI(brand); }).catch(() => {});
+    loadUsers();
+    runServer('checkAutoLogin', getDeviceId()).then(auto => { if (auto?.success) applyAuthSession(auto); }).catch(() => {});
   };
 
   function applyBrandingToUI(s) {
@@ -325,7 +333,7 @@
   function addToCart(code) {
     const p = STATE.products.find(x => x.code === code); if (!p) return;
     if (p.stock <= 0) return toast(`⛔ لا يمكن بيع [${p.name}] لأن رصيده في المحل صفر!${p.warehouseStock > 0 ? ` (متوفر ${p.warehouseStock} بالمستودع، اسحبه أولاً)` : ''}`, true);
-    const ex = STATE.cart.find(c => c.code === code && !c.isCustom);
+    const ex = STATE.cart.find(c => c.code === code && !c.isCustom && !c.isGift);
     if ((ex ? ex.qty : 0) + 1 > p.stock) return toast(`⛔ أقصى كمية متاحة في المحل من [${p.name}] هي (${p.stock}) قطعة فقط!`, true);
     if (ex) ex.qty += 1; else STATE.cart.push({ code: p.code, name: p.name, category: p.category, price: p.retailPrice, maxStock: p.stock, qty: 1, discount: 0, isCustom: false });
     renderCart();
@@ -386,8 +394,9 @@
   }
   function renderCart() { if (STATE.cpnPend && STATE.couponUsed && STATE.cpnSimple && STATE.cart.length && cpnSig_() !== STATE.cpnSig) cpnLocal_(); setTimeout(offersSoon, 0);
     let gross = 0;
-    const cpnRow_ = STATE.couponUsed ? '<tr><td colspan="6" style="background:rgba(34,197,94,.12);color:#22c55e;font-weight:700;">🎟️ كوبون ' + esc(String(STATE.couponUsed)) + (STATE.cpnPct ? ' • خصم ' + STATE.cpnPct + '% بيتحسب تلقائي على كل صنف' : '') + '</td></tr>' : '';
+    const cpnRow_ = STATE.couponUsed ? '<tr><td colspan="6" style="background:rgba(34,197,94,.12);color:#22c55e;font-weight:700;">🎟️ كوبون ' + esc(String(STATE.couponUsed)) + (STATE.cpnPct ? ' • خصم ' + STATE.cpnPct + '% بيتحسب تلقائي على كل صنف' : '') + ' <button class="btn btn-sm btn-danger" style="margin-inline-start:8px;" onclick="removeCoupon_()">✖ إزالة الكوبون</button></td></tr>' : '';
     $('cartTableBody').innerHTML = cpnRow_ + STATE.cart.map((it, i) => {
+      if (it.isGift) return '<tr style="background:rgba(245,158,11,.12);"><td>' + esc(it.name) + ' <small style="color:var(--gold);"> ' + (it.giftOffer ? 'هدية من عرض (التكلفة مصاريف عروض)' : 'هدية بالكوبون (التكلفة مصاريف عروض)') + '</small></td><td>0</td><td>' + it.qty + '</td><td>-</td><td style="font-weight:700;color:var(--success);">0.00</td><td>' + (it.giftOffer ? '<button class="btn btn-sm btn-danger" onclick="removeGiftOffer_(' + i + ')">✕</button>' : '') + '</td></tr>';
       if (it.price > 0 && it.discount > it.price) it.discount = it.price;
       const tot = (it.price < 0 ? it.price : Math.max(0, it.price - (it.discount || 0))) * it.qty;
       gross += tot;
@@ -424,6 +433,7 @@
     else if (f === 'discount') { if (it.price > 0 && n > it.price) { toast(`⚠️ أقصى خصم مسموح هو ثمن المنتج (${it.price} ج.م)!`, true); it.discount = it.price; } else it.discount = it.price > 0 ? Math.max(0, n) : 0; }
     renderCart();
   }
+  function removeCoupon_() { if (!STATE.couponUsed) return; STATE.cart = STATE.cart.filter(it => !(it.isGift && !it.giftOffer)); STATE.cart.forEach(it => { it.discount = Math.max(0, (it.discount || 0) - (it.cpnD || 0)); it.cpnD = 0; }); STATE.couponUsed = ''; STATE.cpnPct = 0; STATE.cpnPend = false; STATE.cpnSimple = false; STATE.cpnSig = ''; STATE.cpnVSig = ''; STATE.cpnCap = 0; STATE.cpnMin = 0; STATE.cpnMsg = ''; if ($('posCouponCode')) $('posCouponCode').value = ''; renderCart(); toast('اتشال الكوبون من الفاتورة'); }
   function clearCart() { STATE.cart = []; STATE.oaPay = ''; STATE.couponUsed = ''; STATE.cpnPct = 0; STATE.cpnPend = false; STATE.cpnSimple = false; STATE.cpnSig = ''; STATE.cpnVSig = ''; if ($('posCouponCode')) $('posCouponCode').value = ''; if ($('posGift')) $('posGift').checked = false; if ($('posGiftOpen')) $('posGiftOpen').checked = false; renderCart(); }
   function toggleGuestFields() { $('posCustomerBox').style.display = $('posGuestCheck').checked ? 'none' : 'block'; if ($('posGuestCheck').checked) STATE.selectedCustPoints = 0; renderCart(); }
 
@@ -484,7 +494,7 @@
     if (STATE.cpnPend && STATE.couponUsed) { const vs_ = await cpnVerify_(); if (vs_ === 'fail') return; if (vs_ === 'changed') return toast('السيرفر عدّل الخصم لحد السعر الأدنى أو حد الكوبون. راجع الإجمالي واضغط إتمام تاني', true); }
     if (STATE.isMaster) { const lows_ = STATE.cart.filter(it => { if (it.isCustom || !(it.price > 0)) return false; const p_ = STATE.products.find(z => z.code === it.code), f_ = p_ ? Number(p_.floor) || 0 : 0; return f_ > 0 && (it.price - Math.min(it.price, Math.max(0, it.discount || 0))) < f_; }); if (lows_.length && !confirm('تحذير: ' + lows_.map(it => it.name).join('، ') + ' بسعر أقل من الحد المسموح. تكمل البيع؟')) return; }
     const isG = $('posGuestCheck').checked, ph = formatPhoneClient($('posCustPhone').value.trim()), name = $('posCustName').value.trim(), pts = parseFloat($('posRedeemPts').value) || 0, paid = isG ? '' : $('posAmountPaid').value, notes = $('posNotes').value.trim();
-    const opId = 'OP' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), sold = JSON.parse(JSON.stringify(STATE.cart)), coupon = STATE.couponUsed || '';
+    const opId = 'OP' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), sold = JSON.parse(JSON.stringify(STATE.cart)), coupon = STATE.cart.some(x => x.isGift && !x.giftOffer) ? '' : (STATE.couponUsed || '');
     let tot = 0; sold.forEach(x => { const p = Number(x.price) || 0; tot += (p - Math.min(p, Math.max(0, Number(x.discount) || 0))) * Math.max(1, parseInt(x.qty, 10) || 1); });
     const oaId_ = STATE.oaPay || '';
     sqAdd('processSalesInvoice', [ph, sold, pts, name, notes, STATE.user, isG, notes, paid, opId].concat(oaId_ ? [oaId_] : []), (oaId_ ? 'دفع حساب ' : 'فاتورة ') + '' + tot.toFixed(2) + ' ج' + (name ? ' - ' + name : ''), { gift: !!($('posGift') && $('posGift').checked && $('posGiftRow').style.display !== 'none'), giftPct: ($('posGiftPct') && $('posGiftPct').value) || '', giftOpen: !!($('posGiftOpen') && $('posGiftOpen').checked), sold: sold, coupon: coupon, ph: ph, isG: isG, opId: opId, name: name, wasNew: !!(STATE.custHint && STATE.custHint.firstTime && !isG) });
@@ -939,4 +949,4 @@
     const m = STATE.products.filter(p => String(p.name).toLowerCase().includes(q) || String(p.code).toLowerCase().includes(q)).slice(0, 8);
     if (!m.length) { box.style.display = 'none'; return; }
     box.innerHTML = m.map(p => `<div class="ac-item" onclick="prPick('${jsAttr(p.code)}')"><span>${esc(p.name)}</span><small style="color:var(--gold);">#${esc(p.code)} • مخزون ${p.stock || 0}</small></div>`).join(''); box.style.display = 'block';
-                                             }
+    }
