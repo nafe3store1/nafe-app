@@ -90,8 +90,8 @@
     if (!s) return;
     const ph = formatPhoneClient(s.storePhone || '');
     document.title = s.storeName || 'نظام نقاط البيع';
-    if ($('loginStoreName')) $('loginStoreName').innerText = s.storeName || '';
-    if ($('loginStoreSub')) $('loginStoreSub').innerText = `${s.storeSubTitle || ''}${ph && ph !== '-' ? ` • ${ph}` : ''}`;
+    if ($('loginStoreName') && s.storeName) $('loginStoreName').innerText = s.storeName;
+    if ($('loginStoreSub') && s.storeSubTitle) $('loginStoreSub').innerText = `${s.storeSubTitle}${ph && ph !== '-' ? ` • ${ph}` : ''}`;
     if ($('hdrStoreName')) $('hdrStoreName').innerText = s.storeName || '';
     if ($('hdrBrandBadge')) $('hdrBrandBadge').innerText = (s.storeName || 'POS').split('-')[1]?.trim() || 'POS';
   }
@@ -949,4 +949,4 @@
     const m = STATE.products.filter(p => String(p.name).toLowerCase().includes(q) || String(p.code).toLowerCase().includes(q)).slice(0, 8);
     if (!m.length) { box.style.display = 'none'; return; }
     box.innerHTML = m.map(p => `<div class="ac-item" onclick="prPick('${jsAttr(p.code)}')"><span>${esc(p.name)}</span><small style="color:var(--gold);">#${esc(p.code)} • مخزون ${p.stock || 0}</small></div>`).join(''); box.style.display = 'block';
-    }
+        }
