@@ -597,11 +597,23 @@
     const items = (m.sold || []).map(x => String(x.name || '') + (x.qty > 1 ? ' x' + x.qty : '')).filter(Boolean).join('، '), total = Number(res.netPaid != null ? res.netPaid : res.grossTotal || 0);
     const msg = waTpl_('waTplInv', 'أهلاً {name} 🧾 فاتورتك رقم {inv}: {items}. الإجمالي {total} ج. رصيد نقاطك {pts} نقطة. شكراً لتعاملك مع نافع ستور 🌟', { name: m.name || '', inv: res.invoiceId || '', items: items, total: total, pts: res.newTotalPoints != null ? res.newTotalPoints : '' }) + (res.cpn && res.cpn.code ? ' ' + waTpl_('waTplCpn', '🎁 هديتنا ليك: كوبون خصم {cpct}% على فاتورتك الجاية، الكود {coupon} (صالح لحد {cexp}).', { cpct: res.cpn.pct, coupon: res.cpn.code, cexp: res.cpn.expiry }) : ''); let lk = ''; try { const r1 = await runServer('getInvoiceLink', res.invoiceId, STATE.password); if (r1 && r1.success) lk = r1.url; } catch (_) {} const u = waLink_(m.ph, lk ? msg + ' ' + lk : msg);
     if (!u) return;
+    const uTxt = waLink_(m.ph, msg);
+    let nmBlob = null; try { const r0 = await runServer('getInvoiceImageData', res.invoiceId, STATE.password); if (r0 && r0.success) { const cv0 = buildReceiptCanvasElement(r0); if (cv0) { nmBlob = await new Promise(r => cv0.toBlob(r, 'image/png')); cv0.width = cv0.height = 0; } } } catch (_) {}
     let el = document.getElementById('waInvChip'); if (!el) { el = document.createElement('div'); el.id = 'waInvChip'; el.style.cssText = 'position:fixed;bottom:70px;right:10px;z-index:9999;background:#14532d;color:#fff;padding:8px 12px;border-radius:12px;font-size:13px;box-shadow:0 2px 10px rgba(0,0,0,.4);'; document.body.appendChild(el); }
-    el._u = u; el.innerHTML = '<span onclick="waInvOpen()" style="cursor:pointer;">💬 ابعت الفاتورة ' + esc(m.name || '') + ' واتساب</span> <span onclick="waInvClose()" style="cursor:pointer;margin-right:8px;">✕</span>';
+    el._u = u; el._share = { inv: res.invoiceId || '', msg: msg, blob: nmBlob, uTxt: uTxt }; el.innerHTML = '<span onclick="waInvOpen()" style="cursor:pointer;">💬 ابعت صورة الفاتورة ' + esc(m.name || '') + ' واتساب</span> <span onclick="waInvClose()" style="cursor:pointer;margin-right:8px;">✕</span>';
     clearTimeout(el._t); el._t = setTimeout(waInvClose, 30000);
   }
-  function waInvOpen() { const el = document.getElementById('waInvChip'); if (!el || !el._u) return; window.open(el._u, '_blank'); waInvClose(); }
+  async function waInvOpen() { const el = document.getElementById('waInvChip'); if (!el) return; const d = el._share;
+    if (d) { try {
+      if (!d.blob) { const r0 = await runServer('getInvoiceImageData', d.inv, STATE.password); if (r0 && r0.success) { const cv0 = buildReceiptCanvasElement(r0); if (cv0) { d.blob = await new Promise(r => cv0.toBlob(r, 'image/png')); cv0.width = cv0.height = 0; } } }
+      if (d.blob && navigator.clipboard && window.ClipboardItem) {
+        try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': d.blob })]); toast('اتنسخت صورة الفاتورة ✅ الصقها في شات العميل'); if (d.uTxt) { window.open(d.uTxt, '_blank'); } waInvClose(); return; } catch (_) {}
+      }
+      if (d.blob && navigator.canShare && navigator.canShare({ files: [new File([d.blob], 'receipt.png', { type: 'image/png' })] })) {
+        try { await navigator.share({ files: [new File([d.blob], d.inv + '.png', { type: 'image/png' })], title: d.inv, text: d.msg }); waInvClose(); return; } catch (_) { return; }
+      }
+    } catch (_) {} }
+    if (el._u) { window.open(el._u, '_blank'); } waInvClose(); }
   function waInvClose() { const el = document.getElementById('waInvChip'); if (el) { clearTimeout(el._t); el.remove(); } }
   function sqDone(it) {
     const m = it.meta || {}, res = it.res; it.doneAt = Date.now(); setTimeout(sqRender, 9000); STATE.allSalesCache = null;
@@ -797,7 +809,7 @@
         <td>${esc(s.date)}<div><small style="color:var(--muted);">${esc(s.time)}</small></div></td>
         <td><span class="badge badge-warn">${esc(s.invoiceId || '-')}</span></td><td><div class="clamp">${esc(s.desc)}</div></td><td>${esc(s.customerName)}</td>
         <td style="font-weight:700;color:${s.price < 0 ? 'var(--danger)' : 'var(--success)'};">${s.price.toFixed(2)}</td><td>${s.drawerRunningTotal.toFixed(2)}</td>
-        <td class="flex-gap">${s.invoiceId?.startsWith('INV-') ? `<button class="btn btn-sm btn-primary" onclick="openSingleInvoicePng('${jsAttr(s.invoiceId)}')">🧾 إيصال PNG</button>` : ''}${(!s.isReturned && s.price > 0 && !s.isOpeningRow && !s.isClosingRow) ? `<button class="btn btn-sm btn-danger" onclick="doRefund(${s.rowIndex})">مرتجع ↩️</button>` : ''}</td>
+        <td class="flex-gap">${s.invoiceId?.startsWith('INV-') ? `<button class="btn btn-sm btn-primary" onclick="openSingleInvoicePng('${jsAttr(s.invoiceId)}')">🧾 إيصال PNG</button>` : (/^[A-Z]{2,4}-[A-Za-z0-9\-]{3,40}$/.test(s.invoiceId || '') && !s.isOpeningRow && !s.isClosingRow ? `<button class="btn btn-sm btn-primary" onclick="openVoucher('${jsAttr(s.invoiceId)}')">🧾 سند PNG</button>` : '')}${(!s.isReturned && s.price > 0 && !s.isOpeningRow && !s.isClosingRow) ? `<button class="btn btn-sm btn-danger" onclick="doRefund(${s.rowIndex})">مرتجع ↩️</button>` : ''}</td>
       </tr>`).join('');
   }
 
@@ -829,7 +841,7 @@
     if (noteL.length) { ctx.font = '13px Tahoma,Arial'; ctx.fillStyle = '#334155'; noteL.forEach(l => { ctx.fillText(l, W - 24, y); y += 20; }); y += 6; }
     dash(y); y += 24; ctx.textAlign = 'center'; ctx.font = '12px Tahoma,Arial'; ctx.fillStyle = '#475569'; footL.forEach(l => { ctx.fillText(l, W / 2, y); y += 18; }); y += 12;
     try {
-      if (typeof qrcode !== 'undefined' && v.url) {
+      if (typeof qrcode !== 'undefined' && v.url && !/^(WLT|FWR)-/.test(String(v.id || ''))) {
         const q = qrcode(0, 'M'); q.addData(String(v.url)); q.make();
         const n = q.getModuleCount(), cell = Math.max(3, Math.floor(190 / (n + 8))), size = (n + 8) * cell;
         ctx.fillStyle = '#fff'; ctx.fillRect((W - size) / 2, y, size, size); ctx.fillStyle = '#0f172a';
@@ -894,7 +906,7 @@
     showLoader('جاري تجهيز السند...'); const r = await runServer(STATE.incArch === true ? 'getVoucherData' : 'getVoucherDataMain', id, STATE.password); hideLoader();
     if (!r || !r.success) return toast(((r && r.message) || 'تعذر فتح السند') + (STATE.incArch === true ? '' : ' (الأرشيف مش متضمّن: علّم تضمين الأرشيف للبحث فيه)'), true);
     const cv = buildVoucherCanvas(r.v, r.s), url = cv.toDataURL('image/png'); STATE.curVoucher = { v: r.v, url: url, canvas: cv };
-    openModal('🧾 ' + r.v.title + ' - ' + r.v.id, `<img src="${url}" style="width:100%;border:1px solid var(--border);border-radius:6px;background:#fff;"><div class="flex-gap" style="margin-top:10px;"><button class="btn btn-primary" style="flex:1;" onclick="downloadVoucher()">⬇️ تحميل</button><button class="btn btn-success" style="flex:1;" onclick="shareVoucher()">📤 إرسال</button><button class="btn" style="flex:1;" onclick="copyVoucherLink()">🔗 نسخ الرابط</button></div>`);
+    openModal('🧾 ' + r.v.title + ' - ' + r.v.id, `<img src="${url}" style="width:100%;border:1px solid var(--border);border-radius:6px;background:#fff;"><div class="flex-gap" style="margin-top:10px;"><button class="btn btn-primary" style="flex:1;" onclick="downloadVoucher()">⬇️ تحميل</button><button class="btn btn-success" style="flex:1;" onclick="shareVoucher()">📤 إرسال</button>${/^(WLT|FWR)-/.test(r.v.id) ? '' : '<button class="btn" style="flex:1;" onclick="copyVoucherLink()">🔗 نسخ الرابط</button>'}</div>`);
   }
   function downloadVoucher() { const c = STATE.curVoucher; if (!c) return; const a = document.createElement('a'); a.href = c.url; a.download = c.v.id + '.png'; document.body.appendChild(a); a.click(); document.body.removeChild(a); }
   function copyVoucherLink() { const c = STATE.curVoucher; if (!c) return; try { navigator.clipboard.writeText(c.v.url).then(() => toast('تم نسخ رابط السند ✅')); } catch (e) { prompt('انسخ الرابط', c.v.url); } }
@@ -949,4 +961,4 @@
     const m = STATE.products.filter(p => String(p.name).toLowerCase().includes(q) || String(p.code).toLowerCase().includes(q)).slice(0, 8);
     if (!m.length) { box.style.display = 'none'; return; }
     box.innerHTML = m.map(p => `<div class="ac-item" onclick="prPick('${jsAttr(p.code)}')"><span>${esc(p.name)}</span><small style="color:var(--gold);">#${esc(p.code)} • مخزون ${p.stock || 0}</small></div>`).join(''); box.style.display = 'block';
-        }
+      }
