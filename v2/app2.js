@@ -1,15 +1,197 @@
+  function prPick(code) {
+    const p = STATE.products.find(x => x.code === code); if (!p) return;
+    $('prCode').value = p.code; $('prCode').disabled = true; $('prCat').value = p.category || ''; $('prName').value = p.name || ''; $('prBuy').value = p.buyPrice || 0; $('prSell').value = p.retailPrice || 0; $('prMinOffer').value = p.minOfferPrice ?? ''; $('prStock').value = p.stock || 0; $('prWh').value = p.warehouseStock || 0; if ($('prKw')) { $('prKw').value = p.kw || ''; $('prMd').value = p.models || ''; } $('prRe').value = p.reorderLevel || 3;
+    $('prSug').style.display = 'none'; $('prPickNote').innerHTML = `✏️ بتعدّل صنف موجود (#${esc(p.code)}). <a href="#" onclick="prUnpick();return false;" style="color:var(--gold);text-decoration:underline;">إلغاء وإضافته كصنف جديد</a>`;
+  }
+  function prUnpick() { $('prCode').disabled = false; $('prCode').value = ''; $('prPickNote').textContent = ''; }
+  async function saveProductForm() { const a = [$('prCode').value, $('prCat').value, $('prName').value, $('prBuy').value, $('prSell').value, $('prMinOffer').value, $('prStock').value, $('prRe').value, '', STATE.password, $('prWh').value, $('prKw').value, $('prMd').value]; closeModal(); bgSave('الصنف', 'saveOrUpdateProduct', a, { retry: true, ok: () => loadProducts() }); }
+  function openTransferStockModal(code) { const p = STATE.products.find(x => x.code === code); openModal(`نقل مخزون: ${p?.name || code}`, `<div class="form-row"><label>الاتجاه</label><select id="trStDir"><option value="to_shop">سحب من المستودع إلى المحل 📤</option><option value="to_warehouse">تخزين من المحل إلى المستودع 📥</option></select></div><div class="form-row"><label>الكمية</label><input type="number" id="trStQty" value="1" min="1"></div><button class="btn btn-primary w-100" onclick="confirmTransferStock('${jsAttr(code)}')">تنفيذ النقل</button>`); }
+  async function confirmTransferStock(c) { showLoader('جاري النقل...'); const r = await runServer('transferWarehouseStockData', c, $('trStQty').value, $('trStDir').value, '', STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { closeModal(); loadProducts(); } }
+  function openDamageModal(code) { const p = STATE.products.find(x => x.code === code); openModal(`تسجيل تالف: ${p?.name || code}`, `<div class="form-row"><label>الكمية التالفة</label><input type="number" id="dmgQty" value="1" min="1"></div><div class="form-row"><label>السبب</label><input type="text" id="dmgReason"></div><button class="btn btn-danger w-100" onclick="confirmDamage('${jsAttr(code)}')">خصم من المخزن</button>`); }
+  async function confirmDamage(c) { showLoader('جاري التسجيل...'); const r = await runServer('recordDamagedItem', c, $('dmgQty').value, $('dmgReason').value, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { closeModal(); loadProducts(); } }
+
+  function suggestPurchaseProduct() {
+    const q = (($('purItemName').value || '').trim() || ($('purItemCode').value || '').trim()).toLowerCase(), box = $('purProdSuggestions');
+    if (q.length < 2) { box.style.display = 'none'; return; }
+    const m = STATE.products.filter(p => p.name.toLowerCase().includes(q) || p.code.includes(q)).slice(0, 6);
+    const h = (STATE.hist || []).map((x, i) => ({ x, i })).filter(o => o.x.name.toLowerCase().includes(q)).slice(0, 4);
+    if (!m.length && !h.length) { box.style.display = 'none'; return; }
+    box.innerHTML = m.map(p => `<div class="ac-item" onclick="pickPurProd('${jsAttr(p.code)}')"><span>${esc(p.name)}</span><small style="color:var(--gold);">#${esc(p.code)}</small></div>`).join('') + h.map(o => `<div class="ac-item" onclick="pickPurHist(${o.i})"><span>${esc(o.x.name)}</span><small style="color:var(--gold);">من السجل${o.x.buy ? ' • شراء ' + o.x.buy : ''}${o.x.sell ? ' • بيع ' + o.x.sell : ''}</small></div>`).join('');
+    box.style.display = 'block';
+  }
+  function pickPurHist(i) { const x = (STATE.hist || [])[i]; if (x) { $('purItemCode').value = ''; $('purItemName').value = x.name; $('purItemCat').value = x.category || ''; $('purItemBuy').value = x.buy || ''; $('purItemSell').value = x.sell || ''; } $('purProdSuggestions').style.display = 'none'; }
+  function pickPurProd(code) { const p = STATE.products.find(x => x.code === code); if (p) { $('purItemCode').value = p.code; $('purItemName').value = p.name; $('purItemCat').value = p.category; $('purItemBuy').value = p.buyPrice || 0; $('purItemSell').value = p.retailPrice || 0; } $('purProdSuggestions').style.display = 'none'; }
+  function addPurchaseItem() {
+    const n = $('purItemName').value.trim(); if (!n) return toast('اكتب اسم الصنف', true);
+    STATE.purItems.push({ code: $('purItemCode').value.trim(), name: n, category: ($('purItemCat').value || '').trim() || 'عام', qty: parseInt($('purItemQty').value, 10) || 1, buyPrice: parseFloat($('purItemBuy').value) || 0, retailPrice: parseFloat($('purItemSell').value) || 0 });
+    $('purItemCode').value = ''; $('purItemName').value = ''; $('purItemCat').value = ''; renderPurchaseItems();
+  }
+  function renderPurchaseItems() { if ($('purPayHint')) setTimeout(purPayChange, 0); $('purItemsBody').innerHTML = STATE.purItems.map((it, i) => `<tr><td>${esc(it.name)}</td><td>${it.qty}</td><td>${it.buyPrice}</td><td>${it.retailPrice}</td><td><button class="btn btn-sm btn-danger" onclick="STATE.purItems.splice(${i},1);renderPurchaseItems();">✕</button></td></tr>`).join(''); }
+  function purPayChange() {
+    const t = $('purPayType').value, tot = (STATE.purItems || []).reduce((a, it) => a + it.qty * it.buyPrice, 0), paid = t === 'cash' ? tot : (t === 'credit' ? 0 : (parseFloat($('purPaidAmt').value) || 0));
+    $('purPaidRow').style.display = t === 'partial' ? 'block' : 'none'; $('purSrcRow').style.display = t === 'credit' ? 'none' : 'block';
+    $('purPayHint').innerText = t === 'cash' ? '' : `إجمالي الفاتورة ${tot} ج.م | مدفوع ${paid} | يتسجل دين على المورد ${Math.max(0, tot - paid)} ج.م (لازم تختار مورد مسجل)`;
+  }
+  async function savePurchase() {
+    if (!STATE.purItems.length) return toast('أضف أصنافاً للفاتورة', true);
+    showLoader('جاري حفظ المشتريات...');
+    const r = await runServer('savePurchaseInvoiceData', { supplierName: $('purSupplierInput').value, destination: $('purDest').value, notes: $('purNotes').value, payType: $('purPayType').value, paidAmount: $('purPaidAmt').value, paySrc: $('purPaySrc').value, items: STATE.purItems }, STATE.user, STATE.password);
+    hideLoader(); toast(r.message, !r.success); if (r.success) { STATE.purItems = []; renderPurchaseItems(); $('purPayType').value = 'cash'; $('purPaidAmt').value = ''; purPayChange(); loadProducts(); loadPurchasesArchive(); loadSuppliers(); vch(r); }
+  }
+  async function loadPurchasesArchive() { const r = await runServer('getPurchasesArchiveData', STATE.password); if (r.success) $('purArchiveBody').innerHTML = (r.invoices || []).map(x => `<tr><td><b>${esc(x.invoiceId)}</b></td><td>${esc(x.date)}</td><td>${esc(x.supplier)}</td><td>${esc(x.destination)}</td><td>${x.totalCost} ج.م <button class="btn btn-sm btn-primary" onclick="openVoucher('${jsAttr(x.invoiceId)}')">🧾</button></td></tr>`).join(''); }
+
+  async function loadNoteMoney() {
+    const el = $('nmList'); if (!el) return;
+    const r = await runServerQuiet('getNoteMoneyData'); if (!r || !r.success) { el.textContent = ''; return; }
+    STATE.nmList = r.list || [];
+    el.innerHTML = (r.list || []).map(x => '<div style="padding:4px 0;border-top:1px solid var(--border);"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><label style="display:flex;align-items:center;gap:6px;flex:1;"><input type="checkbox" id="nmChk' + x.row + '" ' + (x.included ? 'checked ' : '') + 'onchange="toggleNmIncl(' + x.row + ', this.checked)"><span><b>' + Number(x.amount).toLocaleString('en-US') + ' ج.م</b> | ' + esc(x.name || '') + (x.number ? ' (' + esc(x.number) + ')' : '') + ' <span style="color:var(--muted);font-size:11px;">' + esc(x.date) + '</span></span></label><button class="btn btn-sm btn-gold" onclick="editNoteMoney(' + x.row + ')">✏️ تعديل</button><button class="btn btn-sm" onclick="hideNoteMoney(' + x.row + ')">🗑️ حذف</button></div>' + (x.hist ? '<div style="color:var(--muted);font-size:10px;white-space:pre-line;">' + esc(x.hist.split('\n').slice(-2).join('\n')) + '</div>' : '') + '</div>').join('') || '<div style="color:var(--muted);">مفيش فلوس مكتوبة</div>';
+    el.innerHTML += (r.hidden || []).length ? '<div style="margin-top:8px;color:var(--muted);font-size:12px;">🗑️ محذوفة (بتتسترجع):</div>' + r.hidden.map(x => '<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0;font-size:12px;opacity:.7;"><span>' + Number(x.amount).toLocaleString('en-US') + ' ج.م | ' + esc(x.name || '') + (x.number ? ' (' + esc(x.number) + ')' : '') + '</span><button class="btn btn-sm" onclick="restoreNoteMoney(' + x.row + ')">↩️ استرجاع</button></div>').join('') : '';
+    nmSync_();
+  }
+  function nmSync_() {
+    const l = STATE.nmList || [], ti = $('nmTotalIn'), to2 = $('nmTotalOut');
+    const inc = Math.round(l.filter(z => z.included).reduce((a, z) => a + (Number(z.amount) || 0), 0) * 100) / 100, out = Math.round(l.filter(z => !z.included).reduce((a, z) => a + (Number(z.amount) || 0), 0) * 100) / 100;
+    window.__nmI = inc; if (ti) ti.innerText = inc.toLocaleString('en-US'); if (to2) to2.innerText = out.toLocaleString('en-US');
+    try { paintCashTiles(); } catch (_) {}
+  }
+  async function toggleNmIncl(row, on) {
+    const it = (STATE.nmList || []).find(z => z.row === row); if (it) { it.included = !!on; nmSync_(); }
+    const r = await runServerQuiet('setNoteMoneyIncludedData', row, on ? 1 : 0);
+    if (!r || !r.success) { toast((r && r.message) || 'تعذر الحفظ', true); loadNoteMoney(); return; }
+    toast(r.message);
+  }
+  async function editNoteMoney(row) {
+    const it = (STATE.nmList || []).find(z => z.row === row); if (!it) return toast('حدّث الصفحة', true);
+    const a = prompt('المبلغ', it.amount); if (a === null) return; const n = prompt('الاسم', it.name || ''); if (n === null) return; const ph = prompt('رقم الموبايل', it.number || ''); if (ph === null) return;
+    showLoader('جاري الحفظ...'); const r = await runServer('editNoteMoneyData', row, numAr(a), n, ph); hideLoader(); toast(r.message, !r.success); loadNoteMoney();
+  }
+  async function restoreNoteMoney(row) {
+    showLoader('جاري الاسترجاع...'); const r = await runServer('restoreNoteMoneyData', row); hideLoader(); toast(r.message, !r.success); loadNoteMoney();
+  }
+  async function pinNoteMoney(row) {
+    const chk = $('nmChk' + row); if (!chk) return;
+    showLoader('جاري التثبيت...'); const r = await runServer('setNoteMoneyIncludedData', row, chk.checked ? 1 : 0); hideLoader(); toast(r.success ? 'اتثبت وتحفظ على وضعه ✅' : r.message, !r.success); loadNoteMoney();
+  }
+  async function saveNoteMoney() {
+    const amt = Number($('nmAmt').value); if (!(amt > 0)) return toast('اكتب المبلغ', true);
+    const nm = $('nmName').value.trim(); if (!nm) return toast('اكتب الاسم', true);
+    showLoader('جاري الحفظ...'); const r = await runServer('addNoteMoneyData', amt, nm, $('nmNum').value.trim(), $('nmIncl').checked ? 1 : 0); hideLoader(); toast(r.message, !r.success);
+    if (r.success) { $('nmAmt').value = ''; $('nmName').value = ''; $('nmNum').value = ''; $('nmIncl').checked = false; loadNoteMoney(); }
+  }
+  async function hideNoteMoney(row) {
+    if (!confirm('حذف البند ده من الحساب؟ (بيتخفى ومش بيتمسح نهائي، وتقدر تسترجعه من تحت)')) return;
+    showLoader('جاري الإخفاء...'); const r = await runServer('hideNoteMoneyData', row); hideLoader(); toast(r.message, !r.success); if (r.success) loadNoteMoney();
+  }
+  async function loadCashDashboard(pre) {
+    try { loadNoteMoney(); } catch (_) {}
+    if (!STATE.suppliers || !STATE.suppliers.length) runServer('getSuppliersData').then(sr => { if (sr && sr.success) { STATE.suppliers = sr.suppliers || []; try { populateDynamicWalletDropdowns(); } catch (_) {} } }).catch(() => {});
+    const res = pre || await runServer('getCashDashboardData', STATE.password); if (!res?.success) return;
+    $('cwFawryTotal').innerText = `${res.fawry.totalActual.toFixed(2)} ج.م`; $('cwWalletsTotal').innerText = `${res.wallets.totalActual.toFixed(2)} ج.م`;
+    $('cwComBal').innerText = `${res.commissions.currentBalance.toFixed(2)} ج.م`; $('cwFawryProfit').innerText = `${Number(res.totalInShopNow || 0).toFixed(2)} ج.م`;
+    $('fawryCash').value = res.fawry.machineCash; $('fawryAir').value = res.fawry.airtime; $('fawryMain').value = res.fawry.mainBalance; $('fawryCap').value = res.fawry.capital;
+    if ($('fawryExpectedNow')) $('fawryExpectedNow').innerText = Number(res.fawry.expectedFawryNow || 0).toFixed(2);
+    STATE.fawryNet = Number(res.fawry.expectedFawryNow || 0) - Number(res.fawry.capital || 0); if ($('cwComBal2')) $('cwComBal2').innerText = Number(res.commissions.currentBalance || 0).toFixed(2) + ' ج.م'; setTimeout(() => { try { fawryLive_(); } catch (e) {} }, 0);
+    if ($('fawryDiffBadge')) {
+      const fd = Number(res.fawry.fawryDiff || 0), b = $('fawryDiffBadge');
+      b.className = `badge ${Math.abs(fd) < 0.05 ? 'badge-ok' : (fd > 0 ? 'badge-warn' : 'badge-err')}`;
+      b.innerText = Math.abs(fd) < 0.05 ? 'مطابق ✅' : (fd > 0 ? `أعلى (+${fd.toFixed(2)} ج.م)` : `أقل (${fd.toFixed(2)} ج.م)`);
+    }
+    $('cashPhys').value = res.wallets.physicalCash; $('cashCap').value = res.wallets.capital; if ($('cashCap')) $('cashCap').disabled = !STATE.isMaster; if ($('fawryCap')) $('fawryCap').disabled = !STATE.isMaster;
+    STATE.dynamicWallets = res.wallets.list || []; STATE.cashBase = { p: Number(res.wallets.physicalCash) || 0, w: (res.wallets.list || []).map(w => [w.id, Number(w.balance) || 0]) }; STATE.fawryCurrentTotal = Number(res.fawry.totalActual || 0); STATE.cashBal = { drawer: res.drawerBalance != null ? res.drawerBalance : (STATE.shift || {}).drawerCash, phys: res.wallets.physicalCash, fm: res.fawry.machineCash, fmain: res.fawry.mainBalance, fair: res.fawry.airtime, w: null };
+    renderDynamicWallets(); populateDynamicWalletDropdowns(); renderCashExpected();
+    if ($('walletsAuditHistoryBody')) {
+      STATE.cntHist = res.walletsAuditHistory || []; cntLogRender();
+    }
+  }
+
+  function cntLogRender() {
+    const el = $('walletsAuditHistoryBody'); if (!el) return; const all = STATE.cntHist || [], per = $('cntPer') ? $('cntPer').value : 'all';
+    if ($('cntCustom')) $('cntCustom').style.display = per === 'custom' ? 'flex' : 'none';
+    const pad = n => String(n).padStart(2, '0'), iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()), now = new Date(), today = iso(now);
+    let from = '', to = '9999-12-31';
+    if (per === 'day') from = today; else if (per === 'week') from = iso(new Date(now.getTime() - 6 * 86400000)); else if (per === 'month') from = iso(new Date(now.getTime() - 29 * 86400000));
+    else if (per === 'custom') { from = ($('cntFrom') && $('cntFrom').value) || ''; to = ($('cntTo') && $('cntTo').value) || '9999-12-31'; }
+    const list = all.filter(h => per === 'all' || ((!from || h.iso >= from) && h.iso <= to)), f = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+    el.innerHTML = list.map((h, ix) => {
+      const hasE = h.expected !== null && h.expected !== undefined, d = hasE ? Math.round((h.totalAmount - h.expected) * 100) / 100 : 0;
+      const col = !hasE ? 'var(--muted)' : (Math.abs(d) < 0.05 ? 'var(--success)' : (d > 0 ? '#f59e0b' : 'var(--danger)')), lbl = !hasE ? 'المفترض غير مسجل (جرد قديم)' : (Math.abs(d) < 0.05 ? 'مطابق ✅' : (d > 0 ? 'زيادة +' + f(d) + ' ج.م' : 'عجز ' + f(d) + ' ج.م'));
+      return `<article style="border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:12px;overflow-wrap:anywhere;">
+          <div style="font-weight:800;color:var(--gold);">${ix === 0 && per === 'all' ? 'أحدث جرد محفوظ' : 'جرد'} | ${esc(h.date)} · ${esc(h.time)}</div>
+          <div style="font-size:12px;color:var(--muted);margin:4px 0 10px;">لقطة وقت التثبيت · المسؤول: ${esc(h.cashier)}</div>
+          <div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;"><span>الإجمالي الفعلي (رأس المال الحالي)</span><b>${hasE ? f(h.expected) + ' ج.م' : '—'}</b></div>
+          <div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;"><span>المبلغ المعدود</span><b>${f(h.totalAmount)} ج.م</b></div>
+          <div style="display:flex;justify-content:space-between;gap:8px;padding:6px 8px;margin:4px 0 8px;border-radius:8px;border:1px solid ${col};color:${col};font-weight:800;"><span>الفرق</span><span>${lbl}</span></div>
+          ${h.physicalCash !== null ? `<div style="padding:8px 0;border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:8px;align-items:center;"><span>نقدي</span><b style="white-space:nowrap;color:var(--success);">${f(h.physicalCash)} ج.م</b></div>` : ''}
+          ${h.wallets && h.wallets.length ? h.wallets.map(w => `<div style="padding:8px 0;border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:8px;align-items:center;"><span>${esc(w.name)}${w.number ? `<br><small dir="ltr" style="color:var(--muted);">${esc(w.number)}</small>` : ''}</span><b style="white-space:nowrap;color:var(--success);">${Number(w.balance).toLocaleString('en-US')} ج.م</b></div>`).join('') : `<div>${esc(h.rawSummary)}</div>`}
+          ${h.nm && h.nm.length ? '<div style="padding:8px 0 2px;border-top:1px solid var(--border);color:var(--gold);font-weight:700;">📝 فلوس مكتوبة</div>' + h.nm.map(w => `<div style="padding:6px 0;border-top:1px dashed var(--border);display:flex;justify-content:space-between;gap:8px;align-items:center;${w.included ? '' : 'opacity:.55;'}"><span>${esc(w.name || '')}${w.number ? `<br><small dir="ltr" style="color:var(--muted);">${esc(w.number)}</small>` : ''}<br><small style="color:var(--muted);">${w.included ? 'متحسبة في المعدود ✅' : 'بره المعدود (للعلم)'}</small></span><b style="white-space:nowrap;color:var(--gold);">${Number(w.amount).toLocaleString('en-US')} ج.م</b></div>`).join('') : ''}
+        </article>`;
+    }).join('') || '<p>لا يوجد جرد في الفترة دي</p>';
+  }
+
+  function renderDynamicWallets() {
+    if (!$('dynamicWalletsList')) return;
+    $('dynamicWalletsList').innerHTML = STATE.dynamicWallets.map((w, i) => `
+      <div style="background:var(--surface-2);padding:8px;border-radius:8px;border:1px solid var(--border);display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+        <input type="text" value="${esc(w.name)}" placeholder="نوع المحفظة (فودافون/اتصالات..)" style="flex:1.2;min-width:110px;padding:7px;" onchange="updateDynWallet(${i},'name',this.value)">
+        <input type="text" value="${esc(w.number || '')}" placeholder="رقم الخط (01xxxxxxxxx)" style="flex:1.2;min-width:115px;padding:7px;" onchange="updateDynWallet(${i},'number',this.value)">
+        <input type="text" inputmode="decimal" value="${w.balance}" placeholder="الرصيد" style="flex:1;min-width:85px;padding:7px;font-weight:700;color:var(--success);" oninput="updateDynWallet(${i},'balance',this.value)" onkeyup="updateDynWallet(${i},'balance',this.value)" onchange="updateDynWallet(${i},'balance',this.value)">
+        <button class="btn btn-sm btn-danger" onclick="removeDynamicWallet(${i})">✕</button>
+      </div>`).join('');
+    recalcDynamicWalletsLive();
+  }
+  function addDynamicWalletRow() { STATE.dynamicWallets.push({ id: 'W_' + Date.now().toString(36).toUpperCase(), name: '', number: '', balance: 0 }); renderDynamicWallets(); }
+  function updateDynWallet(i, f, v) { if (!STATE.dynamicWallets[i]) return; STATE.dynamicWallets[i][f] = f === 'balance' ? numAr(v) : (f === 'number' ? formatPhoneClient(v) : v.trim()); recalcDynamicWalletsLive(); populateDynamicWalletDropdowns(); }
+  function removeDynamicWallet(i) { if (!confirm('حذف هذه المحفظة من القائمة؟')) return; STATE.dynamicWallets.splice(i, 1); renderDynamicWallets(); populateDynamicWalletDropdowns(); }
+  function recalcDynamicWalletsLive() {
+    paintCashTiles();
+    const phys = numAr($('cashPhys') ? $('cashPhys').value : 0), ws = STATE.dynamicWallets.reduce((s, w) => s + numAr(w.balance), 0), cw = Number((phys + ws).toFixed(2));
+    if ($('dynWalletsOnlySum')) $('dynWalletsOnlySum').innerText = ws.toFixed(2);
+    if ($('dynWalletsGrandSum')) $('dynWalletsGrandSum').innerText = cw.toFixed(2);
+    if ($('totalInShopNowVal')) $('totalInShopNowVal').innerText = (cw + (STATE.fawryCurrentTotal || 0)).toFixed(2);
+  }
+  function populateDynamicWalletDropdowns() {
+    const opts = [
+      { v: 'drawer', l: 'درج المبيعات' }, { v: 'physicalCash', l: 'فلوس الكاش (باليد)' },
+      ...STATE.dynamicWallets.map(w => ({ v: `WALLET:${w.id}`, l: `📱 ${w.name || 'محفظة'}${w.number ? ` (${w.number})` : ''} [${w.balance} ج.م]` })),
+      { v: 'fawryMachineCash', l: 'فوري - فلوس المكنة' }, { v: 'fawryMainBalance', l: 'فوري - رصيد أساسي' }, { v: 'fawryAirtime', l: 'فوري - رصيد هواء' },
+      { v: 'CUSTOM', l: '✍️ أخرى (اكتب يدوي)' }
+    ].map(o => `<option value="${esc(o.v)}">${esc(o.l)}</option>`).join('');
+    if ($('purPaySrc')) { const keep = $('purPaySrc').value; $('purPaySrc').innerHTML = `<option value="none">بدون خصم من الحسابات (تسجيل فقط)</option>` + opts.replace(/<option value="CUSTOM">[^<]*<\/option>/, '').replace(/<option value="fawry[A-Za-z]*">[^<]*<\/option>/g, ''); if (keep) $('purPaySrc').value = keep; }
+    if ($('trFrom')) $('trFrom').innerHTML = opts;
+    const supOpts = (STATE.suppliers || []).filter(x => x.remainingDebt > 0).map(x => `<option value="SUPPLIER:${esc(x.id)}">🏢 سداد مورد: ${esc(x.name)} [متبقي ${x.remainingDebt}]</option>`).join('');
+    if ($('trTo')) { $('trTo').innerHTML = opts + supOpts; if ($('trTo').options.length > 1) $('trTo').selectedIndex = 1; }
+    toggleTrOther();
+  }
+  function trBalOf_(v) { const B = STATE.cashBal || {}, f = n => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); if (!v) return null; if (v === 'CUSTOM') return { txt: 'حساب خارجي، مفيش رصيد', n: null }; if (v === 'drawer') return B.drawer == null ? null : { txt: B.drawer, n: Number(B.drawer), lbl: 'رصيد الدرج' }; if (v === 'physicalCash') return B.phys == null ? null : { n: Number(B.phys), lbl: 'رصيد الكاش' }; if (v === 'fawryMachineCash') return B.fm == null ? null : { n: Number(B.fm), lbl: 'رصيد فلوس المكنة' }; if (v === 'fawryMainBalance') return B.fmain == null ? null : { n: Number(B.fmain), lbl: 'رصيد فوري الأساسي' }; if (v === 'fawryAirtime') return B.fair == null ? null : { n: Number(B.fair), lbl: 'رصيد الهواء' }; if (v.indexOf('WALLET:') === 0) { const id = v.slice(7), w = (B.w && B.w[id] != null) ? B.w[id] : ((STATE.dynamicWallets || []).find(x => x.id === id) || {}).balance; return w == null ? null : { n: Number(w), lbl: 'رصيد المحفظة' }; } if (v.indexOf('SUPPLIER:') === 0) { const s = (STATE.suppliers || []).find(x => 'SUPPLIER:' + x.id === v); return s ? { n: Number(s.remainingDebt), lbl: 'المتبقي على المورد', debt: true } : null; } return null; }
+  function trShowBal_() { const amt = numAr(($('trAmt') || {}).value || 0); [['trFrom', 'trFromBal', -1], ['trTo', 'trToBal', 1]].forEach(([s, d, sign]) => { const el = $(d); if (!el || !$(s)) return; const r = trBalOf_($(s).value); if (!r) { el.innerHTML = ''; return; } if (r.n == null) { el.innerHTML = '<span style="color:var(--muted);">' + r.txt + '</span>'; return; } const f = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); let h = r.lbl + ' دلوقتي: <b style="color:var(--gold);">' + f(r.n) + ' ج.م</b>'; if (amt > 0) { const after = r.debt ? r.n - amt : r.n + sign * amt, bad = !r.debt && sign < 0 && after < 0; h += ' | بعد التحويل: <b style="color:' + (bad ? 'var(--danger)' : 'var(--success)') + ';">' + f(after) + ' ج.م</b>' + (bad ? ' ⚠️ الرصيد مش كفاية' : ''); } el.innerHTML = h; }); }
+  async function trRefreshBal_() { const r = await runServerQuiet('getCashDashboardData', STATE.password); if (!r || !r.success) return; const w = {}; ((r.wallets && r.wallets.list) || []).forEach(x => { w[x.id] = Number(x.balance); }); STATE.cashBal = { drawer: r.drawerBalance != null ? r.drawerBalance : (STATE.shift || {}).drawerCash, phys: r.wallets.physicalCash, fm: r.fawry.machineCash, fmain: r.fawry.mainBalance, fair: r.fawry.airtime, w: w }; trShowBal_(); }
+  async function loadEntries_() { const el = $('edList'); if (!el || !STATE.isMaster) return; if ($('edDate') && !$('edDate').value) { const d = new Date(Date.now() - 86400000 + 2 * 3600000); $('edDate').value = d.toISOString().slice(0, 10); } const r = await runServerQuiet('getRecentEntriesData', STATE.password); if (!r || !r.success) { el.textContent = 'تعذر التحميل'; return; } STATE.edList = r.list; const f = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); el.innerHTML = r.list.map((m, ix) => '<div style="border-bottom:1px solid #334155;padding:6px 0;display:flex;justify-content:space-between;gap:6px;align-items:center;"><span style="font-size:12px;"><b>' + esc(m.type) + '</b> ' + esc(m.customer) + '<br><small style="color:var(--muted);">' + esc(m.date) + ' | ' + esc(m.wallet) + ' | ' + f(m.amount) + ' ج.م' + (m.rows > 1 ? ' (' + m.rows + ' سطر)' : '') + '</small></span><button class="btn btn-sm btn-gold" onclick="doChangeEntryDate_(' + ix + ')">نقل لليوم ده</button></div>').join('') || 'لا يوجد'; }
+  async function doChangeEntryDate_(ix) { const m = (STATE.edList || [])[ix], nd = ($('edDate') || {}).value; if (!m) return; if (!nd) return toast('اختار التاريخ الجديد الأول', true); if (!confirm('نقل القيد (' + m.type + ' ' + m.customer + ' ' + m.amount + ' ج.م) من ' + m.date + ' إلى ' + nd + ' 23:59 ؟\nالمبلغ ما بيتغيرش، والتغيير بيتسجل في سجل الإدارة.')) return; showLoader('جاري نقل التاريخ...'); const r = await runServer('changeEntryDate', m.id, nd, STATE.password); hideLoader(); if (srvFail_(r, 'خطأ')) return; toast('تم نقل القيد' + ((r.opening && r.opening.length) ? ' | ' + r.opening.join(' ; ') : '')); loadEntries_(); loadCashDashboard(); loadSalesData(true); }
+  function toggleTrOther() {
+    [['trFrom', 'trFromOther'], ['trTo', 'trToOther']].forEach(([s, i]) => { if ($(s) && $(i)) $(i).style.display = $(s).value === 'CUSTOM' ? 'block' : 'none'; });
+    trShowBal_();
+  }
+
+  function fawryLive_() {
+    const g = id => { const v = Number(String(($(id) || {}).value || '').replace(/[^0-9.\-]/g, '')); return isFinite(v) ? v : 0; };
+    const tot = Number((g('fawryCash') + g('fawryAir') + g('fawryMain')).toFixed(2)), exp = Number((g('fawryCap') + (STATE.fawryNet || 0)).toFixed(2)), d = Number((tot - exp).toFixed(2)), b = $('fawryDiffBadge');
+    if ($('fawryTypedTotal')) $('fawryTypedTotal').innerText = tot.toFixed(2); if ($('fawryExpectedNow')) $('fawryExpectedNow').innerText = exp.toFixed(2);
+    if (b) { b.className = 'badge ' + (Math.abs(d) < 0.05 ? 'badge-ok' : (d > 0 ? 'badge-warn' : 'badge-err')); b.innerText = Math.abs(d) < 0.05 ? 'مطابق ✅' : (d > 0 ? 'زايد ' + d.toFixed(2) + ' ج.م' : 'ناقص ' + Math.abs(d).toFixed(2) + ' ج.م'); }
+  }
+  async function saveFawryAudit() { showLoader('جاري الحفظ...'); const r = await runServer('saveFawryAuditData', { fawryCash: $('fawryCash').value, fawryAir: $('fawryAir').value, fawryMain: $('fawryMain').value, fawryCap: $('fawryCap').value }, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { loadCashDashboard(); vch(r); } }
+  async function saveCashTol() { const r = await runServer('saveStoreSettings', { cashTolerance: $('cashTol').value }, STATE.password); toast(r.success ? 'تم حفظ الحد ✅' : r.message, !r.success); if (r.success) renderCashExpected(); }
   function numAr(v) { if (typeof v === 'number') return isFinite(v) ? v : 0; let t = String(v == null ? '' : v).replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 1632)).replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 1776)).replace(/\u066B|\u060C/g, '.').replace(/\u066C/g, '').replace(/,/g, '.').replace(/\s/g, ''); const n = parseFloat(t); return isFinite(n) ? n : 0; }
   function paintCashTiles() {
     const r = window.__cx, tb = $('cashTilesBox'); if (!r || !tb) return;
     const f = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }), cm = r.com;
     const pv = $('cashPhys') ? $('cashPhys').value : '', live = ((pv !== '' || window.__physTouched) && Array.isArray(STATE.dynamicWallets) && STATE.dynamicWallets.length > 0);
     const phys = live ? numAr(pv) : r.physical, ws = live ? STATE.dynamicWallets.reduce((a, w) => a + numAr(w.balance), 0) : r.walletsSum;
-    const nmI_ = Number(r.nmIncluded) || 0, cnt = Math.round((phys + ws + nmI_) * 100) / 100, diff = Math.round((cnt - r.expected.pool) * 100) / 100, tolOk = Math.abs(diff) <= r.tol;
+    const nmI_ = (typeof window.__nmI === 'number') ? window.__nmI : (Number(r.nmIncluded) || 0), nmP_ = ($('nmIncl') && $('nmIncl').checked && $('nmAmt')) ? numAr($('nmAmt').value) : 0, nmA_ = Math.round((nmI_ + nmP_) * 100) / 100, cnt = Math.round((phys + ws + nmA_) * 100) / 100, diff = Math.round((cnt - r.expected.pool) * 100) / 100, tolOk = Math.abs(diff) <= r.tol;
     const tile = (t, v, c3, sub) => '<div class="stat-card"><div class="stat-label">' + t + '</div><div class="stat-val"' + (c3 ? ' style="color:' + c3 + '"' : '') + '>' + v + '</div>' + (sub ? '<div style="font-size:10px;color:var(--muted);margin-top:2px;">' + sub + '</div>' : '') + '</div>';
     const saved = Math.round(r.counted.pool * 100) / 100, dTxt = (diff > 0 ? '+' : '') + f(diff) + ' ج.م' + (tolOk ? ' ✅' : diff > 0 ? ' 🚨 زيادة' : ' 🚨 عجز');
     const row3 = (k, v, c4) => '<div style="display:flex;justify-content:space-between;font-size:13px;padding:2px 0;"><span style="color:var(--muted);">' + k + '</span><b' + (c4 ? ' style="color:' + c4 + '"' : '') + '>' + v + '</b></div>';
     const profTile = cm ? '<div class="stat-card" style="grid-column:1/-1;"><div class="stat-label">💰 ربح الشهر (عمولات الكاش) - أدمن فقط</div>' + row3('ربح الشهر', f(cm.earned || 0) + ' ج.م', 'var(--success)') + row3('اللي اتسحب للكاش', f(cm.toCash || 0) + ' ج.م') + row3('المخزّن حاليا', f(cm.balance || 0) + ' ج.م', 'var(--gold)') + '</div>' : '';
-    tb.innerHTML = '<div class="grid-4" style="margin-bottom:8px;">' + tile('الإجمالي الحالي (محافظ + كاش' + (nmI_ ? ' + مضمّنة' : '') + ')', f(cnt) + ' ج.م', 'var(--text)', 'محافظ ' + f(ws) + ' + كاش ' + f(phys) + (nmI_ ? ' + مضمّنة ' + f(nmI_) : '') + (live && cnt !== saved ? ' | آخر محفوظ: ' + f(saved) : '')) + tile('المتوقع', f(r.expected.pool) + ' ج.م', 'var(--gold)', 'اللي المفروض يكون في المحل دلوقتي (محافظ + كاش)') + tile('الفرق (الحالي − المتوقع)', dTxt, tolOk ? 'var(--success)' : 'var(--danger)') + profTile + '</div>';
+    tb.innerHTML = '<div class="grid-4" style="margin-bottom:8px;">' + tile('الإجمالي الحالي (محافظ + كاش' + (nmA_ ? ' + مضمّنة' : '') + ')', f(cnt) + ' ج.م', 'var(--text)', 'محافظ ' + f(ws) + ' + كاش ' + f(phys) + (nmA_ ? ' + مضمّنة ' + f(nmA_) : '') + (nmP_ ? ' (منها ' + f(nmP_) + ' لسه بتتكتب)' : '') + (live && cnt !== saved ? ' | آخر محفوظ: ' + f(saved) : '')) + tile('المتوقع', f(r.expected.pool) + ' ج.م', 'var(--gold)', 'اللي المفروض يكون في المحل دلوقتي (محافظ + كاش)') + tile('الفرق (الحالي − المتوقع)', dTxt, tolOk ? 'var(--success)' : 'var(--danger)') + profTile + '</div>';
   }
   async function renderCashExpected() {
     const box = $('cashExpBox'); if (!box) return; const r = await runServerQuiet('getCashExpectedData', STATE.password); if (!r || !r.success) { box.innerHTML = ''; return; }
