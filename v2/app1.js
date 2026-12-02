@@ -305,7 +305,19 @@
   async function loadScores_() { if (!STATE.isMaster) return; try { const r = await runServer('getProductScoresData', STATE.password); STATE.scores = (r && r.success) ? r.scores : null; } catch (e) { STATE.scores = null; } scoreBtn_(); renderPosProducts(); }
   function scoreBadge_(p) { const x = STATE.scores && STATE.scores[p.code]; if (!x || p.stock <= 0) return ''; const col = x.s >= 70 ? '#10b981' : (x.s >= 40 ? '#f59e0b' : '#64748b'); return `<span title="كمية ${Math.round(x.a * 100)}% • أقدمية ${Math.round(x.b * 100)}% (${x.days} يوم) • ربح ${Math.round(x.c * 100)}% • ارتباط ${Math.round(x.d * 100)}%" style="float:left;background:${col};color:#fff;border-radius:8px;padding:0 6px;font-size:11px;font-weight:800;">⭐${x.s}</span>`; }
   function posProdShow_() { try { if (localStorage.getItem('nafe_prod_open') === '0') { localStorage.setItem('nafe_prod_open', '1'); posProdApply_(); } } catch (e) {} }
-  function prodMatch_(p, q) { const h = p._h || (p._h = nrmAr_([p.name, p.code, p.kw, p.models, p.serial].join(' '))), w = nrmAr_(q).split(' ').filter(Boolean); return w.length > 0 && w.every(x => h.includes(x)); }
+  function srchNrm_(s) { return nrmAr_(String(s || '').replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/ک/g, 'ك').replace(/[یێ]/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/پ/g, 'ب').replace(/چ/g, 'ج').replace(/گ/g, 'ك')).replace(/[\-_\/\\.,;:()\[\]{}"'+*#]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function srchSkel_(w) { const m = { ب: 'b', ت: 't', ث: 's', ج: 'g', ح: 'h', خ: 'k', د: 'd', ذ: 'z', ر: 'r', ز: 'z', س: 's', ش: 's', ص: 's', ض: 'd', ط: 't', ظ: 'z', ع: '', غ: 'g', ف: 'f', ق: 'k', ك: 'k', ل: 'l', م: 'm', ن: 'n', ه: '', ة: '', ا: '', و: '', ي: '', ء: '', ؤ: '', ئ: '' }; let r = ''; if (/[\u0600-\u06FF]/.test(w)) { for (const ch of w) r += (m[ch] !== undefined ? m[ch] : (/[a-z0-9]/.test(ch) ? ch : '')); } else { r = w.replace(/ph/g, 'f').replace(/ck|c(?=[aou])/g, 'k').replace(/c/g, 's').replace(/sh|ch|j/g, 's').replace(/q/g, 'k').replace(/x/g, 'ks').replace(/v/g, 'f').replace(/p/g, 'b').replace(/[aeiouyhw]/g, ''); } return r.replace(/(.)\1+/g, '$1'); }
+  function srchNear_(a, b) { const n = a.length, m = b.length, lim = n >= 7 ? 2 : (n >= 4 ? 1 : 0); if (!lim || Math.abs(n - m) > lim) return false; const d = []; for (let i = 0; i <= n; i++) { d[i] = [i]; } for (let j = 0; j <= m; j++) d[0][j] = j; for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) { let v = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, d[i - 2][j - 2] + 1); d[i][j] = v; } return d[n][m] <= lim; }
+  function prodScore_(p, q) {
+    if (!p._h) { p._h = srchNrm_([p.name, p.code, p.category, p.kw, p.models, p.serial].join(' ')); p._hc = p._h.replace(/ /g, ''); p._t = Array.from(new Set(p._h.split(' ').filter(Boolean))); p._sk = p._t.map(t => /\d/.test(t) ? '' : srchSkel_(t)); }
+    const qn = srchNrm_(q), w = qn.split(' ').filter(Boolean); if (!w.length) return 0;
+    if (w.every(x => p._h.includes(x))) return 3;
+    if (p._hc.includes(qn.replace(/ /g, ''))) return 2;
+    let ok = true;
+    for (const x of w) { if (p._h.includes(x)) continue; if (x.length >= 3 && !/\d/.test(x) && p._t.some(t => srchNear_(x, t) || (t.length > x.length && srchNear_(x, t.slice(0, x.length))))) continue; if (x.length >= 3 && !/\d/.test(x)) { const sk = srchSkel_(x); if (sk.length >= 2 && p._sk.some((k, ti) => k === sk && (x.length >= 5 || /[\u0600-\u06FF]/.test(x) !== /[\u0600-\u06FF]/.test(p._t[ti])))) continue; } if (x.length >= 3 && p._hc.includes(x)) continue; ok = false; break; }
+    return ok ? 1 : 0;
+  }
+  function prodMatch_(p, q) { return prodScore_(p, q) > 0; }
   function suggestPosProducts() {
     const q = ($('posSearch').value || '').trim().toLowerCase(), box = $('posProdSuggestions');
     if (q.length < 2) { box.style.display = 'none'; return; }
@@ -322,7 +334,7 @@
   }
   function renderPosProducts() { posProdApply_();
     const q = ($('posSearch').value || '').toLowerCase().trim(), cat = $('posCatFilter').value;
-    let list = STATE.products.filter(p => (cat === 'all' || p.category === cat) && (!q || prodMatch_(p, q))); if (scoreOn_()) list = list.map((p, i) => [p, i]).sort((a, b) => ((b[0].stock > 0) - (a[0].stock > 0)) || (((STATE.scores[b[0].code] || {}).s || 0) - ((STATE.scores[a[0].code] || {}).s || 0)) || a[1] - b[1]).map(x => x[0]);
+    let list = STATE.products.filter(p => (q ? prodMatch_(p, q) : (cat === 'all' || p.category === cat))); if (scoreOn_()) list = list.map((p, i) => [p, i]).sort((a, b) => ((b[0].stock > 0) - (a[0].stock > 0)) || (((STATE.scores[b[0].code] || {}).s || 0) - ((STATE.scores[a[0].code] || {}).s || 0)) || a[1] - b[1]).map(x => x[0]); if (q) list = list.map((p, i) => [p, i, prodScore_(p, q)]).sort((a, b) => (b[2] - a[2]) || (a[1] - b[1])).map(x => x[0]);
     $('posProductsGrid').innerHTML = list.map(p => `
       <div class="prod-item ${p.stock <= 0 ? 'out-of-stock' : ''}" onclick="addToCart('${jsAttr(p.code)}')">
         <div><div class="prod-code">${scoreBadge_(p)}${reqTag_(p)}#${esc(p.code)} • ${esc(p.category)}</div><div class="prod-name">${esc(p.name)}</div></div>
