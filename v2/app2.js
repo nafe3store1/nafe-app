@@ -1,165 +1,3 @@
-  function prPick(code) {
-    const p = STATE.products.find(x => x.code === code); if (!p) return;
-    $('prCode').value = p.code; $('prCode').disabled = true; $('prCat').value = p.category || ''; $('prName').value = p.name || ''; $('prBuy').value = p.buyPrice || 0; $('prSell').value = p.retailPrice || 0; $('prMinOffer').value = p.minOfferPrice ?? ''; $('prStock').value = p.stock || 0; $('prWh').value = p.warehouseStock || 0; if ($('prKw')) { $('prKw').value = p.kw || ''; $('prMd').value = p.models || ''; } $('prRe').value = p.reorderLevel || 3;
-    $('prSug').style.display = 'none'; $('prPickNote').innerHTML = `✏️ بتعدّل صنف موجود (#${esc(p.code)}). <a href="#" onclick="prUnpick();return false;" style="color:var(--gold);text-decoration:underline;">إلغاء وإضافته كصنف جديد</a>`;
-  }
-  function prUnpick() { $('prCode').disabled = false; $('prCode').value = ''; $('prPickNote').textContent = ''; }
-  async function saveProductForm() { const a = [$('prCode').value, $('prCat').value, $('prName').value, $('prBuy').value, $('prSell').value, $('prMinOffer').value, $('prStock').value, $('prRe').value, '', STATE.password, $('prWh').value, $('prKw').value, $('prMd').value]; closeModal(); bgSave('الصنف', 'saveOrUpdateProduct', a, { retry: true, ok: () => loadProducts() }); }
-  function openTransferStockModal(code) { const p = STATE.products.find(x => x.code === code); openModal(`نقل مخزون: ${p?.name || code}`, `<div class="form-row"><label>الاتجاه</label><select id="trStDir"><option value="to_shop">سحب من المستودع إلى المحل 📤</option><option value="to_warehouse">تخزين من المحل إلى المستودع 📥</option></select></div><div class="form-row"><label>الكمية</label><input type="number" id="trStQty" value="1" min="1"></div><button class="btn btn-primary w-100" onclick="confirmTransferStock('${jsAttr(code)}')">تنفيذ النقل</button>`); }
-  async function confirmTransferStock(c) { showLoader('جاري النقل...'); const r = await runServer('transferWarehouseStockData', c, $('trStQty').value, $('trStDir').value, '', STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { closeModal(); loadProducts(); } }
-  function openDamageModal(code) { const p = STATE.products.find(x => x.code === code); openModal(`تسجيل تالف: ${p?.name || code}`, `<div class="form-row"><label>الكمية التالفة</label><input type="number" id="dmgQty" value="1" min="1"></div><div class="form-row"><label>السبب</label><input type="text" id="dmgReason"></div><button class="btn btn-danger w-100" onclick="confirmDamage('${jsAttr(code)}')">خصم من المخزن</button>`); }
-  async function confirmDamage(c) { showLoader('جاري التسجيل...'); const r = await runServer('recordDamagedItem', c, $('dmgQty').value, $('dmgReason').value, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { closeModal(); loadProducts(); } }
-
-  function suggestPurchaseProduct() {
-    const q = (($('purItemName').value || '').trim() || ($('purItemCode').value || '').trim()).toLowerCase(), box = $('purProdSuggestions');
-    if (q.length < 2) { box.style.display = 'none'; return; }
-    const m = STATE.products.filter(p => p.name.toLowerCase().includes(q) || p.code.includes(q)).slice(0, 6);
-    const h = (STATE.hist || []).map((x, i) => ({ x, i })).filter(o => o.x.name.toLowerCase().includes(q)).slice(0, 4);
-    if (!m.length && !h.length) { box.style.display = 'none'; return; }
-    box.innerHTML = m.map(p => `<div class="ac-item" onclick="pickPurProd('${jsAttr(p.code)}')"><span>${esc(p.name)}</span><small style="color:var(--gold);">#${esc(p.code)}</small></div>`).join('') + h.map(o => `<div class="ac-item" onclick="pickPurHist(${o.i})"><span>${esc(o.x.name)}</span><small style="color:var(--gold);">من السجل${o.x.buy ? ' • شراء ' + o.x.buy : ''}${o.x.sell ? ' • بيع ' + o.x.sell : ''}</small></div>`).join('');
-    box.style.display = 'block';
-  }
-  function pickPurHist(i) { const x = (STATE.hist || [])[i]; if (x) { $('purItemCode').value = ''; $('purItemName').value = x.name; $('purItemCat').value = x.category || ''; $('purItemBuy').value = x.buy || ''; $('purItemSell').value = x.sell || ''; } $('purProdSuggestions').style.display = 'none'; }
-  function pickPurProd(code) { const p = STATE.products.find(x => x.code === code); if (p) { $('purItemCode').value = p.code; $('purItemName').value = p.name; $('purItemCat').value = p.category; $('purItemBuy').value = p.buyPrice || 0; $('purItemSell').value = p.retailPrice || 0; } $('purProdSuggestions').style.display = 'none'; }
-  function addPurchaseItem() {
-    const n = $('purItemName').value.trim(); if (!n) return toast('اكتب اسم الصنف', true);
-    STATE.purItems.push({ code: $('purItemCode').value.trim(), name: n, category: ($('purItemCat').value || '').trim() || 'عام', qty: parseInt($('purItemQty').value, 10) || 1, buyPrice: parseFloat($('purItemBuy').value) || 0, retailPrice: parseFloat($('purItemSell').value) || 0 });
-    $('purItemCode').value = ''; $('purItemName').value = ''; $('purItemCat').value = ''; renderPurchaseItems();
-  }
-  function renderPurchaseItems() { if ($('purPayHint')) setTimeout(purPayChange, 0); $('purItemsBody').innerHTML = STATE.purItems.map((it, i) => `<tr><td>${esc(it.name)}</td><td>${it.qty}</td><td>${it.buyPrice}</td><td>${it.retailPrice}</td><td><button class="btn btn-sm btn-danger" onclick="STATE.purItems.splice(${i},1);renderPurchaseItems();">✕</button></td></tr>`).join(''); }
-  function purPayChange() {
-    const t = $('purPayType').value, tot = (STATE.purItems || []).reduce((a, it) => a + it.qty * it.buyPrice, 0), paid = t === 'cash' ? tot : (t === 'credit' ? 0 : (parseFloat($('purPaidAmt').value) || 0));
-    $('purPaidRow').style.display = t === 'partial' ? 'block' : 'none'; $('purSrcRow').style.display = t === 'credit' ? 'none' : 'block';
-    $('purPayHint').innerText = t === 'cash' ? '' : `إجمالي الفاتورة ${tot} ج.م | مدفوع ${paid} | يتسجل دين على المورد ${Math.max(0, tot - paid)} ج.م (لازم تختار مورد مسجل)`;
-  }
-  async function savePurchase() {
-    if (!STATE.purItems.length) return toast('أضف أصنافاً للفاتورة', true);
-    showLoader('جاري حفظ المشتريات...');
-    const r = await runServer('savePurchaseInvoiceData', { supplierName: $('purSupplierInput').value, destination: $('purDest').value, notes: $('purNotes').value, payType: $('purPayType').value, paidAmount: $('purPaidAmt').value, paySrc: $('purPaySrc').value, items: STATE.purItems }, STATE.user, STATE.password);
-    hideLoader(); toast(r.message, !r.success); if (r.success) { STATE.purItems = []; renderPurchaseItems(); $('purPayType').value = 'cash'; $('purPaidAmt').value = ''; purPayChange(); loadProducts(); loadPurchasesArchive(); loadSuppliers(); vch(r); }
-  }
-  async function loadPurchasesArchive() { const r = await runServer('getPurchasesArchiveData', STATE.password); if (r.success) $('purArchiveBody').innerHTML = (r.invoices || []).map(x => `<tr><td><b>${esc(x.invoiceId)}</b></td><td>${esc(x.date)}</td><td>${esc(x.supplier)}</td><td>${esc(x.destination)}</td><td>${x.totalCost} ج.م <button class="btn btn-sm btn-primary" onclick="openVoucher('${jsAttr(x.invoiceId)}')">🧾</button></td></tr>`).join(''); }
-
-  async function loadNoteMoney() {
-    const el = $('nmList'); if (!el) return;
-    const r = await runServerQuiet('getNoteMoneyData'); if (!r || !r.success) { el.textContent = ''; return; }
-    el.innerHTML = (r.list || []).map(x => '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--border);"><label style="display:flex;align-items:center;gap:6px;flex:1;"><input type="checkbox" id="nmChk' + x.row + '" ' + (x.included ? 'checked ' : '') + 'onchange="toast(\'دوس تثبيت عشان يتحفظ الوضع\')"><span><b>' + Number(x.amount).toLocaleString('en-US') + ' ج.م</b> | ' + esc(x.name || '') + (x.number ? ' (' + esc(x.number) + ')' : '') + ' <span style="color:var(--muted);font-size:11px;">' + esc(x.date) + '</span></span></label><button class="btn btn-sm btn-gold" onclick="pinNoteMoney(' + x.row + ')">تثبيت</button></div>').join('') || '<div style="color:var(--muted);">مفيش فلوس مكتوبة</div>';
-    const ti = $('nmTotalIn'), to2 = $('nmTotalOut'); if (ti) ti.innerText = Number(r.totalIncluded || 0).toLocaleString('en-US'); if (to2) to2.innerText = Number(r.totalOut || 0).toLocaleString('en-US');
-  }
-  async function toggleNmIncl(row, on) {
-    showLoader('جاري الحفظ...'); const r = await runServer('setNoteMoneyIncludedData', row, on ? 1 : 0); hideLoader(); toast(r.message, !r.success); loadNoteMoney();
-  }
-  async function pinNoteMoney(row) {
-    const chk = $('nmChk' + row); if (!chk) return;
-    showLoader('جاري التثبيت...'); const r = await runServer('setNoteMoneyIncludedData', row, chk.checked ? 1 : 0); hideLoader(); toast(r.success ? 'اتثبت وتحفظ على وضعه ✅' : r.message, !r.success); loadNoteMoney();
-  }
-  async function saveNoteMoney() {
-    const amt = Number($('nmAmt').value); if (!(amt > 0)) return toast('اكتب المبلغ', true);
-    const nm = $('nmName').value.trim(); if (!nm) return toast('اكتب الاسم', true);
-    showLoader('جاري الحفظ...'); const r = await runServer('addNoteMoneyData', amt, nm, $('nmNum').value.trim(), $('nmIncl').checked ? 1 : 0); hideLoader(); toast(r.message, !r.success);
-    if (r.success) { $('nmAmt').value = ''; $('nmName').value = ''; $('nmNum').value = ''; $('nmIncl').checked = false; loadNoteMoney(); }
-  }
-  async function hideNoteMoney(row) {
-    if (!confirm('إخفاء البند ده من القايمة؟ (مش بيتمسح)')) return;
-    showLoader('جاري الإخفاء...'); const r = await runServer('hideNoteMoneyData', row); hideLoader(); toast(r.message, !r.success); if (r.success) loadNoteMoney();
-  }
-  async function loadCashDashboard(pre) {
-    try { loadNoteMoney(); } catch (_) {}
-    if (!STATE.suppliers || !STATE.suppliers.length) runServer('getSuppliersData').then(sr => { if (sr && sr.success) { STATE.suppliers = sr.suppliers || []; try { populateDynamicWalletDropdowns(); } catch (_) {} } }).catch(() => {});
-    const res = pre || await runServer('getCashDashboardData', STATE.password); if (!res?.success) return;
-    $('cwFawryTotal').innerText = `${res.fawry.totalActual.toFixed(2)} ج.م`; $('cwWalletsTotal').innerText = `${res.wallets.totalActual.toFixed(2)} ج.م`;
-    $('cwComBal').innerText = `${res.commissions.currentBalance.toFixed(2)} ج.م`; $('cwFawryProfit').innerText = `${Number(res.totalInShopNow || 0).toFixed(2)} ج.م`;
-    $('fawryCash').value = res.fawry.machineCash; $('fawryAir').value = res.fawry.airtime; $('fawryMain').value = res.fawry.mainBalance; $('fawryCap').value = res.fawry.capital;
-    if ($('fawryExpectedNow')) $('fawryExpectedNow').innerText = Number(res.fawry.expectedFawryNow || 0).toFixed(2);
-    STATE.fawryNet = Number(res.fawry.expectedFawryNow || 0) - Number(res.fawry.capital || 0); if ($('cwComBal2')) $('cwComBal2').innerText = Number(res.commissions.currentBalance || 0).toFixed(2) + ' ج.م'; setTimeout(() => { try { fawryLive_(); } catch (e) {} }, 0);
-    if ($('fawryDiffBadge')) {
-      const fd = Number(res.fawry.fawryDiff || 0), b = $('fawryDiffBadge');
-      b.className = `badge ${Math.abs(fd) < 0.05 ? 'badge-ok' : (fd > 0 ? 'badge-warn' : 'badge-err')}`;
-      b.innerText = Math.abs(fd) < 0.05 ? 'مطابق ✅' : (fd > 0 ? `أعلى (+${fd.toFixed(2)} ج.م)` : `أقل (${fd.toFixed(2)} ج.م)`);
-    }
-    $('cashPhys').value = res.wallets.physicalCash; $('cashCap').value = res.wallets.capital; if ($('cashCap')) $('cashCap').disabled = !STATE.isMaster; if ($('fawryCap')) $('fawryCap').disabled = !STATE.isMaster;
-    STATE.dynamicWallets = res.wallets.list || []; STATE.cashBase = { p: Number(res.wallets.physicalCash) || 0, w: (res.wallets.list || []).map(w => [w.id, Number(w.balance) || 0]) }; STATE.fawryCurrentTotal = Number(res.fawry.totalActual || 0); STATE.cashBal = { drawer: res.drawerBalance != null ? res.drawerBalance : (STATE.shift || {}).drawerCash, phys: res.wallets.physicalCash, fm: res.fawry.machineCash, fmain: res.fawry.mainBalance, fair: res.fawry.airtime, w: null };
-    renderDynamicWallets(); populateDynamicWalletDropdowns(); renderCashExpected();
-    if ($('walletsAuditHistoryBody')) {
-      STATE.cntHist = res.walletsAuditHistory || []; cntLogRender();
-    }
-  }
-
-  function cntLogRender() {
-    const el = $('walletsAuditHistoryBody'); if (!el) return; const all = STATE.cntHist || [], per = $('cntPer') ? $('cntPer').value : 'all';
-    if ($('cntCustom')) $('cntCustom').style.display = per === 'custom' ? 'flex' : 'none';
-    const pad = n => String(n).padStart(2, '0'), iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()), now = new Date(), today = iso(now);
-    let from = '', to = '9999-12-31';
-    if (per === 'day') from = today; else if (per === 'week') from = iso(new Date(now.getTime() - 6 * 86400000)); else if (per === 'month') from = iso(new Date(now.getTime() - 29 * 86400000));
-    else if (per === 'custom') { from = ($('cntFrom') && $('cntFrom').value) || ''; to = ($('cntTo') && $('cntTo').value) || '9999-12-31'; }
-    const list = all.filter(h => per === 'all' || ((!from || h.iso >= from) && h.iso <= to)), f = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
-    el.innerHTML = list.map((h, ix) => {
-      const hasE = h.expected !== null && h.expected !== undefined, d = hasE ? Math.round((h.totalAmount - h.expected) * 100) / 100 : 0;
-      const col = !hasE ? 'var(--muted)' : (Math.abs(d) < 0.05 ? 'var(--success)' : (d > 0 ? '#f59e0b' : 'var(--danger)')), lbl = !hasE ? 'المفترض غير مسجل (جرد قديم)' : (Math.abs(d) < 0.05 ? 'مطابق ✅' : (d > 0 ? 'زيادة +' + f(d) + ' ج.م' : 'عجز ' + f(d) + ' ج.م'));
-      return `<article style="border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:12px;overflow-wrap:anywhere;">
-          <div style="font-weight:800;color:var(--gold);">${ix === 0 && per === 'all' ? 'أحدث جرد محفوظ' : 'جرد'} | ${esc(h.date)} · ${esc(h.time)}</div>
-          <div style="font-size:12px;color:var(--muted);margin:4px 0 10px;">لقطة وقت التثبيت · المسؤول: ${esc(h.cashier)}</div>
-          <div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;"><span>الإجمالي الفعلي (رأس المال الحالي)</span><b>${hasE ? f(h.expected) + ' ج.م' : '—'}</b></div>
-          <div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;"><span>المبلغ المعدود</span><b>${f(h.totalAmount)} ج.م</b></div>
-          <div style="display:flex;justify-content:space-between;gap:8px;padding:6px 8px;margin:4px 0 8px;border-radius:8px;border:1px solid ${col};color:${col};font-weight:800;"><span>الفرق</span><span>${lbl}</span></div>
-          ${h.physicalCash !== null ? `<div style="padding:8px 0;border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:8px;align-items:center;"><span>نقدي</span><b style="white-space:nowrap;color:var(--success);">${f(h.physicalCash)} ج.م</b></div>` : ''}
-          ${h.wallets && h.wallets.length ? h.wallets.map(w => `<div style="padding:8px 0;border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:8px;align-items:center;"><span>${esc(w.name)}${w.number ? `<br><small dir="ltr" style="color:var(--muted);">${esc(w.number)}</small>` : ''}</span><b style="white-space:nowrap;color:var(--success);">${Number(w.balance).toLocaleString('en-US')} ج.م</b></div>`).join('') : `<div>${esc(h.rawSummary)}</div>`}
-        </article>`;
-    }).join('') || '<p>لا يوجد جرد في الفترة دي</p>';
-  }
-
-  function renderDynamicWallets() {
-    if (!$('dynamicWalletsList')) return;
-    $('dynamicWalletsList').innerHTML = STATE.dynamicWallets.map((w, i) => `
-      <div style="background:var(--surface-2);padding:8px;border-radius:8px;border:1px solid var(--border);display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-        <input type="text" value="${esc(w.name)}" placeholder="نوع المحفظة (فودافون/اتصالات..)" style="flex:1.2;min-width:110px;padding:7px;" onchange="updateDynWallet(${i},'name',this.value)">
-        <input type="text" value="${esc(w.number || '')}" placeholder="رقم الخط (01xxxxxxxxx)" style="flex:1.2;min-width:115px;padding:7px;" onchange="updateDynWallet(${i},'number',this.value)">
-        <input type="text" inputmode="decimal" value="${w.balance}" placeholder="الرصيد" style="flex:1;min-width:85px;padding:7px;font-weight:700;color:var(--success);" oninput="updateDynWallet(${i},'balance',this.value)" onkeyup="updateDynWallet(${i},'balance',this.value)" onchange="updateDynWallet(${i},'balance',this.value)">
-        <button class="btn btn-sm btn-danger" onclick="removeDynamicWallet(${i})">✕</button>
-      </div>`).join('');
-    recalcDynamicWalletsLive();
-  }
-  function addDynamicWalletRow() { STATE.dynamicWallets.push({ id: 'W_' + Date.now().toString(36).toUpperCase(), name: '', number: '', balance: 0 }); renderDynamicWallets(); }
-  function updateDynWallet(i, f, v) { if (!STATE.dynamicWallets[i]) return; STATE.dynamicWallets[i][f] = f === 'balance' ? numAr(v) : (f === 'number' ? formatPhoneClient(v) : v.trim()); recalcDynamicWalletsLive(); populateDynamicWalletDropdowns(); }
-  function removeDynamicWallet(i) { if (!confirm('حذف هذه المحفظة من القائمة؟')) return; STATE.dynamicWallets.splice(i, 1); renderDynamicWallets(); populateDynamicWalletDropdowns(); }
-  function recalcDynamicWalletsLive() {
-    paintCashTiles();
-    const phys = numAr($('cashPhys') ? $('cashPhys').value : 0), ws = STATE.dynamicWallets.reduce((s, w) => s + numAr(w.balance), 0), cw = Number((phys + ws).toFixed(2));
-    if ($('dynWalletsOnlySum')) $('dynWalletsOnlySum').innerText = ws.toFixed(2);
-    if ($('dynWalletsGrandSum')) $('dynWalletsGrandSum').innerText = cw.toFixed(2);
-    if ($('totalInShopNowVal')) $('totalInShopNowVal').innerText = (cw + (STATE.fawryCurrentTotal || 0)).toFixed(2);
-  }
-  function populateDynamicWalletDropdowns() {
-    const opts = [
-      { v: 'drawer', l: 'درج المبيعات' }, { v: 'physicalCash', l: 'فلوس الكاش (باليد)' },
-      ...STATE.dynamicWallets.map(w => ({ v: `WALLET:${w.id}`, l: `📱 ${w.name || 'محفظة'}${w.number ? ` (${w.number})` : ''} [${w.balance} ج.م]` })),
-      { v: 'fawryMachineCash', l: 'فوري - فلوس المكنة' }, { v: 'fawryMainBalance', l: 'فوري - رصيد أساسي' }, { v: 'fawryAirtime', l: 'فوري - رصيد هواء' },
-      { v: 'CUSTOM', l: '✍️ أخرى (اكتب يدوي)' }
-    ].map(o => `<option value="${esc(o.v)}">${esc(o.l)}</option>`).join('');
-    if ($('purPaySrc')) { const keep = $('purPaySrc').value; $('purPaySrc').innerHTML = `<option value="none">بدون خصم من الحسابات (تسجيل فقط)</option>` + opts.replace(/<option value="CUSTOM">[^<]*<\/option>/, '').replace(/<option value="fawry[A-Za-z]*">[^<]*<\/option>/g, ''); if (keep) $('purPaySrc').value = keep; }
-    if ($('trFrom')) $('trFrom').innerHTML = opts;
-    const supOpts = (STATE.suppliers || []).filter(x => x.remainingDebt > 0).map(x => `<option value="SUPPLIER:${esc(x.id)}">🏢 سداد مورد: ${esc(x.name)} [متبقي ${x.remainingDebt}]</option>`).join('');
-    if ($('trTo')) { $('trTo').innerHTML = opts + supOpts; if ($('trTo').options.length > 1) $('trTo').selectedIndex = 1; }
-    toggleTrOther();
-  }
-  function trBalOf_(v) { const B = STATE.cashBal || {}, f = n => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); if (!v) return null; if (v === 'CUSTOM') return { txt: 'حساب خارجي، مفيش رصيد', n: null }; if (v === 'drawer') return B.drawer == null ? null : { txt: B.drawer, n: Number(B.drawer), lbl: 'رصيد الدرج' }; if (v === 'physicalCash') return B.phys == null ? null : { n: Number(B.phys), lbl: 'رصيد الكاش' }; if (v === 'fawryMachineCash') return B.fm == null ? null : { n: Number(B.fm), lbl: 'رصيد فلوس المكنة' }; if (v === 'fawryMainBalance') return B.fmain == null ? null : { n: Number(B.fmain), lbl: 'رصيد فوري الأساسي' }; if (v === 'fawryAirtime') return B.fair == null ? null : { n: Number(B.fair), lbl: 'رصيد الهواء' }; if (v.indexOf('WALLET:') === 0) { const id = v.slice(7), w = (B.w && B.w[id] != null) ? B.w[id] : ((STATE.dynamicWallets || []).find(x => x.id === id) || {}).balance; return w == null ? null : { n: Number(w), lbl: 'رصيد المحفظة' }; } if (v.indexOf('SUPPLIER:') === 0) { const s = (STATE.suppliers || []).find(x => 'SUPPLIER:' + x.id === v); return s ? { n: Number(s.remainingDebt), lbl: 'المتبقي على المورد', debt: true } : null; } return null; }
-  function trShowBal_() { const amt = numAr(($('trAmt') || {}).value || 0); [['trFrom', 'trFromBal', -1], ['trTo', 'trToBal', 1]].forEach(([s, d, sign]) => { const el = $(d); if (!el || !$(s)) return; const r = trBalOf_($(s).value); if (!r) { el.innerHTML = ''; return; } if (r.n == null) { el.innerHTML = '<span style="color:var(--muted);">' + r.txt + '</span>'; return; } const f = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); let h = r.lbl + ' دلوقتي: <b style="color:var(--gold);">' + f(r.n) + ' ج.م</b>'; if (amt > 0) { const after = r.debt ? r.n - amt : r.n + sign * amt, bad = !r.debt && sign < 0 && after < 0; h += ' | بعد التحويل: <b style="color:' + (bad ? 'var(--danger)' : 'var(--success)') + ';">' + f(after) + ' ج.م</b>' + (bad ? ' ⚠️ الرصيد مش كفاية' : ''); } el.innerHTML = h; }); }
-  async function trRefreshBal_() { const r = await runServerQuiet('getCashDashboardData', STATE.password); if (!r || !r.success) return; const w = {}; ((r.wallets && r.wallets.list) || []).forEach(x => { w[x.id] = Number(x.balance); }); STATE.cashBal = { drawer: r.drawerBalance != null ? r.drawerBalance : (STATE.shift || {}).drawerCash, phys: r.wallets.physicalCash, fm: r.fawry.machineCash, fmain: r.fawry.mainBalance, fair: r.fawry.airtime, w: w }; trShowBal_(); }
-  async function loadEntries_() { const el = $('edList'); if (!el || !STATE.isMaster) return; if ($('edDate') && !$('edDate').value) { const d = new Date(Date.now() - 86400000 + 2 * 3600000); $('edDate').value = d.toISOString().slice(0, 10); } const r = await runServerQuiet('getRecentEntriesData', STATE.password); if (!r || !r.success) { el.textContent = 'تعذر التحميل'; return; } STATE.edList = r.list; const f = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); el.innerHTML = r.list.map((m, ix) => '<div style="border-bottom:1px solid #334155;padding:6px 0;display:flex;justify-content:space-between;gap:6px;align-items:center;"><span style="font-size:12px;"><b>' + esc(m.type) + '</b> ' + esc(m.customer) + '<br><small style="color:var(--muted);">' + esc(m.date) + ' | ' + esc(m.wallet) + ' | ' + f(m.amount) + ' ج.م' + (m.rows > 1 ? ' (' + m.rows + ' سطر)' : '') + '</small></span><button class="btn btn-sm btn-gold" onclick="doChangeEntryDate_(' + ix + ')">نقل لليوم ده</button></div>').join('') || 'لا يوجد'; }
-  async function doChangeEntryDate_(ix) { const m = (STATE.edList || [])[ix], nd = ($('edDate') || {}).value; if (!m) return; if (!nd) return toast('اختار التاريخ الجديد الأول', true); if (!confirm('نقل القيد (' + m.type + ' ' + m.customer + ' ' + m.amount + ' ج.م) من ' + m.date + ' إلى ' + nd + ' 23:59 ؟\nالمبلغ ما بيتغيرش، والتغيير بيتسجل في سجل الإدارة.')) return; showLoader('جاري نقل التاريخ...'); const r = await runServer('changeEntryDate', m.id, nd, STATE.password); hideLoader(); if (srvFail_(r, 'خطأ')) return; toast('تم نقل القيد' + ((r.opening && r.opening.length) ? ' | ' + r.opening.join(' ; ') : '')); loadEntries_(); loadCashDashboard(); loadSalesData(true); }
-  function toggleTrOther() {
-    [['trFrom', 'trFromOther'], ['trTo', 'trToOther']].forEach(([s, i]) => { if ($(s) && $(i)) $(i).style.display = $(s).value === 'CUSTOM' ? 'block' : 'none'; });
-    trShowBal_();
-  }
-
-  function fawryLive_() {
-    const g = id => { const v = Number(String(($(id) || {}).value || '').replace(/[^0-9.\-]/g, '')); return isFinite(v) ? v : 0; };
-    const tot = Number((g('fawryCash') + g('fawryAir') + g('fawryMain')).toFixed(2)), exp = Number((g('fawryCap') + (STATE.fawryNet || 0)).toFixed(2)), d = Number((tot - exp).toFixed(2)), b = $('fawryDiffBadge');
-    if ($('fawryTypedTotal')) $('fawryTypedTotal').innerText = tot.toFixed(2); if ($('fawryExpectedNow')) $('fawryExpectedNow').innerText = exp.toFixed(2);
-    if (b) { b.className = 'badge ' + (Math.abs(d) < 0.05 ? 'badge-ok' : (d > 0 ? 'badge-warn' : 'badge-err')); b.innerText = Math.abs(d) < 0.05 ? 'مطابق ✅' : (d > 0 ? 'زايد ' + d.toFixed(2) + ' ج.م' : 'ناقص ' + Math.abs(d).toFixed(2) + ' ج.م'); }
-  }
-  async function saveFawryAudit() { showLoader('جاري الحفظ...'); const r = await runServer('saveFawryAuditData', { fawryCash: $('fawryCash').value, fawryAir: $('fawryAir').value, fawryMain: $('fawryMain').value, fawryCap: $('fawryCap').value }, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { loadCashDashboard(); vch(r); } }
-  async function saveCashTol() { const r = await runServer('saveStoreSettings', { cashTolerance: $('cashTol').value }, STATE.password); toast(r.success ? 'تم حفظ الحد ✅' : r.message, !r.success); if (r.success) renderCashExpected(); }
   function numAr(v) { if (typeof v === 'number') return isFinite(v) ? v : 0; let t = String(v == null ? '' : v).replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 1632)).replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 1776)).replace(/\u066B|\u060C/g, '.').replace(/\u066C/g, '').replace(/,/g, '.').replace(/\s/g, ''); const n = parseFloat(t); return isFinite(n) ? n : 0; }
   function paintCashTiles() {
     const r = window.__cx, tb = $('cashTilesBox'); if (!r || !tb) return;
@@ -406,8 +244,59 @@
   }
   function smartSideToggle() { localStorage.setItem('smartSideOpen', localStorage.getItem('smartSideOpen') === '0' ? '1' : '0'); smartSideRender(); }
   let _hintT = null;
+  function custQInput(v) {
+    const q = String(v || '').trim(), isNum = /^[\d\s+\-]+$/.test(q), dg = q.replace(/\D/g, ''); STATE.custSel = false; const fl = $('posCustFields');
+    if (!q) { $('posCustPhone').value = ''; $('posCustName').value = ''; if (fl) fl.style.display = 'none'; const bx = $('posCustSug2'); if (bx) { bx.style.display = 'none'; bx.innerHTML = ''; } custHintSoon(); return; }
+    if (isNum) {
+      $('posCustPhone').value = dg.length >= 10 ? formatPhoneClient(q) : ''; if (fl) fl.style.display = 'none';
+      const ex = dg.length >= 11 ? custMatch_(q, 3).filter(c => formatPhoneClient(c.phone).replace(/\D/g, '') === formatPhoneClient(q).replace(/\D/g, '')) : [];
+      if (ex.length === 1) { selectSuggestedCustomer(ex[0].phone, ex[0].name, ex[0].points); return; }
+      suggestPosCustomersFrom(q, 'posCustSug2'); custHintSoon();
+      if (dg.length >= 11) { setTimeout(() => { if ($('posCustQ').value.trim() === q && !STATE.custSel && !custMatch_(q, 1).length) { if (fl) fl.style.display = 'flex'; $('posCustPhone').value = formatPhoneClient(q); const nm = $('posCustName'); if (nm && !nm.value.trim()) nm.focus(); } }, 900); }
+    } else {
+      $('posCustName').value = q; $('posCustPhone').value = ''; suggestPosCustomersFrom(q, 'posCustSug2');
+      setTimeout(() => { if ($('posCustQ').value.trim() === q && !STATE.custSel && nrmAr_(q).length >= 3 && !custMatch_(q, 1).length) { if (fl) fl.style.display = 'flex'; const bx = $('posCustSug2'); if (bx) { bx.style.display = 'none'; bx.innerHTML = ''; } } }, 700);
+    }
+  }
+  function custPhoneIn_() {
+    const ph = formatPhoneClient($('posCustPhone').value.trim()), dg = ph.replace(/\D/g, '');
+    if (dg.length >= 11) { const ex = custMatch_(ph, 3).filter(c => formatPhoneClient(c.phone).replace(/\D/g, '') === dg); if (ex.length === 1) { selectSuggestedCustomer(ex[0].phone, ex[0].name, ex[0].points); return; } }
+    custHintSoon();
+  }
+  function custAfterHint_(ph) {
+    const h = STATE.custHint; if (!h || formatPhoneClient($('posCustPhone').value.trim()) !== ph) return;
+    if (h.typedAlias && h.primary && h.primary !== ph) { const c = (STATE.customers || []).find(x => formatPhoneClient(x.phone) === formatPhoneClient(h.primary)); $('posCustPhone').value = h.primary; if (c) { $('posCustName').value = c.name; if ($('posCustQ')) $('posCustQ').value = c.name + ' (' + h.primary + ')'; } else if ($('posCustQ')) $('posCustQ').value = h.primary; STATE.custSel = true; if ($('posCustFields')) $('posCustFields').style.display = 'none'; toast('الرقم ده رقم تاني للعميل، فتحت ملفه الأساسي (' + h.primary + ')'); custHintSoon(); return; }
+    if (h.known) { STATE.custSel = true; if ($('posCustFields')) $('posCustFields').style.display = 'none'; try { const nf = $('posCustName'); if (nf && !nf.value.trim()) { const c = (STATE.customers || []).find(x => formatPhoneClient(x.phone) === ph); if (c) { nf.value = c.name; if ($('posCustQ') && document.activeElement !== $('posCustQ')) $('posCustQ').value = c.name + ' (' + ph + ')'; } } } catch (e) {} }
+    custCardLoad_(ph);
+  }
+  async function custMergeUi_() {
+    const p = formatPhoneClient($('posCustPhone').value.trim()); if (!p) return toast('اختار العميل الأساسي الأول', true);
+    const a0 = prompt('اكتب الرقم التاني اللي هيتربط بالعميل ده (' + p + ')'); if (!a0) return; const a = formatPhoneClient(a0.trim());
+    const pv = await runServer('custMergePreviewData', p, a, STATE.password); if (!pv || !pv.success) return toast((pv && pv.message) || 'تعذر المعاينة', true);
+    const msg = 'ربط ' + pv.alias.phone + (pv.alias.name ? ' (' + pv.alias.name + ')' : ' (مفيش ملف ليه)') + ' بـ ' + pv.primary.phone + ' (' + pv.primary.name + ')\n\nنقاط: ' + pv.primary.pts + ' + ' + pv.alias.pts + ' = ' + pv.afterPts + '\nمشتريات: ' + pv.primary.spent + ' + ' + pv.alias.spent + ' = ' + pv.afterSpent + '\nكوبونات هتتنقل: ' + pv.coupons + '\nفواتير الرقم التاني: ' + pv.invoices + ' (بتفضل زي ما هي)\nعلى الحساب: ' + pv.onAccount + ' • ملاحظات: ' + pv.notes + '\n\nمفيش حاجة بتتمسح، ومتاح فك الربط. تأكيد؟';
+    if (!confirm(msg)) return; const r = await runServer('custMergeData', p, a, STATE.password); toast((r && r.message) || 'تعذر الدمج', !(r && r.success));
+    if (r && r.success) { STATE.customers = (STATE.customers || []).filter(c => formatPhoneClient(c.phone) !== a); STATE.cMergeT = Date.now(); custHintSoon(); }
+  }
+  async function custUnmergeUi_(a) {
+    const p = formatPhoneClient($('posCustPhone').value.trim()); if (!p || !a) return; if (!confirm('فك ربط الرقم ' + a + ' عن ' + p + '؟ النقاط اللي اتنقلت وقت الدمج ترجع للرقم التاني.')) return;
+    const r = await runServer('custUnmergeData', p, a, STATE.password); toast((r && r.message) || 'تعذر الفك', !(r && r.success)); if (r && r.success) custHintSoon();
+  }
+  async function custCardLoad_(ph) {
+    const el = $('posCustCard'); if (!el) return; if (sqOffline_()) { el.innerHTML = ''; return; }
+    const r = await runServerQuiet('getCustSummaryData', ph, STATE.password); if (formatPhoneClient($('posCustPhone').value.trim()) !== ph) return;
+    if (!r || !r.success || !r.known) { el.innerHTML = ''; return; }
+    const N = x => Number(x || 0).toLocaleString('en-US'), alert_ = [];
+    if (r.onAccount > 0) alert_.push('⚠️ عليه <b>' + N(r.onAccount) + ' ج</b> على الحساب (' + r.onAccountCount + ')');
+    if (r.negPts < 0) alert_.push('⚠️ نقاطه بالسالب: <b>' + N(r.negPts) + '</b>');
+    if (r.lastNote) alert_.push('📝 ' + esc(r.lastNote.text) + ' <small>(' + esc(r.lastNote.by) + (r.lastNote.date ? ' ' + esc(r.lastNote.date) : '') + ')</small>' + (r.notesCount > 1 ? ' <small>+' + (r.notesCount - 1) + ' ملاحظة تانية تحت</small>' : ''));
+    if (r.custNote) alert_.push('🗒️ ' + esc(r.custNote));
+    const al = alert_.length ? '<div style="background:rgba(239,68,68,.15);border:1px solid #ef4444;color:#fecaca;padding:6px 8px;border-radius:8px;margin-bottom:6px;font-size:12px;line-height:1.8;">' + alert_.join('<br>') + '</div>' : '';
+    const cd = r.card ? ' • 🎫 كارت ' + esc(r.card.code || '') + (r.card.st && r.card.st !== 'active' ? ' (' + esc(r.card.st) + ')' : '') : '';
+    el.innerHTML = al + '<div style="background:var(--surface-2);padding:6px 8px;border-radius:8px;margin-bottom:6px;font-size:12px;line-height:1.9;">🛒 <b>' + r.purchases + '</b> فاتورة • صافي <b>' + N(r.net) + '</b> ج • ↩️ مرتجع <b>' + r.returnsInvoices + '</b>' + (r.returnsValue > 0 ? ' (' + N(r.returnsValue) + ' ج)' : '') + ' • ⭐ نقاط <b>' + N(r.pts) + '</b>' + (r.lastDays >= 0 ? ' • 🕒 آخر شراء ' + (r.lastDays === 0 ? 'النهارده' : 'من ' + r.lastDays + ' يوم') : '') + '<br>🎟️ كوبونات سارية <b>' + r.couponsActive + '</b> • مستخدمة <b>' + r.couponsUsed + '</b>' + (r.giftsActive ? ' • 🎁 هدايا سارية <b>' + r.giftsActive + '</b>' : '') + cd + (r.aliases && r.aliases.length ? ' • 📱 أرقام تانية: ' + r.aliases.map(esc).join(', ') : '') + '<span id="posCustArch"></span>' + (STATE.isMaster ? '<br><button type="button" class="btn btn-sm" onclick="custMergeUi_()">🔗 ربط رقم تاني</button>' + (r.aliases || []).map(x => ' <button type="button" class="btn btn-sm" onclick="custUnmergeUi_(\'' + jsAttr(x) + '\')">↩️ فك ' + esc(x) + '</button>').join('') : '') + '</div>';
+    const a = await runServerQuiet('getCustSummaryArchiveData', ph, STATE.password); const ae = $('posCustArch'); if (ae && a && a.success && a.lines > 0 && formatPhoneClient($('posCustPhone').value.trim()) === ph) ae.innerHTML = '<br>🗄️ أرشيف قديم: <b>' + a.lines + '</b> قطعة • <b>' + N(a.amount) + '</b> ج' + (a.last ? ' • آخر ' + esc(String(a.last).slice(0, 10)) : '');
+  }
   function custFileRender_() { const el = $('posCustFile'); if (!el) return; const h = STATE.custHint; if (!h || $('posGuestCheck').checked) { el.innerHTML = ''; return; } const nm = ($('posCustName') && $('posCustName').value || '').trim(); const iv_ = h.inv ? '<div style="background:var(--surface-2);padding:6px 8px;border-radius:8px;margin-bottom:6px;">🎫 <b>عضو بكارت دعوة</b> ' + esc(h.inv.code) + (h.inv.name ? ' • ' + esc(h.inv.name) : '') + (h.inv.byName ? '<br>مدعو من: ' + esc(h.inv.byName) + ' (' + esc(h.inv.byCode) + ')' : '') + '<br>سجّل: ' + esc(h.inv.joined) + (h.inv.st && h.inv.st !== 'active' ? ' • الكارت: ' + esc(h.inv.st) : '') + '</div>' : ''; el.innerHTML = iv_ + (h.firstTime ? '<div style="background:var(--surface-2);padding:6px 8px;border-radius:8px;margin-bottom:6px;">🆕 ' + (h.inv ? 'أول فاتورة، مفيش مشتريات قبل كده' : 'عميل جديد، مفيش مشتريات قبل كده') + '</div>' : '<div style="background:var(--surface-2);padding:6px 8px;border-radius:8px;margin-bottom:6px;"><b>📁 ملف العميل' + (nm ? ': ' + esc(nm) : '') + '</b><br>' + esc(h.tier || '') + ' • مشتريات ' + Number(h.spent || 0).toLocaleString('en-US') + ' ج • ' + (h.visits || 0) + ' فاتورة • نقاط ' + (h.pts || 0) + '<br><span onclick="openCustomer360(formatPhoneClient($(\'posCustPhone\').value.trim()), $(\'posCustName\').value.trim(), true)" style="cursor:pointer;text-decoration:underline;color:var(--gold);">📜 آخر شراء: ' + (h.lastDays >= 0 ? (h.lastDays === 0 ? 'النهارده' : 'من ' + h.lastDays + ' يوم') : '-') + ' (اضغط لسجل العميل)</span>' + '<span id="posOaChip"></span>' + (h.coupons && h.coupons.length ? ' • كوبونات: ' + h.coupons.map(k => '<span style="cursor:pointer;text-decoration:underline;color:var(--gold);" onclick="applyCouponCode_(\'' + jsAttr(String(k.code)) + '\')">' + esc(k.code) + ' ' + k.pct + '%</span>').join(', ') : '') + (Number(h.pts || 0) >= Number((STATE.settings && STATE.settings.waPtsThreshold) || 25) ? '<br><button class="btn btn-sm btn-success" onclick="custPtsWA()">💬 رسالة هدية النقاط</button>' : '') + '</div>'); try { oaChip_(formatPhoneClient($('posCustPhone').value.trim())); } catch (e) {} }
-  function custHintSoon() { clearTimeout(_hintT); _hintT = setTimeout(async () => { const ph = formatPhoneClient($('posCustPhone').value.trim()); if (!ph || ph.replace(/\D/g, '').length < 10) { cpnSugLoad_(''); STATE.custHint = null; if ($('posCustNotes')) $('posCustNotes').innerHTML = ''; custFileRender_(); smartSideRender(); return tbTick(); } renderCustNotes_('posCustNotes', ph, ''); cpnSugLoad_(ph); const r = await runServer('getCustomerHint', ph, STATE.password); STATE.custHint = (r && r.success) ? r : null; try { const nf_ = $('posCustName'); if (STATE.custHint && STATE.custHint.inv && STATE.custHint.inv.name && nf_ && !nf_.value.trim()) nf_.value = STATE.custHint.inv.name; } catch (e) {} custFileRender_(); smartSideRender(); tbTick(); }, 600); }
+  function custHintSoon() { clearTimeout(_hintT); _hintT = setTimeout(async () => { const ph = formatPhoneClient($('posCustPhone').value.trim()); if (!ph || ph.replace(/\D/g, '').length < 10) { cpnSugLoad_(''); STATE.custHint = null; if ($('posCustNotes')) $('posCustNotes').innerHTML = ''; if ($('posCustCard')) $('posCustCard').innerHTML = ''; custFileRender_(); smartSideRender(); return tbTick(); } renderCustNotes_('posCustNotes', ph, ''); cpnSugLoad_(ph); const r = await runServer('getCustomerHint', ph, STATE.password); STATE.custHint = (r && r.success) ? r : null; try { custAfterHint_(ph); } catch (e) {} try { const nf_ = $('posCustName'); if (STATE.custHint && STATE.custHint.inv && STATE.custHint.inv.name && nf_ && !nf_.value.trim()) nf_.value = STATE.custHint.inv.name; } catch (e) {} custFileRender_(); smartSideRender(); tbTick(); }, 600); }
   function applyFirstDiscount() { const h = STATE.custHint; if (!h || !h.firstTime) return; applyPct(h.discountPct, ''); }
   function cartPreTotal_() { let t = 0; (STATE.cart || []).forEach(x => { const p = Number(x.price) || 0; t += (p - Math.min(p, Math.max(0, Number(x.discount) || 0))) * Math.max(1, parseInt(x.qty, 10) || 1); }); return Math.round(t * 100) / 100; }
   function applyAmt(amt, coupon) {
