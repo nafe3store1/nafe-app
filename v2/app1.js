@@ -58,6 +58,7 @@
   }
 
   function runServerQuiet(fn, ...args) { return new Promise(res => { google.script.run.withSuccessHandler(res).withFailureHandler(() => res(null))[fn](...args, STATE.password || ''); }); }
+  function srvFail_(r, d) { if (r && r.success) return false; toast((r && r.message) || d || 'خطأ', true); return true; }
   function runServer(fn, ...args) {
     return new Promise((res, rej) => google.script.run.withSuccessHandler(res).withFailureHandler(e => { hideLoader(); if (e && e.offline) { const nw = Date.now(); if (nw - (window.__offToastAt || 0) > 8000) { window.__offToastAt = nw; toast(e.message, true); } } else toast((e && e.message) || 'خطأ في الاتصال', true); rej(e); })[fn](...args, STATE.password || ''));
   }
@@ -394,15 +395,16 @@
   }
   function renderCart() { if (STATE.cpnPend && STATE.couponUsed && STATE.cpnSimple && STATE.cart.length && cpnSig_() !== STATE.cpnSig) cpnLocal_(); setTimeout(offersSoon, 0);
     let gross = 0;
-    const cpnRow_ = STATE.couponUsed ? '<tr><td colspan="6" style="background:rgba(34,197,94,.12);color:#22c55e;font-weight:700;">🎟️ كوبون ' + esc(String(STATE.couponUsed)) + (STATE.cpnPct ? ' • خصم ' + STATE.cpnPct + '% بيتحسب تلقائي على كل صنف' : '') + ' <button class="btn btn-sm btn-danger" style="margin-inline-start:8px;" onclick="removeCoupon_()">✖ إزالة الكوبون</button></td></tr>' : '';
-    $('cartTableBody').innerHTML = cpnRow_ + STATE.cart.map((it, i) => {
-      if (it.isGift) return '<tr style="background:rgba(245,158,11,.12);"><td>' + esc(it.name) + ' <small style="color:var(--gold);"> ' + (it.giftOffer ? 'هدية من عرض (التكلفة مصاريف عروض)' : 'هدية بالكوبون (التكلفة مصاريف عروض)') + '</small></td><td>0</td><td>' + it.qty + '</td><td>-</td><td style="font-weight:700;color:var(--success);">0.00</td><td>' + (it.giftOffer ? '<button class="btn btn-sm btn-danger" onclick="removeGiftOffer_(' + i + ')">✕</button>' : '') + '</td></tr>';
+    const gcp_ = STATE.cart.some(x => x.isGift && !x.giftOffer); if (gcp_) STATE.cart = STATE.cart.filter(x => !(x.isGift && !x.giftOffer)).concat(STATE.cart.filter(x => x.isGift && !x.giftOffer));
+    const cpnRow_ = STATE.couponUsed && !gcp_ ? '<tr><td colspan="6" style="background:rgba(34,197,94,.12);color:#22c55e;font-weight:700;">🎟️ كوبون ' + esc(String(STATE.couponUsed)) + (STATE.cpnPct ? ' • خصم ' + STATE.cpnPct + '% بيتحسب تلقائي على كل صنف' : '') + ' <button class="btn btn-sm btn-danger" style="margin-inline-start:8px;" onclick="removeCoupon_()">✖ إزالة الكوبون</button></td></tr>' : '';
+    $('cartTableBody').innerHTML = STATE.cart.map((it, i) => {
+      if (it.isGift) return '<tr style="background:rgba(245,158,11,.12);"><td>' + esc(it.name) + ' <small style="color:var(--gold);"> ' + (it.giftOffer ? 'هدية من عرض (التكلفة مصاريف عروض)' : 'هدية بالكوبون (التكلفة مصاريف عروض)') + '</small></td><td>0</td><td>' + it.qty + '</td><td>-</td><td style="font-weight:700;color:var(--success);">0.00</td><td>' + (it.giftOffer ? '<button class="btn btn-sm btn-danger" onclick="removeGiftOffer_(' + i + ')">✕</button>' : '<button class="btn btn-sm btn-danger" onclick="removeGiftCpn_(' + i + ')">✕</button>') + '</td></tr>';
       if (it.price > 0 && it.discount > it.price) it.discount = it.price;
       const tot = (it.price < 0 ? it.price : Math.max(0, it.price - (it.discount || 0))) * it.qty;
       gross += tot;
       const fp_ = it.isCustom ? null : STATE.products.find(z => z.code === it.code), fl_ = fp_ ? Number(fp_.floor) || 0 : 0, un_ = it.price > 0 ? it.price - Math.min(it.price, Math.max(0, it.discount || 0)) : 0, low_ = fl_ > 0 && it.price > 0 && un_ < fl_, lw_ = low_ ? '<br><small style="color:var(--danger);">' + (STATE.isMaster ? '⚠️ تحت الحد (' + fl_ + ' ج). تقدر تكمل كأدمن' : '⛔ تحت الحد المسموح (' + fl_ + ' ج): هيتحفظ طلب موافقة') + '</small>' : '';
       return `<tr><td>${esc(it.name)}${lw_}${it.offer && it.discount > 0 ? ' <small style="color:var(--gold);">🔥 سعر عرض</small>' : ''}</td><td>${it.price}</td><td><input type="number" value="${it.qty}" min="1" ${it.maxStock ? `max="${it.maxStock}"` : ''} style="width:50px;padding:4px;" onchange="updateCartItem(${i},'qty',this.value)"></td><td>${it.price < 0 ? '-' : `<input type="number" value="${it.discount}" min="0" max="${it.price}" style="width:55px;padding:4px;" onchange="updateCartItem(${i},'discount',this.value)">`}</td><td style="font-weight:700;color:${tot < 0 ? 'var(--danger)' : 'var(--success)'};">${tot.toFixed(2)}</td><td><button class="btn btn-sm btn-danger" onclick="STATE.cart.splice(${i},1);renderCart();">✕</button></td></tr>`;
-    }).join('');
+    }).join('') + cpnRow_;
 
     const isG = $('posGuestCheck').checked, rate = Math.max(0.01, Number(STATE.settings.pointsRedeemRate || 1));
     let pts = isG ? 0 : Math.max(0, parseFloat($('posRedeemPts')?.value) || 0), ptsCapMsg = '';
@@ -433,6 +435,7 @@
     else if (f === 'discount') { if (it.price > 0 && n > it.price) { toast(`⚠️ أقصى خصم مسموح هو ثمن المنتج (${it.price} ج.م)!`, true); it.discount = it.price; } else it.discount = it.price > 0 ? Math.max(0, n) : 0; }
     renderCart();
   }
+  function removeGiftCpn_(i) { STATE.cart.splice(i, 1); const g_ = STATE.cart.filter(x => x.isGift && !x.giftOffer && x.giftCpn); if (g_.length) { STATE.couponUsed = g_[g_.length - 1].giftCpn; STATE.cpnSig = cpnSig_(); STATE.cpnVSig = STATE.cpnSig; renderCart(); toast('اتشالت الهدية من الفاتورة'); } else removeCoupon_(); }
   function removeCoupon_() { if (!STATE.couponUsed) return; STATE.cart = STATE.cart.filter(it => !(it.isGift && !it.giftOffer)); STATE.cart.forEach(it => { it.discount = Math.max(0, (it.discount || 0) - (it.cpnD || 0)); it.cpnD = 0; }); STATE.couponUsed = ''; STATE.cpnPct = 0; STATE.cpnPend = false; STATE.cpnSimple = false; STATE.cpnSig = ''; STATE.cpnVSig = ''; STATE.cpnCap = 0; STATE.cpnMin = 0; STATE.cpnMsg = ''; if ($('posCouponCode')) $('posCouponCode').value = ''; renderCart(); toast('اتشال الكوبون من الفاتورة'); }
   function clearCart() { STATE.cart = []; STATE.oaPay = ''; STATE.couponUsed = ''; STATE.cpnPct = 0; STATE.cpnPend = false; STATE.cpnSimple = false; STATE.cpnSig = ''; STATE.cpnVSig = ''; if ($('posCouponCode')) $('posCouponCode').value = ''; if ($('posGift')) $('posGift').checked = false; if ($('posGiftOpen')) $('posGiftOpen').checked = false; renderCart(); }
   function toggleGuestFields() { $('posCustomerBox').style.display = $('posGuestCheck').checked ? 'none' : 'block'; if ($('posGuestCheck').checked) STATE.selectedCustPoints = 0; renderCart(); }
@@ -520,7 +523,7 @@
   }
   async function oaOpen(ph) {
     if (oaOff_()) return; showLoader('جاري التحميل...'); const r = await runServerQuiet('onAcctListData', ph || '', false, STATE.password); const sm = STATE.isMaster ? await runServerQuiet('onAcctSummaryData', STATE.password) : null; hideLoader();
-    if (!r || !r.success) return toast((r && r.message) || 'تعذر التحميل', true); STATE._oaList = r.list || [];
+    if (srvFail_(r, 'تعذر التحميل')) return; STATE._oaList = r.list || [];
     const L = STATE._oaList, ex = x => x.items.map(i => esc(i.name) + ' ×' + i.qty).join('، ');
     const head = sm && sm.success ? '<div style="background:var(--bg);padding:8px 10px;border-radius:8px;margin-bottom:8px;font-size:13px;">📥 لينا عند العملاء: <b style="color:var(--gold);">' + sm.owedToUs + ' ج</b> (' + sm.openCount + (sm.older ? '، منهم ' + sm.older + ' أقدم من أسبوع ⚠️' : '') + ')<br>📤 علينا للموردين: <b>' + sm.weOwe + ' ج</b></div>' : '';
     const rows = L.map((x, k) => '<div style="background:var(--surface-2);padding:8px;border-radius:8px;margin-bottom:6px;"><div style="display:flex;justify-content:space-between;gap:6px;"><b>' + esc(x.name || x.phone) + (x.kind === 'employee' ? ' 👤موظف' : '') + '</b><b style="color:var(--gold);">' + x.total + ' ج</b></div><div style="font-size:12px;opacity:.8;">' + esc(x.phone) + ' • ' + esc(x.ts) + ' • ' + esc(x.by) + '</div><div style="font-size:12px;">' + ex(x) + '</div><div class="flex-gap" style="margin-top:6px;flex-wrap:wrap;"><button class="btn btn-sm btn-success" onclick="oaPay(' + k + ')">💳 تم الدفع</button>' + (STATE.isMaster && x.kind === 'employee' ? '<button class="btn btn-sm btn-primary" onclick="oaSalary(' + k + ')">💼 خصم من الراتب</button>' : '') + '<button class="btn btn-sm" onclick="oaWA(' + k + ')">💬 تذكير</button><button class="btn btn-sm btn-danger" onclick="oaCancel(' + k + ')">إلغاء</button></div></div>').join('') || '<p style="color:var(--muted);">مفيش حاجة على الحساب دلوقتي ✅</p>';
@@ -595,10 +598,10 @@
   function nxtClose() { const el = document.getElementById('nxtChip'); if (el) { clearTimeout(el._t); el.remove(); } }
   async function nxtIssue() {
     const el = document.getElementById('nxtChip'); if (!el) return; const inv = el._inv, m = el._m || {}; nxtClose();
-    const r = await runServer('issueNextCouponData', inv, '', '', STATE.password); if (!r || !r.success) return toast((r && r.message) || 'خطأ', true);
+    const r = await runServer('issueNextCouponData', inv, '', '', STATE.password); if (srvFail_(r, 'خطأ')) return;
     giftSet_(inv, { nx: 1, code: r.code, pct: r.pct || 0, cap: r.cap || 0, amt: r.amt, use: r.use || 0, expiry: r.expiry, store: r.store || '', owner: r.owner || '' }); try { if (STATE.currentReceiptData && STATE.currentReceiptData.invoiceId === inv && $('rcptPreviewImg')) renderReceiptCanvas(); } catch (e) {}
     const cv = buildCouponCanvas({ code: r.code, pct: r.pct || 0, cap: r.cap || 0, amt: r.amt || 0, use: r.use || 0, expiry: r.expiry, store: r.store || '', owner: r.owner || '' }), u = cv.toDataURL('image/png'); cv.width = cv.height = 0; STATE.nxtLast = { code: r.code, amt: r.cap || r.amt, expiry: r.expiry, url: u, ph: m.ph || '' };
-    const wa = m.ph && m.ph !== '-' ? 'https://wa.me/' + String(m.ph).replace(/\D/g, '').replace(/^0/, '20') + '?text=' + encodeURIComponent((r.cap > 0 ? '🎁 كوبون خصم ' + r.pct + '% يصل إلى ' + r.cap + ' جنيه على فاتورتك الجاية. الكود: ' : r.pct > 0 ? '🎁 خصم ' + r.pct + '% على فاتورتك الجاية. الكود: ' : '🎁 كوبون خصم ' + r.amt + ' جنيه على فاتورتك الجاية. الكود: ') + r.code + ' (صالح لحد ' + r.expiry + ')') : '';
+    const wa = m.ph && m.ph !== '-' ? waLink_(m.ph, (r.cap > 0 ? '🎁 كوبون خصم ' + r.pct + '% يصل إلى ' + r.cap + ' جنيه على فاتورتك الجاية. الكود: ' : r.pct > 0 ? '🎁 خصم ' + r.pct + '% على فاتورتك الجاية. الكود: ' : '🎁 كوبون خصم ' + r.amt + ' جنيه على فاتورتك الجاية. الكود: ') + r.code + ' (صالح لحد ' + r.expiry + ')') : '';
     openModal('🎁 كوبون الزيارة الجاية' + (r.existing ? ' (اتعمل قبل كده)' : ''), '<img src="' + u + '" alt="coupon" style="width:100%;max-width:440px;display:block;margin:0 auto;background:#fff;border-radius:6px;-webkit-touch-callout:default;"><div style="text-align:center;font-size:12px;margin:6px 0;">اضغط مطوّلاً على الكوبون واختار حفظ الصورة. الكوبون لأي حد معاه (مش مربوط برقم).</div><div class="flex-gap" style="justify-content:center;flex-wrap:wrap;"><button class="btn btn-sm" onclick="nxtSave()">🖼️ تحميل</button><button class="btn btn-sm" onclick="nxtPrint()">🖨️ طباعة</button>' + (wa ? '<a class="btn btn-sm btn-success" href="' + wa + '" target="_blank" rel="noopener">📲 واتساب</a>' : '') + '</div>');
   }
   (function () { const o = renderCart; renderCart = function () { const r = o.apply(this, arguments); try { giftRowUpd_(); } catch (e) {} return r; }; })();
@@ -621,7 +624,7 @@
     if (d) { try {
       if (!d.blob) { const r0 = await runServer('getInvoiceImageData', d.inv, STATE.password); if (r0 && r0.success) { const cv0 = buildReceiptCanvasElement(r0); if (cv0) { d.blob = await new Promise(r => cv0.toBlob(r, 'image/png')); cv0.width = cv0.height = 0; } } }
       if (d.blob && navigator.clipboard && window.ClipboardItem) {
-        try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': d.blob })]); toast('اتنسخت صورة الفاتورة ✅ الصقها في شات العميل'); if (d.uTxt) { window.open(d.uTxt, '_blank'); } waInvClose(); return; } catch (_) {}
+        try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': d.blob })]); toast('اتنسخت صورة الفاتورة ✅ الصقها في شات العميل'); if (d.uTxt) { window.open(d.uTxt, '_blank'); } waInvClose(); return; } catch (_) { if (d.uTxt) { window.open(d.uTxt, '_blank'); waInvClose(); return; } }
       }
       if (d.blob && navigator.canShare && navigator.canShare({ files: [new File([d.blob], 'receipt.png', { type: 'image/png' })] })) {
         try { await navigator.share({ files: [new File([d.blob], d.inv + '.png', { type: 'image/png' })], title: d.inv, text: d.msg }); waInvClose(); return; } catch (_) { return; }
@@ -792,6 +795,8 @@
     const inv = STATE.currentReceiptData; if (!inv) return;
     const sName = (inv.storeSettings || STATE.settings).storeName || 'المتجر'; let od = null; try { const r0 = await runServer('getInvoiceImageData', inv.invoiceId, STATE.password); if (r0 && r0.success) od = r0; } catch (_) {} const cv = buildReceiptCanvasElement(od), onl = od && od.url ? od.url : (inv._qrUrl || '');
     const blob = cv ? await new Promise(r => cv.toBlob(r, 'image/png')) : null; if (cv) cv.width = cv.height = 0;
+    const u0_ = waLink_(inv.customerPhone, 'x');
+    if (u0_) { let cb_ = false; try { if (blob && navigator.clipboard && window.ClipboardItem) { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); cb_ = true; toast('تم نسخ صورة الإيصال! الصقها في شات العميل 📋✅'); } } catch (_) {} window.open(waLink_(inv.customerPhone, 'أهلاً بك يا ' + (inv.customerName || '') + ' 🌟 شكراً لزيارتك ' + sName + '. إجمالي فاتورتك ' + Number(inv.netPaid).toFixed(2) + ' ج.م (' + inv.invoiceId + ')' + (!cb_ && onl ? '\n' + onl : '')), '_blank'); return; }
     if (blob && navigator.canShare?.({ files: [new File([blob], 'receipt.png', { type: 'image/png' })] })) {
       try { await navigator.share({ files: [new File([blob], `${inv.invoiceId}.png`, { type: 'image/png' })], title: `فاتورة ${inv.invoiceId}`, text: `فاتورة من ${sName} - الإجمالي: ${Number(inv.netPaid).toFixed(2)} ج.م` }); return; } catch (_) {}
     }
@@ -877,7 +882,7 @@
 
   async function archivePreviewOpen() {
     showLoader('جاري حساب ما سيتم نقله...'); const r = await runServer('archivePreviewData', STATE.password); hideLoader();
-    if (!r || !r.success) return toast((r && r.message) || 'تعذر التحضير', true);
+    if (srvFail_(r, 'تعذر التحضير')) return;
     if (!r.removeCount) return openModal('📦 نقل للأرشيف', '<div style="padding:10px;">لا يوجد شيء للنقل. السجل الحالي يحتوي على الشهر الماضي والشهر الحالي فقط.</div>');
     const rowsH = r.months.map(m => '<tr><td><b>' + esc(m.month) + '</b></td><td>' + m.count + '</td><td>' + m.sum + '</td></tr>').join('');
     openModal('📦 نقل للأرشيف (معاينة فقط، لم يتغير شيء)', '<div style="font-size:13px;line-height:1.8;">سيتم نقل <b>' + r.removeCount + '</b> حركة من <b>' + r.months.length + '</b> شهر وإبقاء الشهر الماضي والحالي (من ' + esc(r.keepFrom) + ').<table style="margin:8px 0;"><thead><tr><th>الشهر</th><th>الحركات</th><th>الصافي</th></tr></thead><tbody>' + rowsH + '</tbody></table>رصيد الدرج الآن: <b>' + r.drawer + '</b> ج.م (لن يتغير).<br>حركات العمولات (' + r.keptCommissionRows + ') تبقى في السجل.<br>الخطوات: نسخة احتياطية، نسخ للأرشيف، تحقق، ثم حذف من السجل، ثم تحقق من الأرصدة.</div><button class="btn btn-danger" style="width:100%;margin-top:10px;" onclick="archiveRunConfirm()">✅ تأكيد النقل</button>');
@@ -891,7 +896,7 @@
   }
   async function openArchiveMonth(tab) {
     showLoader('جاري فتح الأرشيف...'); const r = await runServer('getArchiveMonthData', tab, STATE.password); hideLoader();
-    if (!r || !r.success) return toast((r && r.message) || 'تعذر الفتح', true);
+    if (srvFail_(r, 'تعذر الفتح')) return;
     STATE._archRows = r.rows || [];
     openModal('🗄️ أرشيف ' + tab + ' (' + STATE._archRows.length + ' حركة)', '<input type="text" id="archSearch" placeholder="بحث بالصنف أو العميل أو الهاتف" oninput="renderArchiveRows()" style="margin-bottom:8px;"><div id="archTotals" style="font-size:12px;color:var(--gold);margin-bottom:8px;"></div><div class="table-wrap" style="max-height:380px;overflow-y:auto;"><table><thead><tr><th>التاريخ</th><th>الصنف / البيان</th><th>العميل</th><th>المبلغ</th><th>النوع</th></tr></thead><tbody id="archRowsBody"></tbody></table></div>');
     renderArchiveRows();
@@ -923,7 +928,7 @@
     showLoader('جاري تجهيز السند...'); const r = await runServer(STATE.incArch === true ? 'getVoucherData' : 'getVoucherDataMain', id, STATE.password); hideLoader();
     if (!r || !r.success) return toast(((r && r.message) || 'تعذر فتح السند') + (STATE.incArch === true ? '' : ' (الأرشيف مش متضمّن: علّم تضمين الأرشيف للبحث فيه)'), true);
     const cv = buildVoucherCanvas(r.v, r.s), url = cv.toDataURL('image/png'); STATE.curVoucher = { v: r.v, url: url, canvas: cv };
-    openModal('🧾 ' + r.v.title + ' - ' + r.v.id, `<img src="${url}" style="width:100%;border:1px solid var(--border);border-radius:6px;background:#fff;"><div class="flex-gap" style="margin-top:10px;"><button class="btn btn-primary" style="flex:1;" onclick="downloadVoucher()">⬇️ تحميل</button><button class="btn btn-success" style="flex:1;" onclick="shareVoucher()">📤 إرسال</button>${/^(WLT|FWR)-/.test(r.v.id) ? '' : '<button class="btn" style="flex:1;" onclick="copyVoucherLink()">🔗 نسخ الرابط</button>'}</div>`);
+    openModal('🧾 ' + r.v.title + ' - ' + r.v.id, `<img src="${url}" style="width:100%;border:1px solid var(--border);border-radius:6px;background:#fff;"><div class="flex-gap" style="margin-top:10px;"><button class="btn btn-primary" style="flex:1;" onclick="downloadVoucher()">⬇️ تحميل</button><button class="btn btn-success" style="flex:1;" onclick="shareVoucher()">📤 إرسال</button>${!r.v.url || /^(WLT|FWR)-/.test(r.v.id) ? '' : '<button class="btn" style="flex:1;" onclick="copyVoucherLink()">🔗 نسخ الرابط</button>'}</div>`);
   }
   function downloadVoucher() { const c = STATE.curVoucher; if (!c) return; const a = document.createElement('a'); a.href = c.url; a.download = c.v.id + '.png'; document.body.appendChild(a); a.click(); document.body.removeChild(a); }
   function copyVoucherLink() { const c = STATE.curVoucher; if (!c) return; try { navigator.clipboard.writeText(c.v.url).then(() => toast('تم نسخ رابط السند ✅')); } catch (e) { prompt('انسخ الرابط', c.v.url); } }
@@ -931,7 +936,7 @@
     const c = STATE.curVoucher; if (!c) return;
     c.canvas.toBlob(b => {
       try { const f = new File([b], c.v.id + '.png', { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { navigator.share({ files: [f], title: c.v.title }); return; } } catch (e) {}
-      const WA = 'https:' + String.fromCharCode(47, 47) + 'wa.me/'; window.open(WA + '?text=' + encodeURIComponent(c.v.title + ' ' + c.v.id + ' - ' + c.v.url), '_blank');
+      const WA = 'https:' + String.fromCharCode(47, 47) + 'wa.me/'; window.open(WA + '?text=' + encodeURIComponent(c.v.title + ' ' + c.v.id + (c.v.url ? ' - ' + c.v.url : '')), '_blank');
     }, 'image/png');
   }
   async function openSingleInvoicePng(id) {
@@ -978,4 +983,5 @@
     const m = STATE.products.filter(p => String(p.name).toLowerCase().includes(q) || String(p.code).toLowerCase().includes(q)).slice(0, 8);
     if (!m.length) { box.style.display = 'none'; return; }
     box.innerHTML = m.map(p => `<div class="ac-item" onclick="prPick('${jsAttr(p.code)}')"><span>${esc(p.name)}</span><small style="color:var(--gold);">#${esc(p.code)} • مخزون ${p.stock || 0}</small></div>`).join(''); box.style.display = 'block';
-    }
+  }
+  
