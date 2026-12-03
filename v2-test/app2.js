@@ -218,6 +218,15 @@
       if (rs.success) { STATE.suppliers = null; loadCashDashboard(); loadSalesData(true); if (typeof vch === 'function') vch(rs); } return;
     }
     showLoader('جاري التحويل...'); const r = await runServer('transferCashFunds', { fromAcc: fromAcc, toAcc: toAcc, amount: $('trAmt').value, desc: $('trDesc').value }, STATE.user, STATE.password); hideLoader(); toast(r.message, !r.success); if (r.success) { loadCashDashboard(); loadSalesData(true); vch(r); setTimeout(trRefreshBal_, 1500); } }
+  async function addCommissionToCash() {
+    const amt = Number($('comCashAmt').value);
+    if (!amt) return toast('اكتب مبلغ العمولة', true);
+    if (!confirm((amt > 0 ? 'إضافة عمولة ' + amt : 'عكس عمولة ' + Math.abs(amt)) + ' ج للكاش؟')) return;
+    showLoader('جاري التسجيل...');
+    const r = await runServer('addCommissionToCash', amt, $('comCashNote').value, STATE.user);
+    hideLoader(); toast(r.message, !r.success);
+    if (r.success) { $('comCashAmt').value = ''; $('comCashNote').value = ''; try { vch(r); } catch (e) {} loadCashDashboard(); renderCashExpected(); }
+  }
   async function addCommission() { showLoader('جاري الإيداع...'); const r = await runServer('addCashCommission', $('comAddAmt').value, $('comAddNote').value, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { $('comAddAmt').value = ''; loadCashDashboard(); vch(r); } }
   async function withdrawCommission() { showLoader('جاري الصرف...'); const r = await runServer('withdrawCashCommission', $('comWithAmt').value, $('comWithDest').value, '', STATE.user, STATE.password); hideLoader(); toast(r.message, !r.success); if (r.success) { $('comWithAmt').value = ''; loadCashDashboard(); vch(r); } }
 
