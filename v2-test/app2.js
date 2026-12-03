@@ -303,7 +303,7 @@
   function renderSuppliersTable() {
     const ss = ($('supSort') || {}).value, ord = STATE.suppliers.map((s, i) => i);
     if (ss) ord.sort((a, b) => ss === 'asc' ? (STATE.suppliers[a].remainingDebt - STATE.suppliers[b].remainingDebt) : (STATE.suppliers[b].remainingDebt - STATE.suppliers[a].remainingDebt));
-    $('suppliersTableBody').innerHTML = ord.map(i => { const s = STATE.suppliers[i]; return `<tr><td><b>${esc(s.name)}</b></td><td>${esc(formatPhoneClient(s.phone))}</td><td>${s.totalDebt}</td><td style="color:var(--success);">${s.totalPaid}</td><td style="color:var(--danger);font-weight:700;">${s.remainingDebt}</td><td><div class="flex-gap"><button class="btn btn-sm btn-success" onclick="openPaySupplierModal(${i})">سداد</button><button class="btn btn-sm btn-gold" onclick="openAdjustSupplierModal(${i})">➕ تسوية</button><button class="btn btn-sm" onclick="openSupplierStatement(${i})">📄 كشف</button><button class="btn btn-sm" onclick="openEditSupplierModal(${i})">✏️ تعديل</button></div></td></tr>`; }).join('');
+    $('suppliersTableBody').innerHTML = ord.map(i => { const s = STATE.suppliers[i]; return `<tr><td><b>${esc(s.name)}</b></td><td>${esc(formatPhoneClient(s.phone))}</td><td>${s.totalDebt}</td><td style="color:var(--success);">${s.totalPaid}</td><td style="color:var(--danger);font-weight:700;">${s.remainingDebt}</td><td><div class="flex-gap"><button class="btn btn-sm btn-success" onclick="openPaySupplierModal(${i})">سداد</button><button class="btn btn-sm btn-gold" onclick="openAdjustSupplierModal(${i})">➕ تسوية</button><button class="btn btn-sm btn-primary" onclick="openOwnerMoveModal(${i})">💵 مالك</button><button class="btn btn-sm" onclick="openSupplierStatement(${i})">📄 كشف</button><button class="btn btn-sm" onclick="openEditSupplierModal(${i})">✏️ تعديل</button></div></td></tr>`; }).join('');
   }
   function suggestSuppliers(inpId, listId) {
     const q = ($(inpId).value || '').toLowerCase().trim(), box = $(listId); if (!q) { box.style.display = 'none'; return; }
@@ -884,6 +884,18 @@
   function openAdjustSupplierModal(idx) {
     const s = STATE.suppliers[idx]; if (!s) return;
     openModal('تسوية رصيد المورد: ' + s.name, '<div class="form-row"><label>المتبقي له الآن</label><input type="text" value="' + s.remainingDebt + ' ج.م" disabled></div><div class="form-row"><label>نوع التسوية (لا تمس الدرج أو المحافظ)</label><select id="adjSupKind"><option value="inc">زيادة رصيد المورد (دين إضافي بدون فاتورة)</option><option value="dec">تخفيض رصيد المورد (بدون دفع نقدي)</option></select></div><div class="form-row"><label>المبلغ</label><input type="number" id="adjSupAmt" min="0"></div><div class="form-row"><label>السبب (إجباري)</label><input type="text" id="adjSupNotes" placeholder="مثال: فرق حساب / بضاعة قديمة"></div><button class="btn btn-gold" style="width:100%;" onclick="confirmAdjustSupplier(\'' + jsAttr(s.id) + '\')">حفظ التسوية</button>');
+  }
+  function openOwnerMoveModal(idx) {
+    const s = STATE.suppliers[idx]; if (!s) return;
+    const opts = (STATE.dynamicWallets || []).map(w => `<option value="WALLET:${esc(w.id)}">📱 ${esc(w.name)}${w.number ? ` (${esc(w.number)})` : ''} - المتاح: ${w.balance} ج.م</option>`).join('');
+    openModal(`حركة المالك: ${s.name}`, `<div class="form-row"><label>المتبقي له الآن</label><input type="text" value="${s.remainingDebt} ج.م" disabled></div><div class="form-row"><label>نوع الحركة</label><select id="ownDir"><option value="in">إيداع: المالك حط فلوس جديدة في قسم (يزيد اللي له على المحل)</option><option value="out">سحب: المالك أخد فلوس من قسم (سداد، ينقص اللي له)</option></select></div><div class="form-row"><label>القسم</label><select id="ownSec"><option value="drawer">درج المبيعات</option><option value="physicalCash">فلوس الكاش (باليد)</option><option value="fawryMachineCash">فوري - فلوس المكنة</option><option value="fawryMainBalance">فوري - رصيد أساسي</option><option value="fawryAirtime">فوري - رصيد هواء</option>${opts}</select></div><div class="form-row"><label>المبلغ</label><input type="number" id="ownAmt" min="0"></div><div class="form-row"><label>البيان (إجباري)</label><input type="text" id="ownNote" placeholder="مثال: حطيت من جيبي"></div><div style="font-size:12px;color:var(--muted);margin-bottom:8px;">الحركة دي منفصلة تماما عن المرتبات. بتتسجل في السجل بسند وبتغير رصيد القسم ورصيد المالك مع بعض.</div><button class="btn btn-gold" style="width:100%;" onclick="confirmOwnerMove('${jsAttr(s.id)}')">تأكيد</button>`);
+  }
+  async function confirmOwnerMove(id) {
+    const dir = $('ownDir').value, sec = $('ownSec').value, amt = $('ownAmt').value, note = $('ownNote').value;
+    if (!(Number(amt) > 0)) return toast('اكتب المبلغ', true);
+    if (!confirm((dir === 'in' ? 'إيداع ' : 'سحب ') + amt + ' ج.م ' + (dir === 'in' ? 'في ' : 'من ') + $('ownSec').selectedOptions[0].text.split(' - ')[0] + ' ؟')) return;
+    showLoader('جاري الحفظ...'); const r = await runServer('ownerMoveData', id, dir, sec, amt, note); hideLoader(); toast(r.message, !r.success);
+    if (r.success) { closeModal(); loadSuppliers(); loadSalesData(true); loadCashDashboard(); vch(r); }
   }
   async function confirmAdjustSupplier(id) {
     const amt = $('adjSupAmt').value, kind = $('adjSupKind').value, note = $('adjSupNotes').value;
