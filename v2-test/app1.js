@@ -843,7 +843,7 @@
         <td>${esc(s.date)}<div><small style="color:var(--muted);">${esc(s.time)}</small></div></td>
         <td><span class="badge badge-warn">${esc(s.invoiceId || '-')}</span></td><td><div class="clamp">${esc(s.desc)}</div></td><td>${esc(s.customerName)}</td>
         <td style="font-weight:700;color:${s.price < 0 ? 'var(--danger)' : 'var(--success)'};">${s.price.toFixed(2)}</td><td>${s.drawerRunningTotal.toFixed(2)}</td>
-        <td class="flex-gap">${s.invoiceId?.startsWith('INV-') && s.price > 0 && !s.isReturned ? `<label style="font-size:12px;display:flex;align-items:center;gap:4px;"><input type="checkbox" ${STATE.nxtMap && STATE.nxtMap[s.invoiceId] ? 'checked disabled' : ''} ${STATE.nxtMap ? '' : 'disabled'} onchange="nxtTick('${jsAttr(s.invoiceId)}',this)"> 10% الفاتورة الجاية</label>` : ''}${s.invoiceId?.startsWith('INV-') ? `<button class="btn btn-sm btn-primary" onclick="openSingleInvoicePng('${jsAttr(s.invoiceId)}')">🧾 إيصال PNG</button>` : (/^[A-Z]{2,4}-[A-Za-z0-9\-]{3,40}$/.test(s.invoiceId || '') && !s.isOpeningRow && !s.isClosingRow ? `<button class="btn btn-sm btn-primary" onclick="openVoucher('${jsAttr(s.invoiceId)}')">🧾 سند PNG</button>` : '')}${(!s.isReturned && s.price > 0 && !s.isOpeningRow && !s.isClosingRow) ? `<button class="btn btn-sm btn-danger" onclick="doRefund(${s.rowIndex})">مرتجع ↩️</button>` : ''}</td>
+        <td class="flex-gap">${s.invoiceId?.startsWith('INV-') && s.price > 0 && !s.isReturned ? `<label style="font-size:12px;display:flex;align-items:center;gap:4px;"><input type="checkbox" ${STATE.nxtMap && STATE.nxtMap[s.invoiceId] ? 'checked disabled' : ''} ${STATE.nxtMap ? '' : 'disabled'} onchange="nxtTick('${jsAttr(s.invoiceId)}',this)"> 10% الفاتورة الجاية</label>` : ''}${s.invoiceId?.startsWith('INV-') ? `<button class="btn btn-sm btn-primary" onclick="openSingleInvoicePng('${jsAttr(s.invoiceId)}')">🧾 إيصال PNG</button>` : (/^[A-Z]{2,4}-[A-Za-z0-9\-]{3,40}$/.test(s.invoiceId || '') && !s.isOpeningRow && !s.isClosingRow ? `<button class="btn btn-sm btn-primary" onclick="openVoucher('${jsAttr(s.invoiceId)}')">🧾 سند PNG</button>` : '')}${(!s.isReturned && s.price > 0 && !s.isOpeningRow && !s.isClosingRow) ? `<button class="btn btn-sm btn-danger" onclick="doRefund(${s.rowIndex})">مرتجع ↩️</button>${s.invoiceId?.startsWith('INV-') ? `<button class="btn btn-sm btn-primary" onclick="openExchangeModal(${s.rowIndex})">🔄 استبدال</button>` : ''}` : ''}</td>
       </tr>`).join('');
   }
 
@@ -963,7 +963,45 @@
     if (!c) return openVoucher(id);
     showThermalPngModal(c.inv, c.inv.items);
   }
-  async function doRefund(idx) { if (!confirm('تأكيد إرجاع الصنف ورد قيمته من الدرج؟')) return; showLoader('جاري تسجيل المرتجع...'); const r = await runServer('refundSale', idx, STATE.password); STATE._invCache = {}; hideLoader(); toast(r.message, !r.success); if (r.success) { STATE.allSalesCache = null; loadSalesData(true); loadProducts(); loadCustomers(); vch(r); } }
+  function askOverride_(cb) {
+    openModal('⚠️ موافقة المدير مطلوبة', `<div style="font-size:13px;margin-bottom:10px;">الضمان خلص على الصنف ده. المرتجع أو الاستبدال بعد كده لازم موافقة المدير: باسورد المدير + سبب مكتوب، والاتنين بيتسجلوا في سجل الإدارة.</div><div class="form-row"><label>سبب الاسترجاع (مكتوب)</label><input type="text" id="ovReason" placeholder="مثال: العميل جاب الجهاز معطل بعد 40 يوم"></div><div class="form-row"><label>باسورد المدير</label><input type="password" id="ovPass" autocomplete="off"></div><button class="btn btn-gold w-100" onclick="ovGo_()">تأكيد بموافقة المدير</button>`);
+    window.__ovCb = cb;
+  }
+  async function ovGo_() { const r = ($('ovReason').value || '').trim(), p = $('ovPass').value || ''; if (r.length < 3) return toast('اكتب سبب مكتوب', true); if (!p) return toast('اكتب باسورد المدير', true); const cb = window.__ovCb; window.__ovCb = null; closeModal(); if (cb) cb(p, r); }
+  async function doRefund(idx, op, rs) {
+    if (!op && !confirm('تأكيد إرجاع الصنف ورد قيمته من الدرج؟')) return;
+    showLoader('جاري تسجيل المرتجع...'); const r = await runServer('refundSale', idx, op || '', rs || '', 'refund');
+    STATE._invCache = {}; hideLoader();
+    if (r && r.needOverride) return askOverride_((a, b) => doRefund(idx, a, b));
+    toast(r.message, !r.success);
+    if (r.success) { STATE.allSalesCache = null; loadSalesData(true); loadProducts(); loadCustomers(); vch(r); }
+  }
+  function openExchangeModal(idx) {
+    window.__exSel = null;
+    const opts = (STATE.products || []).slice(0, 900).map(p => `<option value="${esc(p.code)}">${esc(p.name)} — ${p.retailPrice} ج</option>`).join('');
+    openModal('🔄 استبدال صنف', `<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">بيتم أولاً إرجاع الصنف القديم (بنفس قواعد الضمان)، وبعدها الصنف البديل بيتحط في سلة البيع — كمّل البيع عادي والفرق بيتحسب لوحده.</div><div class="form-row"><label>الصنف البديل</label><input list="exProdList" id="exProd" placeholder="اكتب كود أو اسم الصنف" autocomplete="off"><datalist id="exProdList">${opts}</datalist></div><div class="form-row"><label>الكمية</label><input type="number" id="exQty" value="1" min="1"></div><button class="btn btn-gold w-100" onclick="confirmExchange(${idx})">تنفيذ الاستبدال</button>`);
+  }
+  async function confirmExchange(idx, op, rs) {
+    let sel = window.__exSel;
+    if (!op) {
+      const raw = ($('exProd') ? $('exProd').value : '').trim(); if (!raw) return toast('اختار الصنف البديل', true);
+      const pr = (STATE.products || []).find(x => x.code === raw) || (STATE.products || []).find(x => String(x.name).trim() === raw) || (STATE.products || []).find(x => String(x.name).indexOf(raw) >= 0);
+      if (!pr) return toast('الصنف البديل مش موجود في المخزن', true);
+      const qq = Math.max(1, parseInt(($('exQty') ? $('exQty').value : 1), 10) || 1);
+      if (pr.stock < qq) return toast('⛔ رصيد [' + pr.name + '] في المحل ' + pr.stock + ' بس، مش كفاية للاستبدال', true);
+      sel = { code: pr.code, name: pr.name, qty: qq };
+      window.__exSel = sel;
+    }
+    if (!sel) return toast('اختار الصنف البديل تاني', true);
+    showLoader('جاري تنفيذ الاستبدال...'); const r = await runServer('refundSale', idx, op || '', rs || '', 'exchange'); hideLoader();
+    if (r && r.needOverride) { closeModal(); return askOverride_((a, b) => confirmExchange(idx, a, b)); }
+    if (!r.success) return toast(r.message, true);
+    closeModal(); switchTab('pos');
+    for (let k = 0; k < sel.qty; k++) addToCart(sel.code);
+    window.__exSel = null;
+    STATE._invCache = {}; STATE.allSalesCache = null; loadProducts(); loadSalesData(true);
+    toast('تم إرجاع الصنف القديم ✅ والبديل (' + sel.name + ' × ' + sel.qty + ') في السلة — كمّل البيع', false);
+  }
 
   function renderInventoryTable() {
     const q = ($('invSearch').value || '').toLowerCase().trim();
@@ -984,6 +1022,7 @@
       <div class="form-row"><label>اسم الصنف</label><input type="text" id="prName" value="${esc(p.name || '')}" ${!code ? 'oninput="prSuggest(\'name\')" autocomplete="off"' : ''}>${!code ? '<div class="ac-list" id="prSug"></div><div id="prPickNote" style="font-size:12px;color:var(--gold);margin-top:4px;"></div>' : ''}</div>
       <div class="flex-gap form-row"><div style="flex:1;"><label>سعر الشراء</label><input type="number" id="prBuy" value="${p.buyPrice || 0}"></div><div style="flex:1;"><label>سعر البيع</label><input type="number" id="prSell" value="${p.retailPrice || 0}"></div><div style="flex:1;"><label>حد سعر العرض</label><input type="number" id="prMinOffer" value="${p.minOfferPrice ?? ''}"></div></div>
       <div class="flex-gap form-row"><div style="flex:1;"><label>كمية المحل</label><input type="number" id="prStock" value="${p.stock || 0}"></div><div style="flex:1;"><label>كمية المستودع</label><input type="number" id="prWh" value="${p.warehouseStock || 0}"></div><div style="flex:1;"><label>حد الطلب</label><input type="number" id="prRe" value="${p.reorderLevel || 3}"></div></div>
+      <div class="form-row"><label>الضمان بالأيام (فاضي = مفيش ضمان)</label><input type="number" id="prWarranty" min="0" value="${(p.warrantyDays || '')}" placeholder="مثال: 30"><div style="font-size:11px;color:var(--muted);margin-top:3px;">لو الخانة فاضية مفيش ضمان ومش هيظهر أي حاجة عن الضمان. لو كتبت رقم هيظهر \"ضمان N يوم\".</div></div>
       <div class="form-row"><label>كلمات مفتاحية للبحث (افصل بفاصلة)</label><input type="text" id="prKw" maxlength="300" value="${esc(p.kw || '')}" placeholder="مثال: باك, شفاف, كفر"></div>
       <div class="form-row"><label>موديلات متوافقة (افصل بفاصلة)</label><input type="text" id="prMd" maxlength="500" value="${esc(p.models || '')}" placeholder="مثال: ريدمي نوت 13, نوت 13 برو"></div>
       <button class="btn btn-gold w-100" onclick="saveProductForm()">حفظ الصنف</button>`);
