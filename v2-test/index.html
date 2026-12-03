@@ -362,6 +362,12 @@
         <div class="form-row"><input type="number" id="comAddAmt" placeholder="مبلغ العمولة للإيداع"></div>
         <div class="form-row"><input type="text" id="comAddNote" placeholder="ملاحظة"></div>
         <button class="btn btn-success w-100" style="margin-bottom:12px;" onclick="addCommission()">+ إضافة للعمولات</button>
+        <div style="border-top:1px dashed var(--border);margin:0 0 10px;padding-top:10px;">
+          <div class="form-row"><input type="number" id="comCashAmt" placeholder="مبلغ العمولة اللي تدخل الكاش"></div>
+          <div class="form-row"><input type="text" id="comCashNote" placeholder="ملاحظة (اختياري)"></div>
+          <button class="btn btn-gold w-100" onclick="addCommissionToCash()">⚡ عمولة للكاش وللعمولات مع بعض</button>
+          <div style="font-size:11px;color:var(--muted);margin-top:6px;">بتتضاف للكاش ولإجمالي عمولات الشهر، وما بتتراكمش في حصالة العمولات. للتصحيح اكتب المبلغ بالسالب (-) فيتسجل قيد عكسي.</div>
+        </div>
         <div class="admin-only" style="border-top:1px solid var(--border);padding-top:10px;">
           <div class="flex-gap" style="margin-bottom:8px;"><input type="number" id="comWithAmt" placeholder="مبلغ الصرف" style="flex:1;"><select id="comWithDest" style="flex:1;"><option value="to_cash">تحويل لفلوس الكاش</option><option value="expenses">مصاريف المحل</option></select></div>
           <button class="btn btn-danger w-100" onclick="withdrawCommission()">صرف من العمولات</button>
