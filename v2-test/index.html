@@ -362,7 +362,7 @@
         <div class="form-row"><input type="number" id="comAddAmt" placeholder="مبلغ العمولة للإيداع"></div>
         <div class="form-row"><input type="text" id="comAddNote" placeholder="ملاحظة"></div>
         <button class="btn btn-success w-100" style="margin-bottom:12px;" onclick="addCommission()">+ إضافة للعمولات</button>
-        <div style="border-top:1px dashed var(--border);margin:0 0 10px;padding-top:10px;">
+        <div class="admin-only" style="border-top:1px dashed var(--border);margin:0 0 10px;padding-top:10px;">
           <div class="form-row"><input type="number" id="comCashAmt" placeholder="مبلغ العمولة اللي تدخل الكاش"></div>
           <div class="form-row"><input type="text" id="comCashNote" placeholder="ملاحظة (اختياري)"></div>
           <button class="btn btn-gold w-100" onclick="addCommissionToCash()">⚡ عمولة للكاش وللعمولات مع بعض</button>
