@@ -223,7 +223,7 @@
     if (!amt) return toast('اكتب مبلغ العمولة', true);
     if (!confirm((amt > 0 ? 'إضافة عمولة ' + amt : 'عكس عمولة ' + Math.abs(amt)) + ' ج للكاش؟')) return;
     showLoader('جاري التسجيل...');
-    const r = await runServer('addCommissionToCash', amt, $('comCashNote').value, STATE.user);
+    const r = await runServer('addCommissionToCash', amt, $('comCashNote').value, STATE.user, STATE.password);
     hideLoader(); toast(r.message, !r.success);
     if (r.success) { $('comCashAmt').value = ''; $('comCashNote').value = ''; try { vch(r); } catch (e) {} loadCashDashboard(); renderCashExpected(); }
   }
