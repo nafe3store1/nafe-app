@@ -45,11 +45,27 @@
       ctx.save();
       ctx.globalAlpha=0.04; ctx.fillStyle=NAVY;
       ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.direction='rtl';
-      ctx.translate(L.W/2, (L.rowsBox.top+L.H)/2);
-      ctx.rotate(-Math.PI/7);
-      ctx.font='bold 40px '+FONT; ctx.fillText('NAFE3.STORE',0,-30);
-      ctx.font='bold 27px '+FONT; ctx.fillText('نافــع ستور',0,18);
-      ctx.font='15px '+FONT; ctx.fillText('01050805027',0,56);
+      var dx=240, dy=158, i=0, top=L.rule1.y+10, bottom=L.H-8;
+      var qr=L.media&&L.media.qr, bar=L.media&&L.media.bar;
+      function blocked(x,y){
+        if(!qr||!bar) return false;
+        var pad=14;
+        if(x>qr.x-pad&&x<qr.x+qr.w+pad&&y>qr.y-pad&&y<qr.y+qr.h+pad) return true;
+        if(x>bar.x-pad&&x<bar.x+bar.w+pad&&y>bar.y-pad&&y<bar.y+bar.h+pad) return true;
+        return false;
+      }
+      for(var y=top;y<=bottom;y+=dy){
+        var off=(i%2)?dx/2:0;
+        for(var x=70-off;x<=L.W+70;x+=dx){
+          if(blocked(x,y)) continue;
+          ctx.save(); ctx.translate(x,y); ctx.rotate(-Math.PI/7);
+          ctx.font='bold 34px '+FONT; ctx.fillText('NAFE3.STORE',0,-22);
+          ctx.font='bold 23px '+FONT; ctx.fillText('نافــع ستور',0,10);
+          ctx.font='13px '+FONT; ctx.fillText('01050805027',0,36);
+          ctx.restore();
+        }
+        i++;
+      }
       ctx.restore(); ctx.textBaseline='alphabetic';
     }catch(e){}
   }
