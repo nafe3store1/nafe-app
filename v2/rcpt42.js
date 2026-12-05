@@ -1,0 +1,279 @@
+/* Nafe12 receipt templates - shared layout config + drawing (v42 draft)
+   All coordinates are in 440-space; canvases render at SCALE=2 (880 wide). */
+(function(){
+  var NAVY='#0f172a', MUT='#64748b', LIGHT='#cbd5e1', GOLD='#b8860b', GREEN='#047857', BLUE='#1d4ed8', BAND='#f1f5f9';
+  var FONT="'Noto Kufi Arabic','Noto Sans Arabic',Tahoma,Arial,sans-serif";
+
+  function layout(rows){
+    var L={ W:440, rows:rows };
+    L.logo={x:196,y:16,w:48,h:48};
+    L.storeName={x:220,y:88,align:'center',font:'bold 19px',color:NAVY};
+    L.storeSub={x:220,y:108,align:'center',font:'11px',color:'#334155'};
+    L.storePhone={x:220,y:124,align:'center',font:'10.5px',color:MUT};
+    L.rule1={y:138};
+    L.fields=[
+      {key:'invoiceId',label:'رقم الفاتورة',   cell:[236,416], y:158},
+      {key:'dateTime', label:'التاريخ والوقت', cell:[24,204],  y:158},
+      {key:'customer', label:'العميل',         cell:[236,416], y:194},
+      {key:'phone',    label:'الموبايل',       cell:[24,204],  y:194},
+      {key:'cashier',  label:'الكاشير',        cell:[236,416], y:230},
+      {key:'pay',      label:'طريقة الدفع',    cell:[24,204],  y:230}
+    ];
+    L.table={top:262,h:24,x1:24,x2:416,cols:{name:{x:408,align:'right'},qty:{x:152,align:'center'},price:{x:112,align:'center'},total:{x:28,align:'left'}}};
+    L.rowsBox={top:286,h:34};
+    L.rowsEnd=L.rowsBox.top+rows*L.rowsBox.h;
+    var t=L.rowsEnd+16;
+    L.totals={ lines:[
+        {key:'gross',   label:'الإجمالي قبل الخصم', y:t,      font:'13px',        color:'#334155'},
+        {key:'disc',    label:'الخصم',              y:t+22,   font:'13px',        color:GREEN},
+        {key:'rule',    y:t+38},
+        {key:'net',     label:'الصافي المطلوب',     y:t+64,   font:'bold 16px',   color:NAVY, band:[t+42,t+80]},
+        {key:'cash',    label:'المدفوع نقداً',      y:t+100,  font:'bold 13px',   color:BLUE},
+        {key:'points',  label:'النقاط',             y:t+122,  font:'12px',        color:'#1e3a8a'}
+      ]};
+    L.note={x1:24,x2:416,top:t+140,h:58};
+    L.media={top:L.note.top+L.note.h+16, qr:{x:24,y:0,w:88,h:88}, bar:{x:136,y:0,w:280,h:56}};
+    L.media.qr.y=L.media.top; L.media.bar.y=L.media.top;
+    L.coupon={y:L.media.top+104};
+    L.footer={y:L.media.top+104};
+    L.H=L.footer.y+22;
+    return L;
+  }
+
+  function watermark(ctx,L){
+    try{
+      ctx.save();
+      ctx.globalAlpha=0.04; ctx.fillStyle=NAVY;
+      ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.direction='rtl';
+      ctx.translate(L.W/2, (L.rowsBox.top+L.H)/2);
+      ctx.rotate(-Math.PI/7);
+      ctx.font='bold 40px '+FONT; ctx.fillText('NAFE3.STORE',0,-30);
+      ctx.font='bold 27px '+FONT; ctx.fillText('نافــع ستور',0,18);
+      ctx.font='15px '+FONT; ctx.fillText('01050805027',0,56);
+      ctx.restore(); ctx.textBaseline='alphabetic';
+    }catch(e){}
+  }
+  function dashed(ctx,x1,y,x2,color){
+    ctx.save(); ctx.strokeStyle=color||LIGHT; ctx.lineWidth=1; ctx.setLineDash([5,4]);
+    ctx.beginPath(); ctx.moveTo(x1,y); ctx.lineTo(x2,y); ctx.stroke(); ctx.restore();
+  }
+  function box(ctx,x,y,w,h,r,color){
+    ctx.save(); ctx.strokeStyle=color||'#e2e8f0'; ctx.lineWidth=1; ctx.beginPath();
+    var rr=r||6;
+    ctx.moveTo(x+rr,y); ctx.lineTo(x+w-rr,y); ctx.quadraticCurveTo(x+w,y,x+w,y+rr);
+    ctx.lineTo(x+w,y+h-rr); ctx.quadraticCurveTo(x+w,y+h,x+w-rr,y+h);
+    ctx.lineTo(x+rr,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-rr);
+    ctx.lineTo(x,y+rr); ctx.quadraticCurveTo(x,y,x+rr,y); ctx.closePath(); ctx.stroke(); ctx.restore();
+  }
+
+  function drawTemplate(ctx,L,o){
+    o=o||{};
+    ctx.save(); ctx.direction='rtl';
+    ctx.fillStyle='#fff'; ctx.fillRect(0,0,L.W,L.H);
+    watermark(ctx,L);
+
+    if(o.logo){ try{ ctx.drawImage(o.logo,L.logo.x,L.logo.y,L.logo.w,L.logo.h); }catch(e){} }
+    ctx.textAlign='center'; ctx.fillStyle=L.storeName.color; ctx.font=L.storeName.font+' '+FONT;
+    ctx.fillText(o.storeName||'',L.storeName.x,L.storeName.y);
+    ctx.font=L.storeSub.font+' '+FONT; ctx.fillStyle=L.storeSub.color; ctx.fillText(o.storeSub||'',L.storeSub.x,L.storeSub.y);
+    ctx.font=L.storePhone.font+' '+FONT; ctx.fillStyle=L.storePhone.color; ctx.fillText(o.storePhone||'',L.storePhone.x,L.storePhone.y);
+
+    ctx.strokeStyle='#e2e8f0'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(24,L.rule1.y); ctx.lineTo(416,L.rule1.y); ctx.stroke();
+    ctx.strokeStyle=GOLD; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(190,L.rule1.y); ctx.lineTo(250,L.rule1.y); ctx.stroke();
+
+    L.fields.forEach(function(f){
+      var x2=f.cell[1], x1=f.cell[0];
+      ctx.font='9.5px '+FONT; ctx.fillStyle=MUT; ctx.textAlign='right';
+      ctx.fillText(f.label,x2,f.y);
+      dashed(ctx,x1,f.y+21,x2,'#cbd5e1');
+    });
+
+    ctx.fillStyle=BAND; ctx.fillRect(L.table.x1,L.table.top,L.table.x2-L.table.x1,L.table.h);
+    ctx.fillStyle='#334155'; ctx.font='bold 10.5px '+FONT;
+    var c=L.table.cols, hy=L.table.top+16;
+    ctx.textAlign='right'; ctx.fillText('الصنف',c.name.x,hy);
+    ctx.textAlign='center'; ctx.fillText('الكمية',c.qty.x,hy); ctx.fillText('السعر',c.price.x,hy);
+    ctx.textAlign='left'; ctx.fillText('الإجمالي',c.total.x,hy);
+
+    for(var i=0;i<L.rows;i++){
+      var yb=L.rowsBox.top+(i+1)*L.rowsBox.h;
+      dashed(ctx,L.table.x1,yb,L.table.x2,'#e8edf3');
+    }
+
+    L.totals.lines.forEach(function(l){
+      if(l.key==='rule'){ ctx.strokeStyle=GOLD; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(24,l.y); ctx.lineTo(416,l.y); ctx.stroke(); return; }
+      if(l.band){ ctx.fillStyle='#fffaf0'; ctx.fillRect(24,l.band[0],392,l.band[1]-l.band[0]); }
+      ctx.font=l.font+' '+FONT; ctx.fillStyle=l.color; ctx.textAlign='right';
+      ctx.fillText(l.label,416,l.y);
+      dashed(ctx,24,l.y+3,180,'#e8edf3');
+    });
+
+    box(ctx,L.note.x1,L.note.top,L.note.x2-L.note.x1,L.note.h,8);
+    dashed(ctx,L.note.x1+12,L.note.top+30,L.note.x2-12,'#eef2f7');
+    dashed(ctx,L.note.x1+12,L.note.top+48,L.note.x2-12,'#eef2f7');
+
+    box(ctx,L.media.qr.x,L.media.qr.y,L.media.qr.w,L.media.qr.h,6);
+    box(ctx,L.media.bar.x,L.media.bar.y,L.media.bar.w,L.media.bar.h,6);
+    ctx.font='9px '+FONT; ctx.fillStyle=MUT; ctx.textAlign='center';
+    ctx.fillText('امسح للتحقق',L.media.qr.x+L.media.qr.w/2,L.media.qr.y+L.media.qr.h+13);
+    ctx.fillText('باركود الفاتورة',L.media.bar.x+L.media.bar.w/2,L.media.bar.y+L.media.bar.h+13);
+
+    ctx.font='10px '+FONT; ctx.fillStyle=MUT; ctx.textAlign='center';
+    ctx.fillText(o.footer||'',220,L.footer.y+8);
+    ctx.restore();
+  }
+
+  window.NF_TPL={ layout:layout, drawTemplate:drawTemplate, FONT:FONT, COLORS:{NAVY:NAVY,MUT:MUT,GOLD:GOLD,GREEN:GREEN,BLUE:BLUE} };
+})();
+
+/* ---- renderer: template image + dynamic overlay ---- */
+(function(){
+  var T=window.NF_TPL, F=T.FONT, C=T.COLORS;
+  var IMG={};
+  function ensureImg(k){
+    if(IMG[k]) return IMG[k].ok?IMG[k].img:null;
+    var src=(window.NF_TPL_IMG||{})[k];
+    if(!src){ IMG[k]={ok:false,img:null}; return null; }
+    var im=new Image(); IMG[k]={ok:false,img:im};
+    im.onload=function(){ IMG[k].ok=true; try{ if(typeof renderReceiptCanvas==='function') renderReceiptCanvas(); }catch(e){} };
+    im.onerror=function(){ IMG[k]={ok:false,img:null}; };
+    im.src=src; return null;
+  }
+  function fit(ctx,txt,maxW){
+    txt=String(txt==null?'':txt);
+    if(ctx.measureText(txt).width<=maxW) return txt;
+    var s=txt;
+    while(s.length>1 && ctx.measureText(s+'..').width>maxW) s=s.slice(0,-1);
+    return s+'..';
+  }
+  function money(n){ return (Number(n)||0).toFixed(2); }
+  function cleanPhone(p){
+    var s=String(p==null?'':p).replace(/^'/,'').replace(/\s+/g,'');
+    if(s.indexOf('+20')===0) s='0'+s.slice(3);
+    else if(/^201\d{9}$/.test(s)) s='0'+s.slice(2);
+    return s||'-';
+  }
+  function qrCanvasFor(url){
+    try{
+      if(typeof qrcode!=='function' || !url) return null;
+      var q=qrcode(0,'M'); q.addData(String(url)); q.make();
+      var n=q.getModuleCount(), cell=4, size=(n+8)*cell;
+      var cv=document.createElement('canvas'); cv.width=cv.height=size;
+      var x=cv.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,size,size); x.fillStyle='#0f172a';
+      for(var r=0;r<n;r++)for(var c=0;c<n;c++) if(q.isDark(r,c)) x.fillRect((c+4)*cell,(r+4)*cell,cell,cell);
+      return cv;
+    }catch(e){ return null; }
+  }
+  function barCanvasFor(id){
+    try{
+      if(typeof JsBarcode!=='function' || !id) return null;
+      var bc=document.createElement('canvas');
+      JsBarcode(bc,String(id).trim(),{format:'CODE128',width:2,height:48,displayValue:true,fontSize:12,fontOptions:'bold',font:'Arial',textMargin:3,margin:2,background:'#fff',lineColor:'#0f172a'});
+      return bc;
+    }catch(e){ return null; }
+  }
+
+  function drawPage(ctx,L,p){
+    var inv=p.inv||{}, items=p.items||[], o=p.o||{};
+    if(p.img) ctx.drawImage(p.img,0,0,L.W,L.H); else T.drawTemplate(ctx,L,o.tpl||{});
+    ctx.save(); ctx.direction='rtl'; ctx.textBaseline='alphabetic';
+
+    if(p.first){
+      var vals={
+        invoiceId: inv.invoiceId||'',
+        dateTime: (inv.dateFormatted||inv.date||'')+(inv.timeFormatted?('  |  '+inv.timeFormatted):''),
+        customer: inv.customerName||'',
+        phone: cleanPhone(inv.customerPhone!=null?inv.customerPhone:inv.phone),
+        cashier: inv.cashierName||o.user||'',
+        pay: o.pay||inv.payMethod||'نقدي'
+      };
+      L.fields.forEach(function(f){
+        var x2=f.cell[1], x1=f.cell[0];
+        ctx.font='bold 12px '+F; ctx.fillStyle=C.NAVY; ctx.textAlign='right';
+        ctx.fillText(fit(ctx,vals[f.key]||'',x2-x1),x2,f.y+16);
+      });
+    }
+
+    var col=L.table.cols;
+    items.forEach(function(it,i){
+      if(i>=L.rows) return;
+      var base=L.rowsBox.top+i*L.rowsBox.h+22;
+      var q=Number(it.qty||1);
+      var unit=Number(it.finalUnitPrice!=null?it.finalUnitPrice:(Number(it.price||0)-Number(it.discount||0)));
+      var tot=Number(it.total!=null?it.total:unit*q);
+      ctx.font='12px '+F; ctx.fillStyle=C.NAVY; ctx.textAlign='right';
+      ctx.fillText(fit(ctx,it.name||'',166),col.name.x,base);
+      ctx.textAlign='center'; ctx.fillText(String(q),col.qty.x,base); ctx.fillText(money(unit),col.price.x,base);
+      ctx.textAlign='left'; ctx.font='bold 12px '+F; ctx.fillText(money(tot),col.total.x,base);
+    });
+
+    if(p.last){
+      var gross=Number(inv.grossTotal!=null?inv.grossTotal:items.reduce(function(a,b){
+        var q=Number(b.qty||1), pu=Number(b.price||0); return a+q*pu; },0));
+      var net=Number(inv.netPaid!=null?inv.netPaid:gross);
+      var disc=Math.max(0,Number((gross-net).toFixed(2)));
+      L.totals.lines.forEach(function(l){
+        var v='';
+        if(l.key==='gross'){ v=money(gross)+' ج.م'; }
+        else if(l.key==='disc'){ v=(disc<=0.004)?'-':(money(disc)+' ج.م'+(inv.couponCode?('  ·  '+inv.couponCode):'')); }
+        else if(l.key==='net'){ v=money(net)+' ج.م'; }
+        else if(l.key==='cash'){ v=money(inv.actualCashCollected!=null?inv.actualCashCollected:net)+' ج.م'; }
+        else if(l.key==='points'){ v=(inv.newTotalPoints==null)?'-':('الرصيد '+Number(inv.newTotalPoints)+' نقطة'+(inv.earnedPoints!=null?('  ·  مكتسب '+inv.earnedPoints):'')); }
+        else return;
+        ctx.font=(l.key==='net'?'bold 18px':(l.key==='gross'?'bold 13px':l.font))+' '+F;
+        ctx.fillStyle=(l.key==='net')?C.NAVY:l.color; ctx.textAlign='left';
+        ctx.fillText(v,24,l.y);
+      });
+
+      var nice=o.nice||'';
+      if(nice){
+        ctx.font='11px '+F; ctx.fillStyle='#334155'; ctx.textAlign='right';
+        var words=String(nice).split(/\s+/), lines=[''], k=0;
+        words.forEach(function(w){
+          var test=lines[k]?(lines[k]+' '+w):w;
+          if(ctx.measureText(test).width>370 && k<1){ k++; lines[k]=w; } else lines[k]=test;
+        });
+        lines.forEach(function(t,i){ if(t) ctx.fillText(t,L.note.x2-12,L.note.top+32+i*18); });
+      }
+      if(p.qr){
+        var qb=L.media.qr, pad=6;
+        ctx.drawImage(p.qr,qb.x+pad,qb.y+pad,qb.w-pad*2,qb.h-pad*2);
+      }
+      if(p.bar){
+        var b=p.bar, bb=L.media.bar, pad2=8, bw=bb.w-pad2*2, bh=bb.h-pad2*2;
+        var sc=Math.min(bw/b.width,bh/b.height);
+        ctx.drawImage(b,bb.x+pad2+(bw-b.width*sc)/2,bb.y+pad2+(bh-b.height*sc)/2,b.width*sc,b.height*sc);
+      }
+    }
+    ctx.restore();
+  }
+
+  function render(inv,items,o){
+    o=o||{}; inv=inv||{}; items=items||[];
+    var per=5, n=items.length, pages=Math.max(1,Math.ceil(n/per)), rowsPer=(n<=1?1:5);
+    var L=T.layout(rowsPer), S=2;
+    var cv=document.createElement('canvas'); cv.width=L.W*S; cv.height=L.H*S*pages;
+    var ctx=cv.getContext('2d'); ctx.scale(S,S);
+    var img=ensureImg(rowsPer<=1?'T1':'T5');
+    var qr=o.qrCanvas||null, bar=o.barCanvas||null;
+    for(var p=0;p<pages;p++){
+      var last=(p===pages-1);
+      if(last){
+        if(!qr) qr=qrCanvasFor(o.qrUrl||'');
+        if(!bar) bar=barCanvasFor(inv.invoiceId);
+      }
+      ctx.save(); ctx.translate(0,p*L.H);
+      drawPage(ctx,L,{img:img,tpl:o.tpl,inv:inv,o:o,items:items.slice(p*per,(p+1)*per),first:(p===0),last:last,qr:qr,bar:bar});
+      ctx.restore();
+    }
+    return cv;
+  }
+
+  window.NF_RCPT={
+    render:render,
+    preload:function(){ ensureImg('T1'); ensureImg('T5'); },
+    ready:function(){ return !!(IMG.T1&&IMG.T1.ok)&&!!(IMG.T5&&IMG.T5.ok); }
+  };
+})();
+
+try{ setTimeout(function(){ try{ if(window.NF_RCPT) window.NF_RCPT.preload(); }catch(e){} },0); }catch(e){}
