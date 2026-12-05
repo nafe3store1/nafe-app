@@ -484,5 +484,113 @@
 <script>
 (function(){try{if(window.__nfUi)return;window.__nfUi=1;function off(){try{var b=document.getElementById('offBar');if(!b)return;if(!b.__nfMoved){b.__nfMoved=1;var tb=document.getElementById('topBar'),nv=document.getElementById('mainNav'),hd=document.querySelector('header');if(tb&&tb.parentNode){tb.parentNode.insertBefore(b,tb);}else if(nv&&nv.parentNode){nv.parentNode.insertBefore(b,nv);}else if(hd&&hd.parentNode){hd.parentNode.insertBefore(b,hd.nextSibling);}else{document.body.appendChild(b);}}b.style.position='static';b.style.margin='8px 12px 0';b.style.padding='7px 12px';b.style.borderRadius='12px';b.style.left='auto';b.style.right='auto';b.style.top='auto';b.style.bottom='auto';b.style.lineHeight='1.5';b.style.fontSize='11.5px';b.style.fontWeight='700';b.style.boxShadow='none';b.style.textAlign='right';}catch(e){}}function offText(){try{var b=document.getElementById('offBar');if(!b||b.style.display==='none'||b.offsetParent===null)return;var t=(b.textContent||'').replace(/\s+/g,' ').trim();if(!t)return;if(b.__nfOut&&t===b.__nfOut)return;var i=t.indexOf(':');if(i<0)i=t.indexOf('：');var head=i>0?t.slice(0,i):'';var body=i>0?t.slice(i+1).trim():t;head=head.replace(/^[^ء-يa-zA-Z0-9]+/,'').trim();if(head.length>14){body=(head+' '+body).trim();head='';}b.textContent='';var l=document.createElement('span');l.className='nf-off-t';l.textContent=(head?'📴 '+head:'📴 أوفلاين');b.appendChild(l);if(body){var d=document.createElement('span');d.className='nf-off-b';d.textContent=body;b.appendChild(d);}b.__nfOut=(b.textContent||'').replace(/\s+/g,' ').trim();}catch(e){}}function obd(){try{var b=document.getElementById('offBar');if(!b||b.__nfObs)return;b.__nfObs=1;try{new MutationObserver(function(){offText();}).observe(b,{childList:true,characterData:true,subtree:true});}catch(e){}}catch(e){}}function nav(){try{var h=document.querySelector('header'),n=document.getElementById('mainNav');if(!h||!n)return;var y=h.getBoundingClientRect().bottom;try{var b=document.getElementById('offBar');if(b&&b.offsetParent!==null&&b.style.display!=='none')y=Math.max(y,b.getBoundingClientRect().bottom);}catch(e){}try{var t2=document.getElementById('topBar');if(t2&&t2.offsetParent!==null&&t2.style.display!=='none')y=Math.max(y,t2.getBoundingClientRect().bottom);}catch(e){}n.style.top=(Math.round(y)+6)+'px';}catch(e){}}function syncMenu(){try{var n=document.getElementById('mainNav'),d=document.getElementById('nfNavBack');if(!n||!d)return;d.style.display=n.classList.contains('open')?'block':'none';}catch(e){}}function menubd(){try{var n=document.getElementById('mainNav');if(!n||n.__nfBd)return;n.__nfBd=1;var d=document.createElement('div');d.id='nfNavBack';document.body.appendChild(d);d.onclick=function(){try{n.classList.remove('open');d.style.display='none';}catch(e){}};try{new MutationObserver(function(){syncMenu();}).observe(n,{attributes:true,attributeFilter:['class']});}catch(e){}var op=function(e){try{if(e){e.stopPropagation();e.preventDefault();}window.toggleMenu(e);nav();syncMenu();}catch(x){}};var lg=document.querySelector('.brand-logo');if(lg&&!lg.__nfM){lg.__nfM=1;lg.style.cursor='pointer';lg.onclick=op;}var br=document.querySelector('.brand');if(br&&!br.__nfC){br.__nfC=1;var c=document.createElement('span');c.className='nf-caret';c.textContent='▾';c.onclick=op;if(lg&&lg.parentNode===br)br.insertBefore(c,lg.nextSibling);}}catch(e){}}function tm(){try{var f=window.toggleMenu;if(typeof f!=='function'||f.__nfT)return;var w=function(){var r=f.apply(this,arguments);nav();syncMenu();return r;};w.__nfT=1;window.toggleMenu=w;}catch(e){}}try{var mo=new MutationObserver(function(){off();tm();});mo.observe(document.body,{childList:true,subtree:true});}catch(e){}var i=0,iv=setInterval(function(){i++;off();tm();nav();menubd();obd();offText();syncMenu();if(i>80)clearInterval(iv);},250);setInterval(function(){off();nav();obd();offText();syncMenu();},2000);window.addEventListener('resize',nav);window.addEventListener('scroll',nav);off();tm();nav();menubd();obd();offText();syncMenu();}catch(e){}})();
 </script>
+<script>
+(function(){try{
+ if(window.__nfStore)return;window.__nfStore=1;
+ var LS=window.localStorage,LMAX=2000;
+ var DB=(window.NafeDB&&typeof window.NafeDB.put==='function')?window.NafeDB:null;
+ var FMAP={getSalesData:'sales',getArchiveMonthData:'rows',getArchiveIndexData:'rows',getProductsData:'products',getCustomersData:'customers',getSuppliersData:'suppliers',getRecentVouchersData:'list'};
+ var FIELDS=['sales','rows','data','list','products','customers','suppliers','months','items'];
+ function lsGet(k,d){try{var v=LS.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
+ function lsSet(k,v){try{LS.setItem(k,JSON.stringify(v))}catch(e){try{LS.removeItem(k)}catch(_){}}}
+ function idOf(o){var ks=['invoiceId','id','month','code','name','party','date'];
+  for(var i=0;i<ks.length;i++){var v=o[ks[i]];if(v!==undefined&&v!==null&&String(v).length&&String(v)!=='null')return String(v)}
+  var s=JSON.stringify(o),h=5381;for(var j=0;j<s.length;j++)h=((h<<5)+h+s.charCodeAt(j))|0;return 'h'+(h>>>0).toString(36)}
+ function putRows(kind,rows){
+  if(!rows||!rows.length)return 0;
+  if(DB){try{var r=JSON.parse(DB.put(kind,JSON.stringify(rows))||'{}');return r.n||0}catch(e){}}
+  try{var cur=lsGet('nfdb_'+kind,{}),i,o,k,add=0;
+   for(i=0;i<rows.length;i++){o=rows[i];if(!o)continue;k=idOf(o);if(!cur[k])add++;cur[k]={p:o,t:Date.now()}}
+   var keys=Object.keys(cur);
+   if(keys.length>LMAX){keys.sort(function(a,b){return cur[b].t-cur[a].t});var nk={};for(i=0;i<LMAX;i++)nk[keys[i]]=cur[keys[i]];cur=nk}
+   lsSet('nfdb_'+kind,cur);return add}catch(e){return 0}
+ }
+ function getRows(kind){
+  if(DB){try{var s=DB.get(kind,LMAX);if(s){var a=JSON.parse(s);if(a&&a.length)return a}}catch(e){}}
+  try{var cur=lsGet('nfdb_'+kind,{}),out=[],k;
+   for(k in cur)if(cur.hasOwnProperty(k))out.push(cur[k].p);
+   return out.length?out:null}catch(e){return null}
+ }
+ function lastSync(){
+  if(DB){try{var m=JSON.parse(DB.meta()||'{}');if(m.last)return m.last}catch(e){}}
+  var m2=lsGet('nfdb_meta',{});return m2.last||0
+ }
+ function touchMeta(n){
+  if(DB)return;
+  try{var m=lsGet('nfdb_meta',{});m.last=Date.now();m.n=(m.n||0)+n;lsSet('nfdb_meta',m)}catch(e){}
+ }
+ function setKV(k,v){if(DB){try{DB.kvPut(k,v)}catch(e){}}else try{LS.setItem('nfdb_kv_'+k,v)}catch(e){}}
+ function getKV(k){if(DB){try{return DB.kvGet(k)||''}catch(e){}}try{return LS.getItem('nfdb_kv_'+k)||''}catch(e){return ''}}
+ function rowsOf(r){if(!r)return null;for(var i=0;i<FIELDS.length;i++){var a=r[FIELDS[i]];if(a&&a.length&&typeof a[0]==='object')return {f:FIELDS[i],a:a}}return null}
+ function dk(o){var d=String((o&&o.date)||'').replace(/[^0-9]/g,'');return d.slice(0,8)}
+ function newest(a,b){return String(dk(b)+(b.time||'')).localeCompare(String(dk(a)+(a.time||'')))}
+ function fmt(t){try{var d=new Date(t),p=function(n){return('0'+n).slice(-2)};return p(d.getDate())+'/'+p(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes())}catch(e){return ''}}
+ function filterPeriod(rows,period){
+  var now=new Date(),y=now.getFullYear(),m=('0'+(now.getMonth()+1)).slice(-2),d=('0'+now.getDate()).slice(-2);
+  var ty=''+y+m+d,tm=''+y+m;
+  return rows.filter(function(r){var k=dk(r);if(period==='all'||!k)return true;
+   if(period==='today')return k===ty;if(period==='month')return k.slice(0,6)===tm;if(period==='year')return k.slice(0,4)===''+y;return true})
+ }
+ function salesStats(period,rows){
+  var sales=0,rets=0,base={};
+  rows.forEach(function(r){var v=Number(r.price)||0;if(v<0)rets+=Math.abs(v);else sales+=v});
+  try{base=JSON.parse(getKV('stats:'+(period||'today'))||'{}')}catch(e){base={}}
+  return {totalSales:sales,totalReturns:rets,netSales:sales-rets,drawerCash:Number(base.drawerCash)||0};
+ }
+ function offlineResp(fn,args){
+  var rows=getRows(fn);if(!rows||!rows.length)return null;
+  var f=FMAP[fn]||'rows',o={success:true,__nfOff:true};
+  if(fn==='getSalesData'){
+   var period=args[1]||'today',list=filterPeriod(rows,period),fb=false;
+   if(!list.length){list=rows.slice(0,200);fb=true}
+   list.sort(newest);
+   o.sales=list;o.stats=salesStats(period,list);
+   window.__nfSalesStamp='🗄️ من قاعدة بيانات التطبيق · آخر تحديث '+fmt(lastSync())+' · '+list.length+' حركة'+(fb?' (أحدث المحفوظ)':'');
+   return o;
+  }
+  o[f]=rows;return o;
+ }
+ function wrap(){
+  var f=window.runServer;if(typeof f!=='function'||f.__nfS)return false;
+  var w=function(fn){
+   var args=[].slice.call(arguments),isRead=/^get[A-Z]/.test(fn);
+   if(isRead&&(window.NAFE_OFFLINE===true||navigator.onLine===false)){var o0=offlineResp(fn,args);if(o0)return Promise.resolve(o0)}
+   return f.apply(this,args).then(function(r){
+    try{
+     if(r&&r.success!==false&&isRead){
+      var hit=rowsOf(r);
+      if(hit){touchMeta(putRows(fn,hit.a));
+       if(fn==='getSalesData'&&r.stats)setKV('stats:'+(args[1]||'today'),JSON.stringify(r.stats));
+       if(window.NAFE_OFFLINE===true){var oo=offlineResp(fn,args);if(oo)return oo}
+       window.__nfSalesStamp='';
+      }
+     }
+    }catch(e){}
+    return r;
+   },function(e){
+    if(isRead){var off=offlineResp(fn,args);if(off)return off}
+    throw e;
+   });
+  };
+  w.__nfS=1;window.runServer=w;return true;
+ }
+ function stamp(){
+  try{
+   var tb=document.getElementById('salesTableBody');if(!tb)return;
+   var card=tb.closest?tb.closest('.card'):null;if(!card)return;
+   var el=document.getElementById('nfSalesStamp');
+   if(!window.__nfSalesStamp){if(el&&el.parentNode)el.parentNode.removeChild(el);return}
+   if(!el){el=document.createElement('div');el.id='nfSalesStamp';
+    el.style.cssText='font-size:11.5px;color:#94a3b8;margin:0 0 8px;line-height:1.5;';
+    var head=card.querySelector('.card-header');
+    if(head&&head.parentNode===card&&head.nextSibling)card.insertBefore(el,head.nextSibling);else card.insertBefore(el,card.firstChild);}
+   if(el.textContent!==window.__nfSalesStamp)el.textContent=window.__nfSalesStamp;
+  }catch(e){}
+ }
+ var i=0,iv=setInterval(function(){i++;if(wrap()||i>40)clearInterval(iv)},400);wrap();
+ setInterval(stamp,1200);window.addEventListener('resize',stamp);
+ window.NF_STORE={put:putRows,get:getRows,meta:function(){return DB?JSON.parse(DB.meta()||'{}'):lsGet('nfdb_meta',{})},backend:function(){return DB?'sqlite':'localStorage'}};
+}catch(e){}})();
+</script>
 </body>
 </html>
