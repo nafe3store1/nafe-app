@@ -32,7 +32,7 @@
         {key:'points',  label:'النقاط',             y:t+122,  font:'bold 12.5px', color:'#1e3a8a'}
       ]};
     L.note={x1:24,x2:416,top:t+140,h:hasNote?58:0};
-    var sqW=96, sqX=(L.W-sqW)/2;
+    var sqW=128, sqX=(L.W-sqW)/2;
     L.sqr={x:sqX,y:L.note.top+L.note.h+16,w:sqW,h:sqW};
     L.sqrCap=L.sqr.y+sqW+16;
     var cy=L.sqrCap+30;
