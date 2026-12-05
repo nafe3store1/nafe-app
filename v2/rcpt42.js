@@ -4,7 +4,7 @@
   var NAVY='#0b1220', MUT='#334155', LIGHT='#94a3b8', GOLD='#8a6508', GREEN='#065f46', BLUE='#1e3a8a', BAND='#f1f5f9';
   var FONT="'Noto Kufi Arabic','Noto Sans Arabic',Tahoma,Arial,sans-serif";
 
-  function layout(rows,hasCpn,hasNote){
+  function layout(rows,hasCpn,noteH){
     var L={ W:440, rows:rows };
     L.logo={x:196,y:16,w:48,h:48};
     L.storeName={x:220,y:88,align:'center',font:'bold 19px',color:NAVY};
@@ -32,9 +32,10 @@
         {key:'cash',    label:'المدفوع نقداً',      y:t+100,  font:'bold 13.5px', color:BLUE},
         {key:'points',  label:'النقاط',             y:t+122,  font:'bold 12.5px', color:'#1e3a8a'}
       ]};
-    L.media={top:t+140, qb:{x:24,y:0,w:116,h:100}, nb:{x:152,y:0,w:264,h:100}};
+    L.media={top:t+140, qb:{x:24,y:0,w:130,h:130}, nb:{x:166,y:0,w:250,h:Math.max(130,noteH||130)}};
     L.media.qb.y=L.media.top; L.media.nb.y=L.media.top;
-    L.media.capY=L.media.top+128;
+    var mediaH=Math.max(L.media.qb.h,L.media.nb.h);
+    L.media.capY=L.media.top+mediaH+16;
     L.note={x1:24,x2:416,top:0,h:0};
     L.footer={y:L.media.capY+28};
     L.H=L.footer.y+26;
@@ -158,6 +159,16 @@ window.NF_STORE_SUB='المراغة - شارع اسيوط سوهاج - بجوا�
 (function(){
   var T=window.NF_TPL, F=T.FONT, C=T.COLORS;
   var IMG={};
+  var L_W=440;
+  var LOGO_SRC='data:image/png;base64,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';
+  var LOGO={ok:false,img:null};
+  function ensureLogo(){
+    if(LOGO.img) return LOGO.ok?LOGO.img:null;
+    var im=new Image(); LOGO.img=im;
+    im.onload=function(){ LOGO.ok=true; try{ if(typeof renderReceiptCanvas==='function') renderReceiptCanvas(); }catch(e){} };
+    im.onerror=function(){ LOGO.ok=false; };
+    im.src=LOGO_SRC; return null;
+  }
   function ensureImg(k){
     if(IMG[k]) return IMG[k].ok?IMG[k].img:null;
     var src=(window.NF_TPL_IMG||{})[k];
@@ -190,6 +201,32 @@ window.NF_STORE_SUB='المراغة - شارع اسيوط سوهاج - بجوا�
       return {disc:d,total:Number((list*q-d).toFixed(2))};
     }
   };
+  var NOTE_FONT='bold 11.5px ';
+  function wrapNote(txt,maxW,limit){
+    txt=String(txt==null?'':txt).trim(); if(!txt) return [];
+    var cv=document.createElement('canvas'), ctx=cv.getContext('2d');
+    ctx.font=NOTE_FONT+F;
+    var words=txt.split(/\s+/), lines=[''], k=0;
+    words.forEach(function(w){
+      var t=lines[k]?(lines[k]+' '+w):w;
+      if(ctx.measureText(t).width>maxW && k<limit){ k++; lines[k]=w; } else lines[k]=t;
+    });
+    return lines.filter(function(x){ return !!x; });
+  }
+  function warrantyText(it){
+    var m=Number(it&&(it.warranty!=null?it.warranty:it.warrantyMonths));
+    if(!(m>0)) return '';
+    var nm=String((it&&it.name)||'').trim();
+    return 'وكمان ليك ضمان عندنا: '+m+' شهر'+(nm?(' على '+nm):'');
+  }
+  function noteLinesFor(inv,items,o){
+    var out=[], courtesy=String(inv.receiptComment||o.noteText||o.nice||'').trim();
+    if(courtesy) out=out.concat(wrapNote(courtesy,226,2));
+    (items||[]).forEach(function(it){ var w=warrantyText(it); if(w) out=out.concat(wrapNote(w,226,2)); });
+    return out;
+  }
+  function noteBoxH(lines){ var h=22+(lines||[]).length*17+12; return Math.max(130,h); }
+
   function cleanPhone(p){
     var s=String(p==null?'':p).replace(/^'/,'').replace(/\s+/g,'');
     if(s.indexOf('+20')===0) s='0'+s.slice(3);
@@ -268,7 +305,7 @@ window.NF_STORE_SUB='المراغة - شارع اسيوط سوهاج - بجوا�
         ctx.fillText(v,24,l.y);
       });
 
-      var noteTxt=String(inv.receiptComment||o.noteText||o.nice||'').trim();
+      var noteLines=o._noteLines||[];
       if(p.qr){
         var qb=L.media.qb, QPAD=10;
         ctx.save(); ctx.strokeStyle='#cbd5e1'; ctx.lineWidth=1.5; ctx.beginPath();
@@ -281,19 +318,14 @@ window.NF_STORE_SUB='المراغة - شارع اسيوط سوهاج - بجوا�
       }
       ctx.font='bold 11px '+F; ctx.fillStyle='#334155'; ctx.textAlign='center';
       ctx.fillText('امسح للتحقق',L.media.qb.x+L.media.qb.w/2,L.media.capY);
-      if(noteTxt){
+      if(noteLines.length){
         var nb=L.media.nb;
         ctx.save(); ctx.strokeStyle='#cbd5e1'; ctx.lineWidth=1.5; ctx.beginPath();
         if(ctx.roundRect){ ctx.roundRect(nb.x,nb.y,nb.w,nb.h,6); } else { ctx.rect(nb.x,nb.y,nb.w,nb.h); }
         ctx.stroke();
-        ctx.textAlign='center'; ctx.font='bold 11.5px '+F; ctx.fillStyle='#334155';
-        var nw=String(noteTxt).split(/\s+/), nl=[''], nk=0;
-        nw.forEach(function(w){
-          var t2=nl[nk]?(nl[nk]+' '+w):w;
-          if(ctx.measureText(t2).width>nb.w-24 && nk<2){ nk++; nl[nk]=w; } else nl[nk]=t2;
-        });
-        var y0=nb.y+(nb.h-(nl.length*17))/2+13;
-        nl.forEach(function(t2,i){ if(t2) ctx.fillText(t2,nb.x+nb.w/2,y0+i*17); });
+        ctx.textAlign='center'; ctx.font=NOTE_FONT+F; ctx.fillStyle='#334155';
+        var y0=nb.y+(nb.h-noteLines.length*17)/2+13;
+        noteLines.forEach(function(t2,i){ if(t2) ctx.fillText(t2,nb.x+nb.w/2,y0+i*17); });
         ctx.restore();
       }
       ctx.font='bold 11.5px '+F; ctx.fillStyle='#334155'; ctx.textAlign='center';
@@ -304,25 +336,26 @@ window.NF_STORE_SUB='المراغة - شارع اسيوط سوهاج - بجوا�
 
   function render(inv,items,o,S0){
     o=o||{}; inv=inv||{}; items=items||[];
-    var per=5, n=items.length, pages=Math.max(1,Math.ceil(n/per)), rowsPer=(n<=1?1:5);
-    var hasNote=!!String(inv.receiptComment||o.noteText||o.nice||'').trim();
-    var L=T.layout(rowsPer,false,hasNote), S=(S0>0?S0:(576/440)); /* default: printer width for 80mm paper; pass 2 for a screen-size preview */
-    var cv=document.createElement('canvas'); cv.width=L.W*S; cv.height=L.H*S*pages;
+    var PER=10, n=items.length, pages=Math.max(1,Math.ceil(n/PER));
+    var tpl=o.tpl||{}; if(!tpl.logo){ var lg=ensureLogo(); if(lg) tpl.logo=lg; }
+    var noteLines=noteLinesFor(inv,items,o), noteH=noteBoxH(noteLines); o._noteLines=noteLines;
+    function rowsFor(p){ var r=n-p*PER; if(r>PER)r=PER; if(r<1)r=1; return r; }
+    var S=(S0>0?S0:(576/440)); /* printer width for 80mm paper; pass 2 for a screen preview */
+    var totalH=0; for(var pp=0;pp<pages;pp++) totalH+=T.layout(rowsFor(pp),false,noteH).H;
+    var cv=document.createElement('canvas'); cv.width=L_W*S; cv.height=totalH*S;
     var ctx=cv.getContext('2d'); ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,cv.width,cv.height); ctx.scale(S,S);
     var sumGross=0, sumLines=0;
     items.forEach(function(it){ sumGross+=Number(it.price||0)*(Number(it.qty||1)||1); sumLines+=window.NF_LINE.disc(it).total; });
     o.sumGross=Number(sumGross.toFixed(2)); o.sumLines=Number(sumLines.toFixed(2));
-    var img=ensureImg(rowsPer<=1?'T1':'T5');
-    var qr=o.qrCanvas||null;
+    var qr=o.qrCanvas||null, y=0;
     for(var p=0;p<pages;p++){
+      var L=T.layout(rowsFor(p),false,noteH);
       var last=(p===pages-1);
-      if(last){
-        if(!qr) qr=qrCanvasFor(o.qrUrl||'');
-
-      }
-      ctx.save(); ctx.translate(0,p*L.H);
-      drawPage(ctx,L,{img:img,tpl:o.tpl,inv:inv,o:o,items:items.slice(p*per,(p+1)*per),first:(p===0),last:last,qr:qr});
+      if(last && !qr) qr=qrCanvasFor(o.qrUrl||'');
+      ctx.save(); ctx.translate(0,y);
+      drawPage(ctx,L,{img:null,tpl:tpl,inv:inv,o:o,items:items.slice(p*PER,(p+1)*PER),first:(p===0),last:last,qr:qr});
       ctx.restore();
+      y+=L.H;
     }
     return cv;
   }
