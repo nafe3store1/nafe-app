@@ -253,6 +253,7 @@
   function openBarcodeScanner(ctx) {
     openModal('📷 قارئ الباركود بالكاميرا', '<div id="qrReaderBox" style="width:100%;border-radius:10px;overflow:hidden;background:#000;"></div><div style="text-align:center;font-size:12px;color:var(--muted);margin-top:8px;">وجّه الكاميرا نحو باركود المنتج أو QR الفاتورة</div><div style="text-align:center;margin-top:10px;"><label class="btn btn-sm btn-gold" style="cursor:pointer;display:inline-block;">📸 لو الكاميرا مش بتقرأ: صوّر أو اختار صورة الكود<input type="file" accept="image/*" style="display:none" onchange="scanFromPhoto(this,\'' + ctx + '\')"></label></div><div id="qrPhotoStatus" style="text-align:center;font-size:12px;color:var(--gold);margin-top:8px;"></div><div style="text-align:center;margin-top:12px;"><button type="button" class="btn btn-sm btn-danger" onclick="closeModal()">✕ إغلاق</button></div><div id="qrFileTmp" style="display:none"></div>');
     setTimeout(() => {
+      if (!$('qrReaderBox')) return;
       if (typeof Html5Qrcode === 'undefined') return toast('مكتبة الكاميرا قيد التحميل، حاول بعد ثانية', true);
       let qr; try { qr = STATE.scannerInstance = new Html5Qrcode('qrReaderBox'); } catch (e) { return toast('تعذر تشغيل الكاميرا', true); }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { const bx = $('qrReaderBox'); if (bx) { bx.style.background = 'transparent'; bx.innerHTML = '<div style="padding:14px;text-align:center;color:var(--danger);font-size:13px;line-height:1.8;">الكاميرا غير متاحة داخل الصفحة دي. افتح الرابط في Chrome أو Safari مباشرة.<br>أو استخدم زر "صوّر الكود" تحت.</div>'; } STATE.scannerInstance = null; return; }
@@ -273,7 +274,7 @@
     return m ? m[1] : t;
   }
   function scanProduct_(raw) { const v = String(raw == null ? '' : raw).trim(); return (STATE.products || []).find(p => String(p.code).trim() === v) || (STATE.products || []).find(p => (p.serial && String(p.serial).trim().toLowerCase() === v.toLowerCase()) || (p.kw && String(p.kw).toLowerCase().split(/[,،;\s]+/).indexOf(v.toLowerCase()) >= 0)); }
-  function scanUnknown_(v) { STATE.scanUnknownValue = v; $('posSearch').value = v; renderPosProducts(); openModal('منتج جديد / كود غير مسجل', '<div style="word-break:break-all;margin-bottom:10px;">' + esc(v) + '</div><div>مش موجود في المنتجات ولا الأكواد المحفوظة. مفيش منتج اتسجل تلقائي.</div><button class="btn btn-gold w-100" onclick="openQrNafe(STATE.scanUnknownValue)">➕ تسجيل منتج في كيو آر</button>'); }
+  function scanUnknown_(v) { STATE.scanUnknownValue = v; $('posSearch').value = v; renderPosProducts(); openModal('منتج جديد / كود غير مسجل', '<div style="word-break:break-all;margin-bottom:10px;">' + esc(v) + '</div><div>مش موجود في المنتجات ولا الأكواد المحفوظة. مفيش منتج اتسجل تلقائي.</div><button class="btn btn-gold w-100" onclick="openProductModal(STATE.scanUnknownValue, true)">➕ سجّله صنف جديد بالكود ده</button>'); }
   async function posScanAny_(raw) {
     const v = String(raw == null ? '' : raw).trim(); if (!v) return;
     const f = scanProduct_(v); if (f) { $('posSearch').value = ''; renderPosProducts(); addToCart(f.code); return; }
@@ -1072,12 +1073,14 @@
       </tr>`).join('');
   }
 
-  function openProductModal(code = '') {
-    const p = STATE.products.find(x => x.code === code) || {};
-    openModal(code ? `تعديل الصنف (${p.name})` : '+ إضافة صنف جديد', `
-      <div class="form-row"><label>كود الصنف (أو امسح بالكاميرا)</label><div class="flex-gap"><input type="text" id="prCode" value="${esc(p.code || '')}" ${code ? 'disabled' : ''} placeholder="اتركه فارغاً للتوليد التلقائي" ${!code ? 'oninput="prSuggest(\'code\')" autocomplete="off"' : ''}>${!code ? '<button class="btn btn-sm btn-gold" onclick="openBarcodeScanner(\'productModal\')">📷 كاميرا</button>' : ''}</div></div>
+  function openProductModal(code = '', asNew = false) {
+    const editing = !!code && !asNew;
+    const p = editing ? (STATE.products.find(x => x.code === code) || {}) : {};
+    const preCode = editing ? (p.code || '') : (asNew ? code : '');
+    openModal(editing ? `تعديل الصنف (${p.name})` : '+ إضافة صنف جديد', `
+      <div class="form-row"><label>كود الصنف (أو امسح بالكاميرا)</label><div class="flex-gap"><input type="text" id="prCode" value="${esc(preCode)}" ${editing ? 'disabled' : ''} placeholder="اتركه فارغاً للتوليد التلقائي" ${!editing ? 'oninput="prSuggest(\'code\')" autocomplete="off"' : ''}>${!editing ? '<button class="btn btn-sm btn-gold" onclick="openBarcodeScanner(\'productModal\')">📷 كاميرا</button>' : ''}</div></div>
       <div class="form-row"><label>القسم</label><input type="text" id="prCat" value="${esc(p.category || 'اسكرينات')}"></div>
-      <div class="form-row"><label>اسم الصنف</label><input type="text" id="prName" value="${esc(p.name || '')}" ${!code ? 'oninput="prSuggest(\'name\')" autocomplete="off"' : ''}>${!code ? '<div class="ac-list" id="prSug"></div><div id="prPickNote" style="font-size:12px;color:var(--gold);margin-top:4px;"></div>' : ''}</div>
+      <div class="form-row"><label>اسم الصنف</label><input type="text" id="prName" value="${esc(p.name || '')}" ${!editing ? 'oninput="prSuggest(\'name\')" autocomplete="off"' : ''}>${!editing ? '<div class="ac-list" id="prSug"></div><div id="prPickNote" style="font-size:12px;color:var(--gold);margin-top:4px;"></div>' : ''}</div>
       <div class="flex-gap form-row"><div style="flex:1;"><label>سعر الشراء</label><input type="number" id="prBuy" value="${p.buyPrice || 0}"></div><div style="flex:1;"><label>سعر البيع</label><input type="number" id="prSell" value="${p.retailPrice || 0}"></div><div style="flex:1;"><label>حد سعر العرض</label><input type="number" id="prMinOffer" value="${p.minOfferPrice ?? ''}"></div></div>
       <div class="flex-gap form-row"><div style="flex:1;"><label>كمية المحل</label><input type="number" id="prStock" value="${p.stock || 0}"></div><div style="flex:1;"><label>كمية المستودع</label><input type="number" id="prWh" value="${p.warehouseStock || 0}"></div><div style="flex:1;"><label>حد الطلب</label><input type="number" id="prRe" value="${p.reorderLevel || 3}"></div></div>
       <div class="form-row"><label>كلمات مفتاحية للبحث (افصل بفاصلة)</label><input type="text" id="prKw" maxlength="300" value="${esc(p.kw || '')}" placeholder="مثال: باك, شفاف, كفر"></div>
