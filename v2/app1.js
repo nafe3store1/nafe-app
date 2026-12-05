@@ -82,6 +82,7 @@
     try { const c = JSON.parse(localStorage.getItem('nafe_login_users') || 'null'); if (c && c.length) fillLoginUsers_(c.map(n => ({ name: n }))); } catch (_) {}
     if (sel && sel.options.length < 2) { sel.disabled = true; const h = $('loginLoadHint'); if (h) h.style.display = 'block'; }
     const loadUsers = async () => { for (let t = 0; t < 3; t++) { const r = await runServer('getAllUsers').catch(() => null); if (r && r.users && r.users.length) { fillLoginUsers_(r.users); return; } await new Promise(z => setTimeout(z, 1500)); } if (sel) sel.disabled = false; const h = $('loginLoadHint'); if (h) { h.innerText = 'تعذر تحميل قائمة الموظفين. أعد فتح الصفحة.'; } };
+    try { const sv = JSON.parse(localStorage.getItem('nafe_sess') || 'null'); if (sv && sv.token && sv.userName) { applyAuthSession(sv); } } catch (_) {}
     runServer('getPublicStoreBranding').then(brand => { if (brand) applyBrandingToUI(brand); }).catch(() => {});
     loadUsers();
     runServer('checkAutoLogin', getDeviceId()).then(auto => { if (auto?.success) applyAuthSession(auto); }).catch(() => {});
