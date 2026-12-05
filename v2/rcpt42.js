@@ -19,7 +19,7 @@
       {key:'cashier',  label:'الكاشير',        cell:[236,416], y:230},
       {key:'pay',      label:'طريقة الدفع',    cell:[24,204],  y:230}
     ];
-    L.table={top:262,h:24,x1:24,x2:416,cols:{name:{x:408,align:'right'},qty:{x:152,align:'center'},price:{x:112,align:'center'},total:{x:28,align:'left'}}};
+    L.table={top:262,h:24,x1:24,x2:416,cols:{name:{x:408,align:'right'},qty:{x:212,align:'center'},price:{x:158,align:'center'},disc:{x:100,align:'center'},total:{x:30,align:'left'}}};
     L.rowsBox={top:286,h:34};
     L.rowsEnd=L.rowsBox.top+rows*L.rowsBox.h;
     var t=L.rowsEnd+16;
@@ -108,7 +108,7 @@
     ctx.fillStyle='#334155'; ctx.font='bold 10.5px '+FONT;
     var c=L.table.cols, hy=L.table.top+16;
     ctx.textAlign='right'; ctx.fillText('الصنف',c.name.x,hy);
-    ctx.textAlign='center'; ctx.fillText('الكمية',c.qty.x,hy); ctx.fillText('السعر',c.price.x,hy);
+    ctx.textAlign='center'; ctx.fillText('الكمية',c.qty.x,hy); ctx.fillText('السعر',c.price.x,hy); ctx.fillText('الخصم',c.disc.x,hy);
     ctx.textAlign='left'; ctx.fillText('الإجمالي',c.total.x,hy);
 
     for(var i=0;i<L.rows;i++){
@@ -220,9 +220,13 @@ window.NF_STORE_SUB='المراغة - شارع اسيوط سوهاج - بجوا�
       var q=Number(it.qty||1);
       var unit=Number(it.finalUnitPrice!=null?it.finalUnitPrice:(Number(it.price||0)-Number(it.discount||0)));
       var tot=Number(it.total!=null?it.total:unit*q);
+      var listUnit=Number(it.price||0);
+      var lineDisc=Math.max(0,Number(((listUnit-unit)*q).toFixed(2)));
+      if(!(lineDisc>0.004)) lineDisc=0;
       ctx.font='12px '+F; ctx.fillStyle=C.NAVY; ctx.textAlign='right';
-      ctx.fillText(fit(ctx,it.name||'',166),col.name.x,base);
+      ctx.fillText(fit(ctx,it.name||'',165),col.name.x,base);
       ctx.textAlign='center'; ctx.fillText(String(q),col.qty.x,base); ctx.fillText(money(unit),col.price.x,base);
+      if(lineDisc>0){ ctx.save(); ctx.direction='ltr'; ctx.fillStyle=C.GREEN; ctx.font='bold 12px '+F; ctx.textAlign='center'; ctx.fillText('-'+money(lineDisc),col.disc.x,base); ctx.restore(); }
       ctx.textAlign='left'; ctx.font='bold 12px '+F; ctx.fillText(money(tot),col.total.x,base);
     });
 
