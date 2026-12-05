@@ -452,7 +452,7 @@
   async function csPush_() {
     if (!csAcc_() || !STATE.password || CS.busy || !CS.q.length) return;
     const ops = CS.q.splice(0, 40); CS.busy = true; let ok = false;
-    try { const r = await runServerQuiet('cartSyncData', csAcc_(), csDev_(), CS.cur, ops); if (r && r.success) { CS.cur = Number(r.seq) || CS.cur; csSave_(); ok = true; } } catch (e) {}
+    try { const r = await runServerQuiet('cartSyncData', csAcc_(), csDev_(), CS.cur, ops); if (r && r.success) { CS.cur = Number(r.seq) || CS.cur; CS.gen = Number(r.gen) || CS.gen; csSave_(); ok = true; } } catch (e) {}
     CS.busy = false;
     if (!ok) { CS.q = ops.concat(CS.q); return; }
     if (CS.q.length) csSoon_();
@@ -463,7 +463,7 @@
     try {
       const r = await runServerQuiet('cartReadData', csAcc_(), CS.cur);
       if (r && r.success) {
-        CS.cur = Number(r.seq) || CS.cur; csSave_();
+        CS.cur = Number(r.seq) || CS.cur; CS.gen = Number(r.gen) || CS.gen; csSave_();
         const ops = (r.ops || []).filter(x => x && x.d !== csDev_() && x.o);
         if (ops.length) csApply_(ops);
       }
@@ -475,6 +475,7 @@
     ops.forEach(x => {
       const o = x.o || {};
       if (o.op === 'clear') { STATE.cart = []; ch = true; return; }
+      if (o.op === 'sold') { STATE.cart = []; ch = true; try { if (STATE.user) localStorage.removeItem(cartLsKey_()); } catch (e) {} return; }
       if (o.op === 'del') { const n0 = STATE.cart.length; STATE.cart = STATE.cart.filter(c => !(c.code === o.code && !c.isCustom)); if (STATE.cart.length !== n0) ch = true; return; }
       if (o.op === 'set') { const it = STATE.cart.find(c => c.code === o.code && !c.isCustom); if (!it) return; const q = Math.max(1, Number(o.q) || it.qty); if (q !== it.qty) { it.qty = q; ch = true; } const d = Math.max(0, Number(o.d) || 0); if (Math.abs(d - (it.discount || 0)) > 0.004) { it.discount = d; ch = true; } return; }
       if (o.op === 'add') {
@@ -486,6 +487,17 @@
       }
     });
     if (ch) { renderCart(); toast('🔄 اتحدثت السلة من جهاز تاني'); }
+  }
+  async function csClaim_() {
+    if (!csAcc_() || !STATE.password) return { success: true, gen: CS.gen, off: true };
+    try { const r = await runServerQuiet('cartSaleClaimData', CS.gen, csDev_()); if (r && r.success) { CS.gen = Number(r.gen) || CS.gen; return r; } return r || { success: false, stale: true }; }
+    catch (e) { return { success: true, gen: CS.gen, off: true }; }
+  }
+  async function csDone_(inv) {
+    try { const r = await runServerQuiet('cartSaleDoneData', CS.gen, csDev_(), String(inv || '')); if (r && r.success) CS.gen = Number(r.gen) || CS.gen; return r; } catch (e) { return null; }
+  }
+  async function csRelease_() {
+    try { const r = await runServerQuiet('cartSaleReleaseData', CS.gen, csDev_()); if (r && r.success) CS.gen = Number(r.gen) || CS.gen; } catch (e) {}
   }
   function csStart_() {
     csLoad_();
@@ -743,14 +755,23 @@
     if (sqOffline_()) { it.msg = 'مستني النت'; sqRender(); return; }
     if (!AUTH.ok) { it.msg = 'مستني التحقق من الصلاحيات'; sqRender(); reVerify_(); return; }
     if (!AUTH.verified) { it.msg = 'مستني التحقق من الصلاحيات'; sqRender(); reVerify_(); return; }
+    if (it.fn === 'processSalesInvoice') {
+      const cl_ = await csClaim_();
+      if (cl_ && cl_.stale) {
+        it.st = 'failed'; it.msg = cl_.message || 'السلة اتسجلت على جهاز تاني'; sqSave(); sqRender();
+        try { toast(it.label + ': ' + it.msg, true); } catch (e) {}
+        try { csPull_(); } catch (e) {}
+        return;
+      }
+    }
     SQ.busy = true; it.st = 'sending'; sqRender();
     let res = null, net = false;
     try { res = await sqCall(it); } catch (e) { net = true; }
     if (!net && (!res || (!res.success && !res.requestSaved && /مشغول/.test(res.message || '')))) net = true;
     if (net && sqOffline_()) { it.st = 'queued'; it.msg = 'مستني النت'; }
     else if (net) { it.tries = (it.tries || 0) + 1; if (it.tries >= 6) { it.st = 'failed'; it.msg = 'فشل الاتصال، اضغط إعادة'; } else { it.st = 'retry'; it.nextAt = Date.now() + Math.min(30000, 3000 * it.tries); it.msg = 'بيعيد المحاولة...'; } }
-    else if (res.success || res.requestSaved) { it.st = 'done'; it.res = res; it.msg = res.message || ''; sqDone(it); }
-    else { it.st = 'failed'; it.msg = res.message || 'فشل الحفظ'; toast(it.label + ': ' + it.msg, true); }
+    else if (res.success || res.requestSaved) { it.st = 'done'; it.res = res; it.msg = res.message || ''; sqDone(it); if (it.fn === 'processSalesInvoice') { try { await csDone_(res && res.invoiceId); } catch (e) {} } }
+    else { it.st = 'failed'; it.msg = res.message || 'فشل الحفظ'; toast(it.label + ': ' + it.msg, true); if (it.fn === 'processSalesInvoice') { try { await csRelease_(); } catch (e) {} } }
     sqSave(); SQ.busy = false; sqRender(); sqPump();
   }
   function nxtChip_(m, res) {
