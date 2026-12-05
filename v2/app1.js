@@ -82,10 +82,34 @@
     try { const c = JSON.parse(localStorage.getItem('nafe_login_users') || 'null'); if (c && c.length) fillLoginUsers_(c.map(n => ({ name: n }))); } catch (_) {}
     if (sel && sel.options.length < 2) { sel.disabled = true; const h = $('loginLoadHint'); if (h) h.style.display = 'block'; }
     const loadUsers = async () => { for (let t = 0; t < 3; t++) { const r = await runServer('getAllUsers').catch(() => null); if (r && r.users && r.users.length) { fillLoginUsers_(r.users); return; } await new Promise(z => setTimeout(z, 1500)); } if (sel) sel.disabled = false; const h = $('loginLoadHint'); if (h) { h.innerText = 'تعذر تحميل قائمة الموظفين. أعد فتح الصفحة.'; } };
-    try { const sv = JSON.parse(localStorage.getItem('nafe_sess') || 'null'); if (sv && sv.token && sv.userName) { applyAuthSession(sv); } } catch (_) {}
-    runServer('getPublicStoreBranding').then(brand => { if (brand) applyBrandingToUI(brand); }).catch(() => {});
-    loadUsers();
-    runServer('checkAutoLogin', getDeviceId()).then(auto => { if (auto?.success) applyAuthSession(auto); }).catch(() => {});
+    const pullBasics_ = function () {
+      try { runServer('getPublicStoreBranding').then(brand => { if (brand) applyBrandingToUI(brand); }).catch(() => {}); } catch (e) {}
+      try { loadUsers(); } catch (e) {}
+    };
+    const verify_ = function () {
+      return runServer('checkAutoLogin', getDeviceId()).then(auto => {
+        if (auto && auto.success) { AUTH.ok = true; AUTH.verified = !auto.__off; AUTH.at = Date.now(); authSave_(auto); return (auto.__off ? 'off' : 'ok'); }
+        if (auto && auto.success === false) { authBlock_('الخادم رفض الجلسة أو الصلاحيات اتغيرت، فالفواتير المحفوظة لم تُرسل.'); return 'denied'; }
+        return 'none';
+      });
+    };
+    let sv = null; try { sv = JSON.parse(localStorage.getItem('nafe_sess') || 'null'); } catch (_) {}
+    try { const sn = authSnap_(); if (sn && typeof sn.master === 'boolean') { STATE.isMaster = !!sn.master; } } catch (_) {}
+    if (sv && sv.token && sv.userName && navigator.onLine !== false) {
+      // ONLINE + saved session: verify session/permissions FIRST, then pull data, then push queued sales.
+      let settled = false;
+      const t = setTimeout(function () { if (!settled && !AUTH.ok) { settled = true; try { applyAuthSession(sv); } catch (e) {} pullBasics_(); } }, 5000);
+      verify_().then(r => {
+        settled = true; clearTimeout(t);
+        if (r === 'denied') { pullBasics_(); return; }
+        let bp = null; try { bp = applyAuthSession(sv); } catch (e) {}
+        pullBasics_(); Promise.resolve(bp).then(() => { sqLoad(); if (r === 'ok') sqPump(); }, () => { sqLoad(); if (r === 'ok') sqPump(); });
+      }).catch(() => { settled = true; clearTimeout(t); try { applyAuthSession(sv); } catch (e) {} pullBasics_(); sqLoad(); });
+      return;
+    }
+    if (sv && sv.token && sv.userName) { try { applyAuthSession(sv); } catch (e) {} }
+    pullBasics_();
+    verify_().then(r => { if (r === 'ok') { sqLoad(); sqPump(); } }).catch(() => { try { const sn = authSnap_(); if (sn && typeof sn.master === 'boolean') STATE.isMaster = !!sn.master; } catch (e) {} });
   };
 
   function applyBrandingToUI(s) {
@@ -106,7 +130,8 @@
     hideLoader();
     if (!res.success) return toast(res.message, true);
     $('loginPassInput').value = '';
-    applyAuthSession(res);
+    AUTH.ok = true; AUTH.verified = true; AUTH.at = Date.now(); authSave_(res);
+    Promise.resolve(applyAuthSession(res)).then(() => { sqLoad(); sqPump(); }, () => { sqLoad(); sqPump(); });
   }
 
   function applyAuthSession(d) {
@@ -122,7 +147,7 @@
     updateShiftBadge();
     const slow = () => Promise.all([loadProducts(), loadSalesData(false)]).then(() => Promise.all([loadCustomers(), loadCashDashboard()]).catch(() => {}));
     setTimeout(function () { runServer('getRecentInvoicesBundle').then(r => { if (r && r.success) { STATE._invCache = STATE._invCache || {}; (r.invoices || []).forEach(inv => { STATE._invCache[inv.invoiceId] = { t: Date.now(), ttl: 300000, inv: inv }; }); } }).catch(() => {}); }, 4000);
-    runServer('getBootBundle', $('salesPeriod').value).then(b => {
+    return runServer('getBootBundle', $('salesPeriod').value).then(b => {
       if (!b || !b.success || !b.products || !b.sales) return slow();
       return Promise.all([loadProducts(b.products, b.hist), loadSalesData(false, b.sales)]).then(() => Promise.all([loadCustomers(b.customers), loadCashDashboard(b.cash), b.suppliers ? loadSuppliers(b.suppliers) : 0]).catch(() => {}));
     }).catch(() => slow());
@@ -559,6 +584,45 @@
   async function oaWeekly_() { try { if (!STATE.isMaster || sqOffline_()) return; const last = Number(localStorage.getItem('nf_oa_wk') || 0); if (Date.now() - last < 7 * 86400000) return; const sm = await runServerQuiet('onAcctSummaryData', STATE.password); if (!sm || !sm.success) return; localStorage.setItem('nf_oa_wk', String(Date.now())); if (sm.openCount || sm.weOwe) { toast('🧾 تنبيه أسبوعي: لينا ' + sm.owedToUs + ' ج عند العملاء (' + sm.openCount + ') • علينا للموردين ' + sm.weOwe + ' ج'); } } catch (e) {} }
   async function oaChip_(ph) { try { const el = $('posOaChip'); if (!el) return; if (!ph || sqOffline_()) { el.innerHTML = ''; return; } if (STATE._oaPh === ph && Date.now() - (STATE._oaT || 0) < 20000) { el.innerHTML = STATE._oaHtml || ''; return; } const r = await runServerQuiet('onAcctListData', ph, false, STATE.password); if (!r || !r.success || !(r.list || []).length) { STATE._oaHtml = ''; STATE._oaPh = ph; STATE._oaT = Date.now(); el.innerHTML = ''; return; } const t = r.list.reduce((a, x) => a + x.total, 0); STATE._oaHtml = '<br><span onclick="oaOpen(\'' + ph + '\')" style="cursor:pointer;text-decoration:underline;color:#f97316;">🧾 عليه ' + t.toFixed(2) + ' ج على الحساب (اضغط)</span>'; STATE._oaPh = ph; STATE._oaT = Date.now(); el.innerHTML = STATE._oaHtml; } catch (e) {} }
 
+  const AUTH = { ok: false, verified: false, at: 0 };
+  function authSave_(d) {
+    try {
+      const snap = { u: d.userName || STATE.user || '', role: d.role || '', master: !!d.isMaster, at: Date.now(), allowed: true };
+      localStorage.setItem('nf_auth_snap', JSON.stringify(snap));
+      try { if (window.NF_STORE && NF_STORE.kv) NF_STORE.kv('auth', JSON.stringify(snap)); } catch (e) {}
+    } catch (e) {}
+  }
+  function authSnap_() { try { return JSON.parse(localStorage.getItem('nf_auth_snap') || 'null'); } catch (e) { return null; } }
+  function authPending_() { return SQ.items.filter(x => x.st === 'queued' || x.st === 'retry' || x.st === 'sending'); }
+  function authBlock_(msg) {
+    const list = authPending_(); if (!list.length) return;
+    list.forEach(x => { x.st = 'blocked'; x.msg = msg; });
+    try { sqSave(); sqRender(); } catch (e) {}
+    try {
+      openModal('⚠️ الفواتير لم تُرسل', '<div style="font-size:13px;line-height:1.9;">' + esc(msg) + '<br>عدد الفواتير الموقوفة: <b>' + list.length + '</b><br>كل الفواتير محفوظة على الجهاز ولم يُحذف منها شيء.<br>راجع الإدارة؛ وبعد رجوع الصلاحيات اضغط «إعادة» على كل فاتورة من صندوق الإرسال.</div>');
+      try { const mb = document.getElementById('modalBackdrop'); if (mb) mb.style.zIndex = '12000'; } catch (e) {}
+    } catch (e) {}
+  }
+
+  let verifying_ = false;
+  function reVerify_() {
+    if (verifying_ || sqOffline_()) return;
+    if (!STATE.password) return;
+    verifying_ = true;
+    runServer('checkAutoLogin', getDeviceId()).then(auto => {
+      verifying_ = false;
+      if (auto && auto.success && !auto.__off) {
+        AUTH.ok = true; AUTH.verified = true; AUTH.at = Date.now(); authSave_(auto);
+        try { STATE.isMaster = !!auto.isMaster; STATE.settings = auto.storeSettings || STATE.settings; STATE.shift = auto.shiftStatus || STATE.shift; document.querySelectorAll('.admin-only').forEach(el => { el.style.display = STATE.isMaster ? '' : 'none'; }); } catch (e) {}
+        try { sqPump(); } catch (e) {}
+        return;
+      }
+      if (auto && auto.success === false) { authBlock_('الخادم رفض الجلسة أو الصلاحيات اتغيرت، فالفواتير المحفوظة لم تُرسل.'); }
+    }).catch(() => { verifying_ = false; });
+  }
+  window.addEventListener('online', function () { try { reVerify_(); } catch (e) {} });
+  window.addEventListener('nafe-net', function () { try { if (!sqOffline_()) reVerify_(); } catch (e) {} });
+
   const SQ = { items: [], busy: false, open: false, key: 'nafe_sq_v1' };
   function sqLoad() { try { SQ.items = JSON.parse(localStorage.getItem(SQ.key) || '[]'); } catch (e) { SQ.items = []; } SQ.items.forEach(x => { if (x.st === 'sending') x.st = 'queued'; }); sqRender(); }
   function sqSave() { try { localStorage.setItem(SQ.key, JSON.stringify(SQ.items.filter(x => x.st !== 'done').map(x => ({ id: x.id, fn: x.fn, args: x.args, label: x.label, st: x.st, msg: x.msg, tries: x.tries, meta: x.meta, ts: x.ts })))); } catch (e) {} }
@@ -573,6 +637,8 @@
     if (SQ.busy || !STATE.password) return;
     const it = SQ.items.find(x => x.st === 'queued' || (x.st === 'retry' && (x.nextAt || 0) <= Date.now())); if (!it) return;
     if (sqOffline_()) { it.msg = 'مستني النت'; sqRender(); return; }
+    if (!AUTH.ok) { it.msg = 'مستني التحقق من الصلاحيات'; sqRender(); reVerify_(); return; }
+    if (!AUTH.verified) { it.msg = 'مستني التحقق من الصلاحيات'; sqRender(); reVerify_(); return; }
     SQ.busy = true; it.st = 'sending'; sqRender();
     let res = null, net = false;
     try { res = await sqCall(it); } catch (e) { net = true; }
@@ -677,7 +743,7 @@
     const off_ = sqOffline_(), txt = fail ? '⚠️ فشل ' + fail + (pend ? ' | ⏳ ' + pend : '') : pend ? (off_ ? '📴 ' + pend + ' فاتورة مستنية النت' : '⏳ بيتحفظ ' + pend) : '✅ اتحفظ';
     const bg = fail ? '#b91c1c' : pend ? '#b45309' : '#15803d';
     let h = '<div onclick="sqToggle()" style="background:' + bg + ';color:#fff;padding:5px 10px;border-radius:14px;cursor:pointer;display:inline-block;box-shadow:0 2px 8px rgba(0,0,0,.5);">' + txt + '</div>' + (!pend && !fail ? '<span onclick="sqClearDone()" style="cursor:pointer;background:#334155;color:#fff;border-radius:50%;padding:3px 8px;margin-right:4px;">✕</span>' : '');
-    if (SQ.open || fail) h += '<div style="background:var(--surface-2);color:#fff;border-radius:10px;margin-top:4px;padding:6px;box-shadow:0 4px 14px rgba(0,0,0,.6);">' + SQ.items.map((x, k) => '<div style="border-bottom:1px solid #334155;padding:4px 0;">' + (x.st === 'done' ? '✅' : x.st === 'failed' ? '❌' : x.st === 'sending' ? '🔄' : '⏳') + ' ' + esc(x.label) + (x.msg && x.st !== 'done' ? '<div style="opacity:.8">' + esc(x.msg) + '</div>' : '') + ' ' + (x.st === 'done' && x.res && x.res.invoiceId ? '<button class="btn btn-sm" onclick="sqReceipt(' + k + ')">🧾</button>' : '') + ((x.st === 'failed' || x.st === 'queued' || x.st === 'retry') ? '<div style="opacity:.7">' + new Date(x.ts).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) + '</div><button class="btn btn-sm btn-primary" onclick="sqRetry(' + k + ')">' + (x.st === 'failed' ? 'إعادة' : 'ابعت الآن') + '</button> <button class="btn btn-sm btn-danger" onclick="sqDrop(' + k + ')">إلغاء</button>' : '') + '</div>').join('') + '</div>';
+    if (SQ.open || fail) h += '<div style="background:var(--surface-2);color:#fff;border-radius:10px;margin-top:4px;padding:6px;box-shadow:0 4px 14px rgba(0,0,0,.6);">' + SQ.items.map((x, k) => '<div style="border-bottom:1px solid #334155;padding:4px 0;">' + (x.st === 'done' ? '✅' : x.st === 'failed' ? '❌' : x.st === 'blocked' ? '⛔' : x.st === 'sending' ? '🔄' : '⏳') + ' ' + esc(x.label) + (x.msg && x.st !== 'done' ? '<div style="opacity:.8">' + esc(x.msg) + '</div>' : '') + ' ' + (x.st === 'done' && x.res && x.res.invoiceId ? '<button class="btn btn-sm" onclick="sqReceipt(' + k + ')">🧾</button>' : '') + ((x.st === 'failed' || x.st === 'queued' || x.st === 'retry' || x.st === 'blocked') ? '<div style="opacity:.7">' + new Date(x.ts).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) + '</div><button class="btn btn-sm btn-primary" onclick="sqRetry(' + k + ')">' + (x.st === 'failed' ? 'إعادة' : 'ابعت الآن') + '</button> <button class="btn btn-sm btn-danger" onclick="sqDrop(' + k + ')">إلغاء</button>' : '') + '</div>').join('') + '</div>';
     box.innerHTML = h;
   }
 
