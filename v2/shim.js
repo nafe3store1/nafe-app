@@ -1,5 +1,43 @@
 (function(){
   var API = window.NAFE_API, LS = window.localStorage;
+
+  function sha256hex(str){
+    var utf8=unescape(encodeURIComponent(String(str)));
+    var K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+           0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+           0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+           0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+           0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+           0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+           0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+           0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+    var H=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    var bytes=[];for(var i=0;i<utf8.length;i++)bytes.push(utf8.charCodeAt(i)&255);
+    var l=bytes.length*8;bytes.push(0x80);
+    while(bytes.length%64!==56)bytes.push(0);
+    for(var sh=56;sh>=0;sh-=8)bytes.push((l/Math.pow(2,sh))&255);
+    function rr(v,n){return (v>>>n)|(v<<(32-n));}
+    for(var off=0;off<bytes.length;off+=64){
+      var w=new Array(64),i2;
+      for(i2=0;i2<16;i2++)w[i2]=(bytes[off+i2*4]<<24)|(bytes[off+i2*4+1]<<16)|(bytes[off+i2*4+2]<<8)|bytes[off+i2*4+3];
+      for(i2=16;i2<64;i2++){
+        var s0=rr(w[i2-15],7)^rr(w[i2-15],18)^(w[i2-15]>>>3);
+        var s1=rr(w[i2-2],17)^rr(w[i2-2],19)^(w[i2-2]>>>10);
+        w[i2]=(w[i2-16]+s0+w[i2-7]+s1)|0;
+      }
+      var a=H[0],b=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
+      for(i2=0;i2<64;i2++){
+        var S1=rr(e,6)^rr(e,11)^rr(e,25),ch=(e&f)^((~e)&g),t1=(h+S1+ch+K[i2]+w[i2])|0;
+        var S0=rr(a,2)^rr(a,13)^rr(a,22),mj=(a&b)^(a&c)^(b&c),t2=(S0+mj)|0;
+        h=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0;
+      }
+      H[0]=(H[0]+a)|0;H[1]=(H[1]+b)|0;H[2]=(H[2]+c)|0;H[3]=(H[3]+d)|0;H[4]=(H[4]+e)|0;H[5]=(H[5]+f)|0;H[6]=(H[6]+g)|0;H[7]=(H[7]+h)|0;
+    }
+    var out='';for(var k=0;k<8;k++){var v=H[k];for(var j=3;j>=0;j--){out+=('0'+(((v>>>(j*8))&255).toString(16))).slice(-2);}}
+    return out;
+  }
+  function hashPin(pin){ var salt=dev(), x=sha256hex(salt+':'+String(pin||'')); for(var i=0;i<4000;i++)x=sha256hex(x+':'+salt); return x; }
+  function sessObj(sv){ return { success:true, userName:sv.userName, password:sv.password||'__PW__', isMaster:!!sv.isMaster, storeSettings:sv.storeSettings||{}, shiftStatus:sv.shiftStatus||{}, token:sv.token, role:sv.role, __off:true }; }
   var NOAUTH = { loginEmployee:1, checkAutoLogin:1 };
   function dev(){ var d = LS.getItem('nf_dev'); if(!d){ d = 'D' + Math.random().toString(36).slice(2,12); LS.setItem('nf_dev', d);} return d; }
   function sess(){ try { return JSON.parse(LS.getItem('nafe_sess')||'null'); } catch(_) { return null; } }
@@ -17,15 +55,24 @@
   function run(fn, args){
     var s = sess();
     if (fn === 'loginEmployee') {
-      return post({ fn:'login', pin:String(args[1]||''), name:String(args[0]||''), ua:String(navigator.userAgent||'').slice(0,200) }).then(function(r){
+      var lUser = String(args[0]||''), lPin = String(args[1]||'');
+      return post({ fn:'login', pin:lPin, name:lUser, ua:String(navigator.userAgent||'').slice(0,200) }).then(function(r){
         if(!r || !r.success) return { success:false, message: (r&&r.message)||'فشل الدخول' };
         var o = { success:true, userName:r.name, password:'__PW__', isMaster:!!r.isMaster, storeSettings:r.settings||{}, shiftStatus:r.shift||{}, token:r.token, role:r.role };
-        LS.setItem('nafe_sess', JSON.stringify(o)); try { if (r.dtk) LS.setItem('nf_dtk', r.dtk); } catch(_){} try { LS.setItem('nf_tok', r.token); LS.setItem('nf_name', r.name); } catch(_){} return o;
+        LS.setItem('nafe_sess', JSON.stringify(o)); try { if (r.dtk) LS.setItem('nf_dtk', r.dtk); } catch(_){} try { LS.setItem('nf_tok', r.token); LS.setItem('nf_name', r.name); } catch(_){}
+        try { LS.setItem('nf_pinhash', hashPin(lPin)); LS.setItem('nf_pinuser', String(r.name||lUser)); } catch(_){}
+        return o;
+      }, function(e){
+        var sv = sess();
+        if (!sv || !sv.token) { var er0 = new Error('أوفلاين: مفيش حساب محفوظ على الجهاز — سجّل دخول أول مرة وانت متصل'); er0.offline = true; throw er0; }
+        var want = ''; try { want = LS.getItem('nf_pinhash') || ''; } catch(_){}
+        if (want && hashPin(lPin) !== want) return { success:false, message:'كلمة المرور غير صحيحة (داخل التطبيق بدون إنترنت)' };
+        return sessObj(sv);
       });
     }
     if (fn === 'checkAutoLogin') {
       if(!s || !s.token) return Promise.resolve({ success:false });
-      return post({ fn:'shift', token:s.token }).catch(function(e){ if (e && e.offline) return { success:true, __off:true }; throw e; }).then(function(r){
+      return post({ fn:'shift', token:s.token }).catch(function(e){ return { success:true, __off:true }; }).then(function(r){
         if(r && r.__off){ return s; }
         if(r && r.success){ try { LS.setItem('nf_tok', s.token); LS.setItem('nf_name', s.userName||''); } catch(_){} s.shiftStatus = r.shift || s.shiftStatus; s.storeSettings = r.settings || s.storeSettings; return s; }
         LS.removeItem('nafe_sess'); return { success:false };
