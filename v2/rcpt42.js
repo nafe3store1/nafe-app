@@ -283,10 +283,10 @@ window.NF_STORE_SUB='المراغة - شارع اسيوط سوهاج - بجوا�
     ctx.restore();
   }
 
-  function render(inv,items,o){
+  function render(inv,items,o,S0){
     o=o||{}; inv=inv||{}; items=items||[];
     var per=5, n=items.length, pages=Math.max(1,Math.ceil(n/per)), rowsPer=(n<=1?1:5);
-    var L=T.layout(rowsPer), S=576/440; /* printer width for 80mm paper */
+    var L=T.layout(rowsPer), S=(S0>0?S0:(576/440)); /* default: printer width for 80mm paper; pass 2 for a screen-size preview */
     var cv=document.createElement('canvas'); cv.width=L.W*S; cv.height=L.H*S*pages;
     var ctx=cv.getContext('2d'); ctx.scale(S,S);
     var sumLines=0; items.forEach(function(it){ sumLines+=window.NF_LINE.disc(it).total; });
