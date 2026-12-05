@@ -821,69 +821,21 @@
     _rcptTplFoot = { key: key, cv: cv }; return cv;
   }
   function buildReceiptBase_(ov) {
-    const inv = ov ? ov.inv : STATE.currentReceiptData, items = ov ? ov.items : (STATE.currentReceiptItems || []); if (!inv) return null;
-    let nice = ov ? (ov.nice || '') : ($('rcptCustomNiceNote')?.value || '').trim(); const s = ov ? ov.s : (inv.storeSettings || STATE.settings); if (!ov && inv.cpn && inv.cpn.code) nice = (nice ? nice + ' • ' : '') + '🎁 كوبون ' + inv.cpn.pct + '% للفاتورة الجاية: ' + inv.cpn.code + ' (لحد ' + inv.cpn.expiry + ')';
-    const sPh = formatPhoneClient(s.storePhone || '01050805027'), cPh = formatPhoneClient(inv.customerPhone || '-'), vDays = Number(s.pointsValidityDays || 0);
-    const W = 440, maxW = W - 48, tc = document.createElement('canvas').getContext('2d');
-    tc.font = 'bold 13px Tahoma,Arial'; const niceL = nice ? wrapArabicText(tc, nice, maxW) : [];
-    tc.font = '12px Tahoma,Arial'; const footL = wrapArabicText(tc, s.receiptFooter || 'شكراً لزيارتكم!', maxW), accL = inv.accountingNote ? wrapArabicText(tc, inv.accountingNote, maxW) : [];
-    const hasPts = !inv.isGuestCustomer && cPh !== '-', hasGross = inv.grossTotal && Number(inv.grossTotal) > Number(inv.netPaid), hasDiff = inv.actualCashCollected !== undefined && Number(inv.actualCashCollected) !== Number(inv.netPaid);
-    const exQr = s.receiptQrMode === 'custom' ? String(s.receiptExtraQr || '').trim() : '', itOrig = items.reduce((a, it) => a + (it.price > 0 ? Number((it.price * (it.qty || 1)).toFixed(2)) : 0), 0), itFin = items.reduce((a, it) => { const q = it.qty || 1, fu = it.finalUnitPrice !== undefined ? it.finalUnitPrice : (it.price - (it.discount || 0)); return a + (it.price > 0 ? Number((fu * q).toFixed(2)) : 0); }, 0), itDisc = Number((itOrig - itFin).toFixed(2)), itRows = itDisc > 0.004 ? (hasGross ? 1 : 2) : 0, H = 660 + (items.length * 38) + (itRows * 22) + (hasGross ? 24 : 0) + (hasDiff ? 24 : 0) + (hasPts ? (vDays > 0 ? 54 : 34) : 0) + (accL.length * 20) + (niceL.length * 22) + (footL.length * 20);
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const ctx = cv.getContext('2d'); ctx.direction = 'rtl'; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
-    nfWatermark_(ctx, W, H);
-    const dash = y => { ctx.save(); ctx.strokeStyle = '#94a3b8'; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(22, y); ctx.lineTo(W - 22, y); ctx.stroke(); ctx.restore(); };
-    ctx.drawImage(rcptTplHead_(s), 0, 0);
-    ctx.textAlign = 'right'; ctx.fillStyle = '#0f172a'; ctx.font = 'bold 14px Tahoma,Arial'; ctx.fillText(`رقم الفاتورة: ${inv.invoiceId}`, W - 24, 128);
-    ctx.font = '13px Tahoma,Arial'; ctx.fillText(`التاريخ: ${inv.dateFormatted}  |  ${inv.timeFormatted || ''}`, W - 24, 150);
-    ctx.fillText(`العميل: ${inv.customerName} (${cPh})`, W - 24, 172); ctx.fillText(`الكاشير: ${inv.cashierName || STATE.user}`, W - 24, 194);
-    dash(210);
-
-    let y = 270;
-    items.forEach(it => {
-      const q = it.qty || 1, oTot = Number((it.price * q).toFixed(2)), fu = it.finalUnitPrice !== undefined ? it.finalUnitPrice : (it.price - (it.discount || 0)), fTot = Number((fu * q).toFixed(2));
-      ctx.font = '13px Tahoma,Arial'; ctx.fillStyle = '#0f172a'; ctx.textAlign = 'right'; ctx.fillText(it.name.length > 24 ? it.name.slice(0, 24) + '..' : it.name, W - 24, y);
-      ctx.textAlign = 'center'; ctx.fillText(String(q), 175, y);
-      const isDisc = it.price > 0 && fTot < oTot;
-      ctx.textAlign = 'left'; ctx.font = (isDisc ? 'bold 15px' : 'bold 13px') + ' Tahoma,Arial'; ctx.fillStyle = isDisc ? '#047857' : '#0f172a'; const fStr = fTot.toFixed(2); ctx.fillText(fStr, 24, y);
-      if (isDisc) {
-        const fw = ctx.measureText(fStr).width, oStr = oTot.toFixed(2), ox = 24 + fw + 10;
-        ctx.font = '12px Tahoma,Arial'; ctx.fillStyle = '#64748b'; ctx.fillText(oStr, ox, y);
-        const ow = ctx.measureText(oStr).width; ctx.save(); ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(ox, y - 4); ctx.lineTo(ox + ow, y - 4); ctx.stroke(); ctx.restore();
-      }
-      y += 38;
-    });
-    dash(y - 12); y += 16; ctx.textAlign = 'right';
-    if (hasGross) { ctx.font = '13px Tahoma,Arial'; ctx.fillStyle = '#475569'; ctx.fillText(`الإجمالي قبل الخصم: ${Number(inv.grossTotal).toFixed(2)} ج.م`, W - 24, y); y += 22; }
-    if (itDisc > 0.004) { ctx.font = '13px Tahoma,Arial'; ctx.fillStyle = '#475569'; if (!hasGross) { ctx.fillText(`الإجمالي قبل الخصم: ${itOrig.toFixed(2)} ج.م`, W - 24, y); y += 22; } ctx.fillStyle = '#047857'; ctx.fillText(`${inv.couponCode ? '🎟️ خصم كوبون (' + String(inv.couponCode) + ')' : '🎁 خصم'}: -${itDisc.toFixed(2)} ج.م`, W - 24, y); y += 22; }
-    ctx.fillStyle = '#0f172a'; ctx.font = 'bold 18px Tahoma,Arial'; ctx.fillText(`الصافي المطلوب: ${Number(inv.netPaid).toFixed(2)} ج.م`, W - 24, y); y += 24;
-    if (hasDiff) { ctx.font = 'bold 14px Tahoma,Arial'; ctx.fillStyle = '#1d4ed8'; ctx.fillText(`المدفوع نقداً: ${Number(inv.actualCashCollected).toFixed(2)} ج.م`, W - 24, y); y += 22; }
-    if (hasPts) {
-      ctx.font = 'bold 12px Tahoma,Arial'; ctx.fillStyle = Number(inv.newTotalPoints) < 0 ? '#dc2626' : '#1e3a8a';
-      ctx.fillText(`⭐ ${inv.earnedPoints !== undefined ? `نقاط الفاتورة: +${inv.earnedPoints}  |  ` : ''}رصيدك الحالي: ${inv.newTotalPoints ?? 0} نقطة`, W - 24, y); y += 20;
-      if (vDays > 0 && Number(inv.newTotalPoints) > 0) { ctx.font = '11px Tahoma,Arial'; ctx.fillStyle = '#64748b'; ctx.fillText(`صلاحية النقاط: ${vDays} يوماً من تاريخ آخر عملية`, W - 24, y); y += 20; }
-    }
-    if (accL.length) { ctx.font = 'bold 11px Tahoma,Arial'; ctx.fillStyle = '#b45309'; accL.forEach(l => { ctx.fillText(l, W - 24, y); y += 18; }); }
-    if (niceL.length) { dash(y - 4); y += 18; ctx.textAlign = 'center'; ctx.font = 'bold 13px Tahoma,Arial'; ctx.fillStyle = '#0f172a'; niceL.forEach(l => { ctx.fillText(l, W / 2, y); y += 22; }); }
-    y += 6; if (footL.length) { ctx.drawImage(rcptTplFoot_(footL), 0, y - 15); y += footL.length * 20; } y += 6;
+    const inv = ov ? ov.inv : STATE.currentReceiptData, items = ov ? (ov.items || []) : (STATE.currentReceiptItems || []); if (!inv) return null;
+    let nice = ov ? (ov.nice || '') : (($('rcptCustomNiceNote') || {}).value || '').trim(); const s = ov ? (ov.s || {}) : (inv.storeSettings || STATE.settings || {});
+    if (!ov && inv.cpn && inv.cpn.code) nice = (nice ? nice + ' • ' : '') + '🎁 كوبون ' + inv.cpn.pct + '% للفاتورة الجاية: ' + inv.cpn.code + ' (لحد ' + inv.cpn.expiry + ')';
+    if (typeof NF_RCPT === 'undefined' || !NF_RCPT.render) return null;
+    const exQr = s.receiptQrMode === 'custom' ? String(s.receiptExtraQr || '').trim() : '';
+    const qrUrl = String(inv._qrUrl || exQr || (window.NAFE_API ? window.NAFE_API + '?inv=' + inv.invoiceId : (inv.invoiceId || ''))).trim();
     try {
-      if (typeof JsBarcode !== 'undefined' && inv.invoiceId) {
-        const bc = document.createElement('canvas');
-        JsBarcode(bc, String(inv.invoiceId).trim(), { format: 'CODE128', width: 1.8, height: 44, displayValue: true, fontSize: 12, fontOptions: 'bold', font: 'Tahoma,Arial', textMargin: 4, margin: 4, background: '#fff', lineColor: '#0f172a' });
-        ctx.drawImage(bc, Math.max(10, (W - bc.width) / 2), y);
-        y += bc.height + 8;
-      }
-    } catch (_) {}
-    try {
-      if (typeof qrcode !== 'undefined' && inv.invoiceId) {
-        const q = qrcode(0, 'M'); q.addData(String(inv._qrUrl || exQr || inv.invoiceId).trim()); q.make();
-        const n = q.getModuleCount(), cell = Math.max(3, Math.floor(190 / (n + 8))), size = (n + 8) * cell;
-        ctx.fillStyle = '#fff'; ctx.fillRect((W - size) / 2, y, size, size); ctx.fillStyle = '#0f172a';
-        for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) ctx.fillRect((W - size) / 2 + (c + 4) * cell, y + (r + 4) * cell, cell, cell);
-        y += size + 6;
-      }
-    } catch (_) {}
-    return cv;
+      return NF_RCPT.render(inv, items, {
+        qrUrl: qrUrl,
+        nice: nice,
+        user: STATE.user || inv.cashierName || '',
+        pay: inv.payMethod || 'نقدي',
+        tpl: { storeName: s.storeName, storeSub: s.storeSubTitle, storePhone: s.storePhone, footer: s.receiptFooter || 'شكراً لزيارتكم · نافــع ستور' }
+      });
+    } catch (e) { return null; }
   }
 
   function renderReceiptCanvas() { const cv = buildReceiptCanvasElement(); if (!cv) return; if ($('rcptPreviewImg')) $('rcptPreviewImg').src = cv.toDataURL('image/png'); cv.width = cv.height = 0; }
@@ -1037,18 +989,33 @@
       const WA = 'https:' + String.fromCharCode(47, 47) + 'wa.me/'; window.open(WA + '?text=' + encodeURIComponent(c.v.title + ' ' + c.v.id + (c.v.url ? ' - ' + c.v.url : '')), '_blank');
     }, 'image/png');
   }
+  const INV_LS_KEY = 'nafe_inv_lines_v1';
+  function invLinesAll_() { try { return JSON.parse(localStorage.getItem(INV_LS_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function invLinesSave_(id, inv) {
+    try {
+      if (!id || !inv) return;
+      const all = invLinesAll_();
+      all[id] = { t: Date.now(), invoiceId: inv.invoiceId || id, dateFormatted: inv.dateFormatted || inv.date || '', timeFormatted: inv.timeFormatted || '', customerName: inv.customerName || '', customerPhone: inv.customerPhone || '', cashierName: inv.cashierName || '', payMethod: inv.payMethod || '', grossTotal: inv.grossTotal, netPaid: inv.netPaid, actualCashCollected: inv.actualCashCollected, couponCode: inv.couponCode || '', earnedPoints: inv.earnedPoints, newTotalPoints: inv.newTotalPoints, receiptComment: inv.receiptComment || '', items: (inv.items || []).map(it => ({ name: it.name, qty: it.qty, price: it.price, discount: it.discount, finalUnitPrice: it.finalUnitPrice, total: it.total })) };
+      const ks = Object.keys(all); if (ks.length > 300) { ks.sort((a, b) => (all[a].t || 0) - (all[b].t || 0)); for (let i = 0; i < ks.length - 300; i++) delete all[ks[i]]; }
+      localStorage.setItem(INV_LS_KEY, JSON.stringify(all));
+    } catch (e) {}
+  }
+  function invLinesGet_(id) { try { const r = invLinesAll_()[id]; if (!r) return null; const o = Object.assign({}, r); delete o.t; return o; } catch (e) { return null; } }
   async function openSingleInvoicePng(id) {
+    id = String(id || '').trim().toUpperCase(); if (!id) return;
     showLoader('جاري تجهيز الإيصال...'); STATE._invCache = STATE._invCache || {};
     let c = STATE._invCache[id]; if (c && Date.now() - c.t > (c.ttl || 60000)) c = null;
     if (!c) {
-      const r = await runServer(STATE.incArch === true ? 'getInvoicesArchive' : 'getInvoicesArchiveMain', 'all', '', id), l = null;
+      let r = null; try { r = await runServer(STATE.incArch === true ? 'getInvoicesArchive' : 'getInvoicesArchiveMain', 'all', '', id); } catch (_) {}
       const inv = ((r && r.invoices) || []).find(x => x.invoiceId === id);
-      if (inv) { if (l && l.success) inv._qrUrl = l.url; c = STATE._invCache[id] = { t: Date.now(), inv: inv }; }
+      if (inv) { if (!Array.isArray(inv.items)) inv.items = []; c = STATE._invCache[id] = { t: Date.now(), inv: inv }; invLinesSave_(id, inv); }
+      else { const saved = invLinesGet_(id); if (saved) c = STATE._invCache[id] = { t: Date.now(), inv: saved }; }
     }
     hideLoader();
     if (!c) return openVoucher(id);
-    showThermalPngModal(c.inv, c.inv.items);
+    showThermalPngModal(c.inv, c.inv.items || []);
   }
+
   async function doRefund(idx) { if (!confirm('تأكيد إرجاع الصنف ورد قيمته من الدرج؟')) return; showLoader('جاري تسجيل المرتجع...'); const r = await runServer('refundSale', idx, STATE.password); STATE._invCache = {}; hideLoader(); toast(r.message, !r.success); if (r.success) { STATE.allSalesCache = null; loadSalesData(true); loadProducts(); loadCustomers(); vch(r); } }
 
   function renderInventoryTable() {
