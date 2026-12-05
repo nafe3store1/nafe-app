@@ -139,6 +139,7 @@
     STATE.settings = d.storeSettings || {}; STATE.shift = d.shiftStatus || {};
     $('loginScreen').style.display = 'none';
     applyBrandingToUI(STATE.settings);
+    try { cartBindInputs_(); cartLoad_(); } catch (e) {}
     $('hdrUserInfo').innerText = `${STATE.user} (${STATE.isMaster ? 'مدير' : 'كاشير'})`;
     document.querySelectorAll('.admin-only').forEach(el => { el.style.display = STATE.isMaster ? '' : 'none'; });
     setTimeout(applyMyPerms, 300);
@@ -436,7 +437,8 @@
     STATE.cart.forEach((it, k) => { it.discount = base[k]; it.cpnD = 0; }); STATE.cpnSig = cpnSig_(); renderCart();
     toast((r && r.message) || 'تعذر التأكد من الكوبون', true); return 'fail';
   }
-  function renderCart() { if (STATE.cpnPend && STATE.couponUsed && STATE.cpnSimple && STATE.cart.length && cpnSig_() !== STATE.cpnSig) cpnLocal_(); setTimeout(offersSoon, 0);
+  function renderCart() { try { cartSaveSoon_(); } catch (e) {}
+    if (STATE.cpnPend && STATE.couponUsed && STATE.cpnSimple && STATE.cart.length && cpnSig_() !== STATE.cpnSig) cpnLocal_(); setTimeout(offersSoon, 0);
     let gross = 0;
     const gcp_ = STATE.cart.some(x => x.isGift && !x.giftOffer); if (gcp_) STATE.cart = STATE.cart.filter(x => !(x.isGift && !x.giftOffer)).concat(STATE.cart.filter(x => x.isGift && !x.giftOffer));
     const cpnRow_ = STATE.couponUsed && !gcp_ ? '<tr><td colspan="6" style="background:rgba(34,197,94,.12);color:#22c55e;font-weight:700;">🎟️ كوبون ' + esc(String(STATE.couponUsed)) + (STATE.cpnPct ? ' • خصم ' + STATE.cpnPct + '% بيتحسب تلقائي على كل صنف' : '') + ' <button class="btn btn-sm btn-danger" style="margin-inline-start:8px;" onclick="removeCoupon_()">✖ إزالة الكوبون</button></td></tr>' : '';
@@ -480,7 +482,48 @@
   }
   function removeGiftCpn_(i) { STATE.cart.splice(i, 1); const g_ = STATE.cart.filter(x => x.isGift && !x.giftOffer && x.giftCpn); if (g_.length) { STATE.couponUsed = g_[g_.length - 1].giftCpn; STATE.cpnSig = cpnSig_(); STATE.cpnVSig = STATE.cpnSig; renderCart(); toast('اتشالت الهدية من الفاتورة'); } else removeCoupon_(); }
   function removeCoupon_() { if (!STATE.couponUsed) return; STATE.cart = STATE.cart.filter(it => !(it.isGift && !it.giftOffer)); STATE.cart.forEach(it => { it.discount = Math.max(0, (it.discount || 0) - (it.cpnD || 0)); it.cpnD = 0; }); STATE.couponUsed = ''; STATE.cpnPct = 0; STATE.cpnPend = false; STATE.cpnSimple = false; STATE.cpnSig = ''; STATE.cpnVSig = ''; STATE.cpnCap = 0; STATE.cpnMin = 0; STATE.cpnMsg = ''; if ($('posCouponCode')) $('posCouponCode').value = ''; renderCart(); toast('اتشال الكوبون من الفاتورة'); }
-  function clearCart() { STATE.cart = []; STATE.oaPay = ''; STATE.couponUsed = ''; STATE.cpnPct = 0; STATE.cpnPend = false; STATE.cpnSimple = false; STATE.cpnSig = ''; STATE.cpnVSig = ''; if ($('posCouponCode')) $('posCouponCode').value = ''; if ($('posGift')) $('posGift').checked = false; if ($('posGiftOpen')) $('posGiftOpen').checked = false; renderCart(); }
+  function clearCart() { STATE.cart = []; try { if (STATE.user) localStorage.removeItem(cartLsKey_()); } catch (e) {} STATE.oaPay = ''; STATE.couponUsed = ''; STATE.cpnPct = 0; STATE.cpnPend = false; STATE.cpnSimple = false; STATE.cpnSig = ''; STATE.cpnVSig = ''; if ($('posCouponCode')) $('posCouponCode').value = ''; if ($('posGift')) $('posGift').checked = false; if ($('posGiftOpen')) $('posGiftOpen').checked = false; renderCart(); }
+  /* --- حفظ السلة على الجهاز: السلة مش بتتمسح غير بزر "تفريغ" أو بعد إتمام البيع --- */
+  const CART_LS_PREFIX = 'nafe_cart_v2:';
+  let _cartSaveT = 0, _cartBound = false;
+  function cartLsKey_() { try { return CART_LS_PREFIX + String(STATE.user || ''); } catch (e) { return CART_LS_PREFIX; } }
+  function cartSaveSoon_() { try { clearTimeout(_cartSaveT); _cartSaveT = setTimeout(cartSave_, 250); } catch (e) {} }
+  function cartSave_() {
+    try {
+      if (!STATE.user) return;
+      const g = id => document.getElementById(id);
+      const o = { t: Date.now(), user: STATE.user, cart: STATE.cart || [], couponUsed: STATE.couponUsed || '', cpnPct: Number(STATE.cpnPct) || 0, cpnPend: !!STATE.cpnPend, cpnSimple: !!STATE.cpnSimple, cpnSig: STATE.cpnSig || '',
+        f: { g: !!(g('posGuestCheck') && g('posGuestCheck').checked), ph: g('posCustPhone') ? g('posCustPhone').value : '', nm: g('posCustName') ? g('posCustName').value : '', pts: g('posRedeemPts') ? g('posRedeemPts').value : '', paid: g('posAmountPaid') ? g('posAmountPaid').value : '', no: g('posNotes') ? g('posNotes').value : '', cpn: g('posCouponCode') ? g('posCouponCode').value : '' } };
+      localStorage.setItem(cartLsKey_(), JSON.stringify(o));
+    } catch (e) {}
+  }
+  function cartLoad_() {
+    try {
+      const raw = localStorage.getItem(cartLsKey_()); if (!raw) return false;
+      const o = JSON.parse(raw); if (!o || !Array.isArray(o.cart)) return false;
+      if (!o.cart.length && !(o.f && (o.f.ph || o.f.no))) return false;
+      STATE.cart = o.cart || []; STATE.couponUsed = o.couponUsed || ''; STATE.cpnPct = Number(o.cpnPct) || 0; STATE.cpnPend = !!o.cpnPend; STATE.cpnSimple = !!o.cpnSimple; STATE.cpnSig = o.cpnSig || '';
+      const f = o.f || {}, g = id => document.getElementById(id);
+      if (g('posGuestCheck')) { g('posGuestCheck').checked = !!f.g; try { toggleGuestFields(); } catch (e) {} }
+      if (g('posCustPhone')) g('posCustPhone').value = f.ph || '';
+      if (g('posCustName')) g('posCustName').value = f.nm || '';
+      if (g('posRedeemPts')) g('posRedeemPts').value = f.pts || '';
+      if (g('posAmountPaid')) g('posAmountPaid').value = f.paid || '';
+      if (g('posNotes')) g('posNotes').value = f.no || '';
+      if (g('posCouponCode')) g('posCouponCode').value = f.cpn || '';
+      renderCart();
+      return true;
+    } catch (e) { return false; }
+  }
+  function cartBindInputs_() {
+    if (_cartBound) return; _cartBound = true;
+    ['posCustPhone', 'posCustName', 'posRedeemPts', 'posAmountPaid', 'posNotes', 'posCouponCode'].forEach(id => {
+      const el = document.getElementById(id); if (el) { el.addEventListener('input', cartSaveSoon_); el.addEventListener('change', cartSaveSoon_); }
+    });
+    const gc = document.getElementById('posGuestCheck'); if (gc) gc.addEventListener('change', cartSaveSoon_);
+    window.addEventListener('pagehide', cartSave_); window.addEventListener('beforeunload', cartSave_);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') cartSave_(); });
+  }
   function toggleGuestFields() { $('posCustomerBox').style.display = $('posGuestCheck').checked ? 'none' : 'block'; if ($('posGuestCheck').checked) { STATE.selectedCustPoints = 0; try { if ($('posCustQ')) $('posCustQ').value = ''; if ($('posCustCard')) $('posCustCard').innerHTML = ''; $('posCustFields').style.display = 'none'; STATE.custSel = false; } catch (e) {} } else { try { setTimeout(() => { const q = $('posCustQ'); if (q) q.focus(); }, 50); } catch (e) {} } renderCart(); }
 
   let _sugT = 0; function suggestPosCustomersSoon() { clearTimeout(_sugT); _sugT = setTimeout(suggestPosCustomers, 120); }
