@@ -229,7 +229,7 @@
       if (typeof Html5Qrcode === 'undefined') return toast('مكتبة الكاميرا قيد التحميل، حاول بعد ثانية', true);
       let qr; try { qr = STATE.scannerInstance = new Html5Qrcode('qrReaderBox'); } catch (e) { return toast('تعذر تشغيل الكاميرا', true); }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { const bx = $('qrReaderBox'); if (bx) { bx.style.background = 'transparent'; bx.innerHTML = '<div style="padding:14px;text-align:center;color:var(--danger);font-size:13px;line-height:1.8;">الكاميرا غير متاحة داخل الصفحة دي. افتح الرابط في Chrome أو Safari مباشرة.<br>أو استخدم زر "صوّر الكود" تحت.</div>'; } STATE.scannerInstance = null; return; }
-      qr.start({ facingMode: 'environment' }, { fps: 14, qrbox: { width: 250, height: 140 } }, txt => {
+      qr.start({ facingMode: 'environment' }, { fps: 14, qrbox: { width: 240, height: 240 } }, txt => {
         try { const c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(880, c.currentTime); o.connect(c.destination); o.start(); o.stop(c.currentTime + 0.12); } catch (_) {}
         stopBarcodeScanner(); closeModal(); handleScannedBarcode(ctx, txt.trim());
       }, () => {}).catch(err => {
