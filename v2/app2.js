@@ -1085,4 +1085,4 @@
   }
 
   function openModal(title, html) { $('modalTitle').innerText = title; $('modalBody').innerHTML = html; $('modalBackdrop').style.display = 'flex'; }
-  function closeModal() { stopBarcodeScanner(); STATE.currentReceiptData = null; STATE.currentReceiptItems = []; $('modalBody').innerHTML = ''; $('modalBackdrop').style.display = 'none'; }
+  function closeModal() { stopBarcodeScanner(); STATE.currentReceiptData = null; STATE.currentReceiptItems = []; $('modalBody').innerHTML = ''; $('modalBackdrop').style.display = 'none'; try { $('modalBackdrop').style.zIndex = ''; } catch (e) {} }
