@@ -9,18 +9,19 @@
     L.logo={x:196,y:16,w:48,h:48};
     L.storeName={x:220,y:88,align:'center',font:'bold 19px',color:NAVY};
     L.storeSub={x:220,y:108,align:'center',font:'bold 12.5px',color:'#334155'};
-    L.storePhone={x:220,y:126,align:'center',font:'bold 12.5px',color:'#334155'};
-    L.rule1={y:138};
+    L.storeSub2={x:220,y:125,align:'center',font:'bold 12.5px',color:'#334155'};
+    L.storePhone={x:220,y:144,align:'center',font:'bold 12.5px',color:'#334155'};
+    L.rule1={y:156};
     L.fields=[
-      {key:'invoiceId',label:'رقم الفاتورة',   cell:[236,416], y:158},
-      {key:'dateTime', label:'التاريخ والوقت', cell:[24,204],  y:158},
-      {key:'customer', label:'العميل',         cell:[236,416], y:194},
-      {key:'phone',    label:'الموبايل',       cell:[24,204],  y:194},
-      {key:'cashier',  label:'الكاشير',        cell:[236,416], y:230},
-      {key:'pay',      label:'طريقة الدفع',    cell:[24,204],  y:230}
+      {key:'invoiceId',label:'رقم الفاتورة',   cell:[236,416], y:176},
+      {key:'dateTime', label:'التاريخ والوقت', cell:[24,204],  y:176},
+      {key:'customer', label:'العميل',         cell:[236,416], y:212},
+      {key:'phone',    label:'الموبايل',       cell:[24,204],  y:212},
+      {key:'cashier',  label:'الكاشير',        cell:[236,416], y:248},
+      {key:'pay',      label:'طريقة الدفع',    cell:[24,204],  y:248}
     ];
-    L.table={top:262,h:24,x1:24,x2:416,cols:{name:{x:408,align:'right'},qty:{x:212,align:'center'},price:{x:158,align:'center'},disc:{x:100,align:'center'},total:{x:30,align:'left'}}};
-    L.rowsBox={top:286,h:34};
+    L.table={top:280,h:24,x1:24,x2:416,cols:{name:{x:408,align:'right'},qty:{x:212,align:'center'},price:{x:158,align:'center'},disc:{x:100,align:'center'},total:{x:30,align:'left'}}};
+    L.rowsBox={top:304,h:34};
     L.rowsEnd=L.rowsBox.top+rows*L.rowsBox.h;
     var t=L.rowsEnd+16;
     L.totals={ lines:[
@@ -31,11 +32,11 @@
         {key:'cash',    label:'المدفوع نقداً',      y:t+100,  font:'bold 13.5px', color:BLUE},
         {key:'points',  label:'النقاط',             y:t+122,  font:'bold 12.5px', color:'#1e3a8a'}
       ]};
-    L.note={x1:24,x2:416,top:t+140,h:0};
-    L.media={top:L.note.top+16, qb:{x:24,y:0,w:116,h:100}, nb:{x:152,y:0,w:264,h:100}};
-    L.media.qb.y=L.media.top; L.media.nb.y=L.media.top;
-    L.media.capY=L.media.top+128;
-    L.footer={y:L.media.capY+28};
+    L.media={top:t+140, box:{x:24,y:0,w:392,h:392}};
+    L.media.box.y=L.media.top;
+    L.media.capY=L.media.top+392+26;
+    L.note={x1:24,x2:416,top:L.media.capY+16,h:hasNote?58:0};
+    L.footer={y:L.note.top+L.note.h+26};
     L.H=L.footer.y+26;
     return L;
   }
@@ -46,7 +47,7 @@
       ctx.globalAlpha=0.09; ctx.fillStyle=NAVY;
       ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.direction='rtl';
       var dx=240, dy=158, i=0, top=L.rule1.y+10, bottom=L.H-8;
-      var qb=L.media&&L.media.qb, bb=L.media&&L.media.nb;
+      var qb=L.media&&L.media.box, bb=L.note;
       function blocked(x,y){
         var pad=14;
         if(qb&&x>qb.x-pad&&x<qb.x+qb.w+pad&&y>qb.y-pad&&y<qb.y+qb.h+pad) return true;
@@ -93,7 +94,18 @@
     if(o.logo){ try{ ctx.drawImage(o.logo,L.logo.x,L.logo.y,L.logo.w,L.logo.h); }catch(e){} }
     ctx.textAlign='center'; ctx.fillStyle=L.storeName.color; ctx.font=L.storeName.font+' '+FONT;
     ctx.fillText(o.storeName||'',L.storeName.x,L.storeName.y);
-    ctx.font=L.storeSub.font+' '+FONT; ctx.fillStyle=L.storeSub.color; ctx.fillText(o.storeSub||'',L.storeSub.x,L.storeSub.y);
+    var sp=String(o.storeSub||'').split(' - '), s1=o.storeSub1||'', s2=o.storeSub2||'';
+    if(!s1){
+      if(sp.length>=4){ s1=sp[0]+' '+sp[1]; s2=sp[2]+'، '+sp.slice(3).join('، '); }
+      else if(sp.length===3){ s1=sp[0]+' '+sp[1]; s2=sp[2]; }
+      else if(sp.length===2){ s1=sp[0]; s2=sp[1]; }
+      else { s1=sp[0]||''; s2=''; }
+    }
+    ctx.textAlign='center'; ctx.fillStyle=L.storeSub.color;
+    var sfs=12.5; ctx.font='bold '+sfs+'px '+FONT;
+    while(sfs>9.5 && (ctx.measureText(s1).width>392 || (s2&&ctx.measureText(s2).width>392))){ sfs-=0.5; ctx.font='bold '+sfs+'px '+FONT; }
+    ctx.fillText(s1,L.storeSub.x,L.storeSub.y);
+    if(s2) ctx.fillText(s2,L.storeSub2.x,L.storeSub2.y);
     ctx.font=L.storePhone.font+' '+FONT; ctx.fillStyle=L.storePhone.color; ctx.fillText(o.storePhone||'',L.storePhone.x,L.storePhone.y);
 
     ctx.strokeStyle='#cbd5e1'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(24,L.rule1.y); ctx.lineTo(416,L.rule1.y); ctx.stroke();
@@ -258,32 +270,32 @@ window.NF_STORE_SUB='المراغة - شارع اسيوط سوهاج - بجوا�
 
       var noteTxt=String(inv.receiptComment||o.noteText||o.nice||'').trim();
       if(p.qr){
-        var qb=L.media.qb;
+        var qb=L.media.box, QPAD=16;
         ctx.save(); ctx.strokeStyle='#cbd5e1'; ctx.lineWidth=1.5; ctx.beginPath();
-        if(ctx.roundRect){ ctx.roundRect(qb.x,qb.y,qb.w,qb.h,6); } else { ctx.rect(qb.x,qb.y,qb.w,qb.h); }
+        if(ctx.roundRect){ ctx.roundRect(qb.x,qb.y,qb.w,qb.h,8); } else { ctx.rect(qb.x,qb.y,qb.w,qb.h); }
         ctx.stroke(); ctx.restore();
-        var qs=Math.min(qb.w-24,qb.h-20), qx=qb.x+(qb.w-qs)/2, qy=qb.y+(qb.h-qs)/2;
+        var qs=Math.min(qb.w-QPAD*2,qb.h-QPAD*2), qx=qb.x+(qb.w-qs)/2, qy=qb.y+(qb.h-qs)/2;
         ctx.save(); ctx.imageSmoothingEnabled=false;
         ctx.drawImage(p.qr,qx,qy,qs,qs);
         ctx.restore();
       }
+      ctx.font='bold 11px '+F; ctx.fillStyle='#334155'; ctx.textAlign='center';
+      ctx.fillText('امسح للتحقق',220,L.media.capY);
       if(noteTxt){
-        var nb=L.media.nb;
+        var nb=L.note;
         ctx.save(); ctx.strokeStyle='#cbd5e1'; ctx.lineWidth=1.5; ctx.beginPath();
-        if(ctx.roundRect){ ctx.roundRect(nb.x,nb.y,nb.w,nb.h,6); } else { ctx.rect(nb.x,nb.y,nb.w,nb.h); }
+        if(ctx.roundRect){ ctx.roundRect(nb.x1,nb.top,nb.x2-nb.x1,nb.h,8); } else { ctx.rect(nb.x1,nb.top,nb.x2-nb.x1,nb.h); }
         ctx.stroke();
         ctx.textAlign='center'; ctx.font='bold 11.5px '+F; ctx.fillStyle='#334155';
         var nw=String(noteTxt).split(/\s+/), nl=[''], nk=0;
         nw.forEach(function(w){
           var t2=nl[nk]?(nl[nk]+' '+w):w;
-          if(ctx.measureText(t2).width>nb.w-24 && nk<2){ nk++; nl[nk]=w; } else nl[nk]=t2;
+          if(ctx.measureText(t2).width>(nb.x2-nb.x1)-24 && nk<2){ nk++; nl[nk]=w; } else nl[nk]=t2;
         });
-        var y0=nb.y+(nb.h-(nl.length*17))/2+13;
-        nl.forEach(function(t2,i){ if(t2) ctx.fillText(t2,nb.x+nb.w/2,y0+i*17); });
+        var y0=nb.top+(nb.h-(nl.length*17))/2+13;
+        nl.forEach(function(t2,i){ if(t2) ctx.fillText(t2,(nb.x1+nb.x2)/2,y0+i*17); });
         ctx.restore();
       }
-      ctx.font='bold 11px '+F; ctx.fillStyle='#334155'; ctx.textAlign='center';
-      ctx.fillText('امسح للتحقق',L.media.qb.x+L.media.qb.w/2,L.media.capY);
       ctx.font='bold 11.5px '+F; ctx.fillStyle='#334155'; ctx.textAlign='center';
       ctx.fillText(o.footer||'شكراً لزيارتكم · نافــع ستور · 01050805027',220,L.footer.y+8);
     }
