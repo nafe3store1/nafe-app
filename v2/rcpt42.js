@@ -251,14 +251,14 @@ window.NF_STORE_SUB='المراغة - شارع اسيوط سوهاج - بجوا�
     });
 
     if(p.last){
-      var gross=Number(o.sumLines!=null?o.sumLines:0);
+      var gross=Number(o.sumGross!=null?o.sumGross:(o.sumLines!=null?o.sumLines:0));
       var net=Number(inv.netPaid!=null?inv.netPaid:gross);
-      var disc=Math.max(0,Number((gross-net).toFixed(2)));
+      var disc=Number((gross-net).toFixed(2));
       if(!(disc>0.004)) disc=0;
       L.totals.lines.forEach(function(l){
         var v='';
         if(l.key==='gross'){ v=money(gross)+' ج.م'; }
-        else if(l.key==='disc'){ v=(disc<=0.004)?'-':(money(disc)+' ج.م'+(inv.couponCode?('  ·  '+inv.couponCode):'')); }
+        else if(l.key==='disc'){ v=money(disc)+' ج.م'+(inv.couponCode?('  ·  '+inv.couponCode):''); }
         else if(l.key==='net'){ v=money(net)+' ج.م'; }
         else if(l.key==='cash'){ v=money(inv.actualCashCollected!=null?inv.actualCashCollected:net)+' ج.م'; }
         else if(l.key==='points'){ v=(inv.newTotalPoints==null)?'-':('الرصيد '+Number(inv.newTotalPoints)+' نقطة'+(inv.earnedPoints!=null?('  ·  مكتسب '+inv.earnedPoints):'')); }
@@ -309,8 +309,9 @@ window.NF_STORE_SUB='المراغة - شارع اسيوط سوهاج - بجوا�
     var L=T.layout(rowsPer,false,hasNote), S=(S0>0?S0:(576/440)); /* default: printer width for 80mm paper; pass 2 for a screen-size preview */
     var cv=document.createElement('canvas'); cv.width=L.W*S; cv.height=L.H*S*pages;
     var ctx=cv.getContext('2d'); ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,cv.width,cv.height); ctx.scale(S,S);
-    var sumLines=0; items.forEach(function(it){ sumLines+=window.NF_LINE.disc(it).total; });
-    sumLines=Number(sumLines.toFixed(2)); o.sumLines=sumLines;
+    var sumGross=0, sumLines=0;
+    items.forEach(function(it){ sumGross+=Number(it.price||0)*(Number(it.qty||1)||1); sumLines+=window.NF_LINE.disc(it).total; });
+    o.sumGross=Number(sumGross.toFixed(2)); o.sumLines=Number(sumLines.toFixed(2));
     var img=ensureImg(rowsPer<=1?'T1':'T5');
     var qr=o.qrCanvas||null;
     for(var p=0;p<pages;p++){
