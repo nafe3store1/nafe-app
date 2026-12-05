@@ -269,9 +269,14 @@
   }
 
   function updateShiftBadge() {
-    const b = $('shiftBadge');
-    b.className = `shift-pill ${STATE.shift.isOpen ? 'shift-open' : 'shift-closed'}`;
-    b.innerText = STATE.shift.isOpen ? `🟢 مفتوح (${STATE.shift.cashier}) | ${Number(STATE.shift.drawerCash || 0).toFixed(0)} ج.م` : '🔴 المحل مقفول (اضغط للفتح)';
+    const b = $('shiftBadge'), sh = STATE.shift || {};
+    b.className = `shift-pill ${sh.isOpen ? 'shift-open' : 'shift-closed'}`;
+    if (!sh.isOpen) { b.innerText = '🔴 المحل مقفول (اضغط للفتح)'; return; }
+    const who = String(sh.cashier || '').trim();
+    const okWho = who && who !== 'undefined' && who !== 'null';
+    const dc = Number(sh.drawerCash);
+    const amt = isFinite(dc) ? Math.round(dc) + ' ج.م' : '— ج.م';
+    b.innerText = '🟢 مفتوح' + (okWho ? ' (' + who + ')' : '') + ' | ' + amt;
   }
   function openShiftModal() {
     openModal(STATE.shift.isOpen ? '🔒 قفل المحل وتصفية اليومية' : '🟢 فتح المحل وبدء اليومية', !STATE.shift.isOpen
