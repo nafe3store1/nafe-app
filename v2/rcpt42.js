@@ -126,6 +126,9 @@
   window.NF_TPL={ layout:layout, drawTemplate:drawTemplate, FONT:FONT, COLORS:{NAVY:NAVY,MUT:MUT,GOLD:GOLD,GREEN:GREEN,BLUE:BLUE} };
 })();
 
+/* عنوان المتجر المطبوع على الإيصال (مصدر واحد للتطبيق وللصفحة) */
+window.NF_STORE_SUB='المراغة - شارع اسيوط سوهاج - بجوار مخبز الاسراء - قبلي فرع فودافون';
+
 /* ---- renderer: template image + dynamic overlay ---- */
 (function(){
   var T=window.NF_TPL, F=T.FONT, C=T.COLORS;
