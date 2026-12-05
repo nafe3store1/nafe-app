@@ -535,7 +535,9 @@
   var sales=0,rets=0,base={};
   rows.forEach(function(r){var v=Number(r.price)||0;if(v<0)rets+=Math.abs(v);else sales+=v});
   try{base=JSON.parse(getKV('stats:'+(period||'today'))||'{}')}catch(e){base={}}
-  return {totalSales:sales,totalReturns:rets,netSales:sales-rets,drawerCash:Number(base.drawerCash)||0};
+  var dc=Number(base.drawerCash);
+  if(!isFinite(dc)||!dc){try{var ss=JSON.parse(LS.getItem('nafe_sess')||'null'),sd=(ss&&ss.shiftStatus)||{};var d2=Number(sd.drawerCash);if(isFinite(d2)&&d2)dc=d2}catch(e){}}
+  return {totalSales:sales,totalReturns:rets,netSales:sales-rets,drawerCash:isFinite(dc)?dc:0};
  }
  function offlineResp(fn,args){
   var rows=getRows(fn);if(!rows||!rows.length)return null;
@@ -557,10 +559,15 @@
    if(isRead&&(window.NAFE_OFFLINE===true||navigator.onLine===false)){var o0=offlineResp(fn,args);if(o0)return Promise.resolve(o0)}
    return f.apply(this,args).then(function(r){
     try{
+     if(r&&r.success!==false){
+      if(r.shift)saveShift(r.shift);
+      if(r.shiftData)saveShift(r.shiftData);
+      if(r.shiftStatus)saveShift(r.shiftStatus);
+     }
      if(r&&r.success!==false&&isRead){
       var hit=rowsOf(r);
       if(hit){touchMeta(putRows(fn,hit.a));
-       if(fn==='getSalesData'&&r.stats)setKV('stats:'+(args[1]||'today'),JSON.stringify(r.stats));
+       if(fn==='getSalesData'&&r.stats){setKV('stats:'+(args[1]||'today'),JSON.stringify(r.stats));if(r.stats.drawerCash!==undefined)saveShift({drawerCash:r.stats.drawerCash});}
        if(window.NAFE_OFFLINE===true){var oo=offlineResp(fn,args);if(oo)return oo}
        window.__nfSalesStamp='';
       }
@@ -573,6 +580,13 @@
    });
   };
   w.__nfS=1;window.runServer=w;return true;
+ }
+ function saveShift(sh){
+  if(!sh||typeof sh!=='object')return;
+  var cur={};try{cur=JSON.parse(getKV('shift')||'{}')}catch(e){}
+  for(var k in sh)if(sh.hasOwnProperty(k)&&sh[k]!==undefined&&sh[k]!==null)cur[k]=sh[k];
+  setKV('shift',JSON.stringify(cur));
+  try{var ss=JSON.parse(LS.getItem('nafe_sess')||'null');if(ss){var m={};for(var a in (ss.shiftStatus||{}))m[a]=ss.shiftStatus[a];for(var b in cur)m[b]=cur[b];ss.shiftStatus=m;LS.setItem('nafe_sess',JSON.stringify(ss))}}catch(e){}
  }
  function stamp(){
   try{
