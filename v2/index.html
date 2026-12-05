@@ -31,13 +31,13 @@
     header { background:var(--surface); border-bottom:1px solid var(--border); padding:16px 16px 14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; position:sticky; top:0; z-index:100; }
     .brand { display:flex; align-items:center; gap:10px; min-width:0; }
     .brand-logo { width:46px; height:46px; border-radius:12px; display:block; object-fit:cover; border:1px solid rgba(212,175,55,.45); box-shadow:0 2px 8px rgba(0,0,0,.35); flex:0 0 auto; }
-    #offBar { position:static!important; margin:6px 12px 0!important; padding:6px 12px!important; border-radius:10px!important; line-height:1.55!important; font-size:11px!important; background:rgba(180,83,9,.12)!important; color:#fcd34d!important; border:1px solid rgba(252,211,77,.22)!important; box-shadow:none!important; text-align:right!important; white-space:normal!important; overflow:visible!important; display:block!important; }
+    #offBar { position:static!important; margin:6px 12px 0!important; padding:6px 12px!important; border-radius:10px!important; line-height:1.55!important; font-size:11px!important; background:rgba(180,83,9,.12)!important; color:#fcd34d!important; border:1px solid rgba(252,211,77,.22)!important; box-shadow:none!important; text-align:right!important; white-space:normal!important; overflow:visible!important; }
     #offBar .nf-off-t { font-weight:800; display:inline; margin-inline-end:6px; }
     #offBar .nf-off-b { opacity:.9; font-size:11px; line-height:1.6; display:inline; }
     .brand-badge { display:none!important; }
     .nf-caret { color:var(--gold); font-size:12px; padding:6px 8px; margin-inline-start:-2px; cursor:pointer; line-height:1; }
-    #nfNavBack { position:fixed; inset:0; background:rgba(3,7,18,.55); z-index:290; display:none; }
-    nav { z-index:300!important; box-shadow:0 10px 30px rgba(0,0,0,.45); }
+    #nfNavBack { position:fixed; inset:0; background:rgba(3,7,18,.55); z-index:99999; display:none; }
+    nav { z-index:100000!important; box-shadow:0 10px 30px rgba(0,0,0,.45); }
     .brand-badge { background:linear-gradient(135deg,var(--primary),#1e40af); border:1px solid var(--gold); color:var(--gold); font-weight:800; padding:5px 10px; border-radius:8px; font-size:13px; }
     .brand-sub { font-size:11px; color:var(--muted); } .header-actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
     .shift-pill { padding:5px 11px; border-radius:20px; font-size:12px; font-weight:700; cursor:pointer; }
@@ -608,5 +608,30 @@
  window.NF_STORE={put:putRows,get:getRows,kv:function(k,v){setKV(k,v)},kvGet:function(k){return getKV(k)},meta:function(){return DB?JSON.parse(DB.meta()||'{}'):lsGet('nfdb_meta',{})},backend:function(){return DB?'sqlite':'localStorage'}};
 }catch(e){}})();
 </script>
+
+<script>(function(){try{
+  function el(id){return document.getElementById(id);}
+  function vis(e){ if(!e) return false; var s=getComputedStyle(e); if(s.display==='none'||s.visibility==='hidden') return false; var r=e.getBoundingClientRect(); return r.height>0; }
+  function fix(){
+    var n=el('mainNav'); if(!n) return;
+    var y=0, cands=[document.querySelector('header'), el('topBar'), el('offBar')];
+    for(var i=0;i<cands.length;i++){ var e=cands[i]; if(!vis(e)) continue; var r=e.getBoundingClientRect(); if(r.top < window.innerHeight*0.75) y=Math.max(y, r.bottom); }
+    y=Math.round(y)+6;
+    if(n.style.top!==y+'px') n.style.top=y+'px';
+    var mh=Math.max(200, Math.round(window.innerHeight-y-10))+'px';
+    if(n.style.maxHeight!==mh) n.style.maxHeight=mh;
+    n.style.zIndex='100000';
+    var d=el('nfNavBack'); if(d) d.style.zIndex='99999';
+  }
+  window.__nfFix=fix;
+  var n=0, iv=setInterval(function(){ fix(); if(++n>120) clearInterval(iv); },300);
+  setInterval(fix,1200);
+  window.addEventListener('resize',fix); window.addEventListener('orientationchange',fix);
+  window.addEventListener('scroll',fix,true);
+  document.addEventListener('click',function(){ setTimeout(fix,60); setTimeout(fix,400); },true);
+  try{ if(window.ResizeObserver){ var ro=new ResizeObserver(fix); ['offBar','topBar'].forEach(function(id){ var e=el(id); if(e) ro.observe(e); }); var hd=document.querySelector('header'); if(hd) ro.observe(hd);
+    setInterval(function(){ var b=el('offBar'); if(b && b.__nfRo!==1){ b.__nfRo=1; ro.observe(b); fix(); } },800); } }catch(e){}
+  fix();
+}catch(e){}})();</script>
 </body>
 </html>
