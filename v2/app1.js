@@ -906,6 +906,16 @@
 
   function giftGet_(id) { try { return (STATE.gifts && STATE.gifts[id]) || (JSON.parse(localStorage.getItem('nafe_gifts_v1') || '{}')[id]) || null; } catch (e) { return null; } }
   function giftSet_(id, g) { try { STATE.gifts = STATE.gifts || {}; STATE.gifts[id] = g; const m = JSON.parse(localStorage.getItem('nafe_gifts_v1') || '{}'); m[id] = g; const ks = Object.keys(m); if (ks.length > 40) delete m[ks[0]]; localStorage.setItem('nafe_gifts_v1', JSON.stringify(m)); } catch (e) {} }
+  function warrantyMap_() { try { const s = (STATE.settings && STATE.settings.warrantyMonths) || '{}'; const m = typeof s === 'string' ? JSON.parse(s) : (s || {}); return (m && typeof m === 'object') ? m : {}; } catch (e) { return {}; } }
+  function warrantyMonthsFor_(it) { const m = warrantyMap_(), c = String((it && it.code) || '').trim(), n = String((it && it.name) || '').trim(); const v = (c && m[c]) || (n && m['@name:' + n]) || (n && m[n]) || 0; return Number(v) || 0; }
+  function saveWarranty_(code, name, val) {
+    const m = warrantyMap_(), k = String(code || '').trim() || ('@name:' + String(name || '').trim()), v = parseInt(val, 10) || 0;
+    if (v > 0) m[k] = v; else delete m[k];
+    STATE.settings = STATE.settings || {}; STATE.settings.warrantyMonths = JSON.stringify(m);
+    try { runServer('saveStoreSettings', { warrantyMonths: STATE.settings.warrantyMonths }, STATE.password).then(r => { if (!r || !r.success) toast('الضمان اتحفظ على الجهاز بس: ' + ((r && r.message) || 'مش قادر يحفظ على السيرفر'), true); }).catch(() => {}); } catch (e) {}
+  }
+  function withWarranty_(items) { return (items || []).map(it => Object.assign({}, it, { warranty: (it && it.warranty != null) ? (Number(it.warranty) || 0) : warrantyMonthsFor_(it) })); }
+
   function buildReceiptCanvasElement(ov) {
     const cv = buildReceiptBase_(ov); if (!cv) return cv; const inv = ov ? ov.inv : STATE.currentReceiptData, g = inv && inv.invoiceId ? giftGet_(inv.invoiceId) : null; if (!g) return cv;
     try { const gc = buildCouponCanvas({ code: g.code, pct: g.pct || 0, cap: g.cap || 0, amt: g.cap ? 0 : g.amt, use: g.use || 0, expiry: g.expiry, store: g.store || '', owner: g.owner || '' }), GAP = 36, out = document.createElement('canvas'); out.width = Math.max(cv.width, gc.width); out.height = cv.height + GAP + gc.height; const x = out.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, out.width, out.height); x.drawImage(cv, (out.width - cv.width) / 2, 0); x.strokeStyle = '#000'; x.lineWidth = 1.5; x.setLineDash([8, 6]); x.beginPath(); x.moveTo(14, cv.height + GAP / 2); x.lineTo(out.width - 14, cv.height + GAP / 2); x.stroke(); x.setLineDash([]); x.fillStyle = '#000'; x.font = '13px Tahoma,Arial'; x.textAlign = 'center'; x.fillStyle = '#fff'; x.fillRect(out.width / 2 - 52, cv.height + GAP / 2 - 9, 104, 18); x.fillStyle = '#000'; x.fillText('✂ قص هنا', out.width / 2, cv.height + GAP / 2 + 5); x.drawImage(gc, (out.width - gc.width) / 2, cv.height + GAP); cv.width = cv.height = 0; gc.width = gc.height = 0; return out; } catch (e) { return cv; }
@@ -951,9 +961,9 @@
     if (!ov && inv.cpn && inv.cpn.code) nice = (nice ? nice + ' • ' : '') + '🎁 كوبون ' + inv.cpn.pct + '% للفاتورة الجاية: ' + inv.cpn.code + ' (لحد ' + inv.cpn.expiry + ')';
     if (typeof NF_RCPT === 'undefined' || !NF_RCPT.render) return null;
     const exQr = s.receiptQrMode === 'custom' ? String(s.receiptExtraQr || '').trim() : '';
-    const qrUrl = String(inv._qrUrl || exQr || (window.NAFE_API ? window.NAFE_API + '?inv=' + inv.invoiceId : (inv.invoiceId || ''))).trim();
+    const qrUrl = String(window.NF_PORTAL_URL || inv._qrUrl || exQr || (window.NAFE_API ? window.NAFE_API + '?inv=' + inv.invoiceId : (inv.invoiceId || ''))).trim();
     try {
-      return NF_RCPT.render(inv, items, {
+      return NF_RCPT.render(inv, withWarranty_(items), {
         qrUrl: qrUrl,
         nice: nice,
         user: STATE.user || inv.cashierName || '',
@@ -1120,7 +1130,7 @@
     try {
       if (!id || !inv) return;
       const all = invLinesAll_();
-      all[id] = { t: Date.now(), invoiceId: inv.invoiceId || id, dateFormatted: inv.dateFormatted || inv.date || '', timeFormatted: inv.timeFormatted || '', customerName: inv.customerName || '', customerPhone: inv.customerPhone || '', cashierName: inv.cashierName || '', payMethod: inv.payMethod || '', grossTotal: inv.grossTotal, netPaid: inv.netPaid, actualCashCollected: inv.actualCashCollected, couponCode: inv.couponCode || '', earnedPoints: inv.earnedPoints, newTotalPoints: inv.newTotalPoints, receiptComment: inv.receiptComment || '', items: (inv.items || []).map(it => ({ name: it.name, qty: it.qty, price: it.price, discount: it.discount, finalUnitPrice: it.finalUnitPrice, total: it.total })) };
+      all[id] = { t: Date.now(), invoiceId: inv.invoiceId || id, dateFormatted: inv.dateFormatted || inv.date || '', timeFormatted: inv.timeFormatted || '', customerName: inv.customerName || '', customerPhone: inv.customerPhone || '', cashierName: inv.cashierName || '', payMethod: inv.payMethod || '', grossTotal: inv.grossTotal, netPaid: inv.netPaid, actualCashCollected: inv.actualCashCollected, couponCode: inv.couponCode || '', earnedPoints: inv.earnedPoints, newTotalPoints: inv.newTotalPoints, receiptComment: inv.receiptComment || '', items: (inv.items || []).map(it => ({ name: it.name, code: it.code, qty: it.qty, price: it.price, discount: it.discount, finalUnitPrice: it.finalUnitPrice, total: it.total, warranty: (it.warranty != null ? (Number(it.warranty) || 0) : warrantyMonthsFor_(it)) })) };
       const ks = Object.keys(all); if (ks.length > 300) { ks.sort((a, b) => (all[a].t || 0) - (all[b].t || 0)); for (let i = 0; i < ks.length - 300; i++) delete all[ks[i]]; }
       localStorage.setItem(INV_LS_KEY, JSON.stringify(all));
     } catch (e) {}
@@ -1166,6 +1176,7 @@
       <div class="flex-gap form-row"><div style="flex:1;"><label>كمية المحل</label><input type="number" id="prStock" value="${p.stock || 0}"></div><div style="flex:1;"><label>كمية المستودع</label><input type="number" id="prWh" value="${p.warehouseStock || 0}"></div><div style="flex:1;"><label>حد الطلب</label><input type="number" id="prRe" value="${p.reorderLevel || 3}"></div></div>
       <div class="form-row"><label>كلمات مفتاحية للبحث (افصل بفاصلة)</label><input type="text" id="prKw" maxlength="300" value="${esc(p.kw || '')}" placeholder="مثال: باك, شفاف, كفر"></div>
       <div class="form-row"><label>موديلات متوافقة (افصل بفاصلة)</label><input type="text" id="prMd" maxlength="500" value="${esc(p.models || '')}" placeholder="مثال: ريدمي نوت 13, نوت 13 برو"></div>
+      <div class="form-row"><label>الضمان (بالشهور — سيبها فاضية لو مفيش ضمان)</label><input type="number" id="prWarranty" min="0" max="120" value="${(warrantyMonthsFor_({ code: p.code, name: p.name }) || '')}" placeholder="مثال: 12"></div>
       <button class="btn btn-gold w-100" onclick="saveProductForm()">حفظ الصنف</button>`);
   }
   function prSuggest(from) {
