@@ -73,7 +73,7 @@
     if (fn === 'checkAutoLogin') {
       if(!s || !s.token) return Promise.resolve({ success:false });
       return post({ fn:'shift', token:s.token }).catch(function(e){ return { success:true, __off:true }; }).then(function(r){
-        if(r && r.__off){ return s; }
+        if(r && r.__off){ try { s.__off = true; } catch(_){} return s; }
         if(r && r.success){ try { LS.setItem('nf_tok', s.token); LS.setItem('nf_name', s.userName||''); } catch(_){} s.shiftStatus = r.shift || s.shiftStatus; s.storeSettings = r.settings || s.storeSettings; return s; }
         LS.removeItem('nafe_sess'); return { success:false };
       });
