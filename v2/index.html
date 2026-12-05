@@ -603,7 +603,7 @@
  }
  var i=0,iv=setInterval(function(){i++;if(wrap()||i>40)clearInterval(iv)},400);wrap();
  setInterval(stamp,1200);window.addEventListener('resize',stamp);
- window.NF_STORE={put:putRows,get:getRows,meta:function(){return DB?JSON.parse(DB.meta()||'{}'):lsGet('nfdb_meta',{})},backend:function(){return DB?'sqlite':'localStorage'}};
+ window.NF_STORE={put:putRows,get:getRows,kv:function(k,v){setKV(k,v)},kvGet:function(k){return getKV(k)},meta:function(){return DB?JSON.parse(DB.meta()||'{}'):lsGet('nfdb_meta',{})},backend:function(){return DB?'sqlite':'localStorage'}};
 }catch(e){}})();
 </script>
 </body>
