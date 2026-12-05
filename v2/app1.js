@@ -714,6 +714,19 @@
     try { const gc = buildCouponCanvas({ code: g.code, pct: g.pct || 0, cap: g.cap || 0, amt: g.cap ? 0 : g.amt, use: g.use || 0, expiry: g.expiry, store: g.store || '', owner: g.owner || '' }), GAP = 36, out = document.createElement('canvas'); out.width = Math.max(cv.width, gc.width); out.height = cv.height + GAP + gc.height; const x = out.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, out.width, out.height); x.drawImage(cv, (out.width - cv.width) / 2, 0); x.strokeStyle = '#000'; x.lineWidth = 1.5; x.setLineDash([8, 6]); x.beginPath(); x.moveTo(14, cv.height + GAP / 2); x.lineTo(out.width - 14, cv.height + GAP / 2); x.stroke(); x.setLineDash([]); x.fillStyle = '#000'; x.font = '13px Tahoma,Arial'; x.textAlign = 'center'; x.fillStyle = '#fff'; x.fillRect(out.width / 2 - 52, cv.height + GAP / 2 - 9, 104, 18); x.fillStyle = '#000'; x.fillText('✂ قص هنا', out.width / 2, cv.height + GAP / 2 + 5); x.drawImage(gc, (out.width - gc.width) / 2, cv.height + GAP); cv.width = cv.height = 0; gc.width = gc.height = 0; return out; } catch (e) { return cv; }
   }
   let _rcptTplHead = null, _rcptTplFoot = null;
+  function nfWatermark_(ctx, W, H) {
+    try {
+      ctx.save();
+      ctx.globalAlpha = 0.045; ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.direction = 'rtl';
+      ctx.translate(W / 2, H * 0.70); ctx.rotate(-Math.PI / 7);
+      ctx.font = 'bold 40px Tahoma,Arial'; ctx.fillText('NAFE3.STORE', 0, -26);
+      ctx.font = 'bold 26px Tahoma,Arial'; ctx.fillText('نافــع ستور', 0, 20);
+      ctx.font = '15px Tahoma,Arial'; ctx.fillText('01050805027', 0, 56);
+      ctx.restore();
+      ctx.textBaseline = 'alphabetic';
+    } catch (e) {}
+  }
   function rcptTplHead_(s) {
     const key = [s.storeName || '', s.storeSubTitle || '', s.storePhone || ''].join('|');
     if (_rcptTplHead && _rcptTplHead.key === key) return _rcptTplHead.cv;
@@ -746,6 +759,7 @@
     const exQr = s.receiptQrMode === 'custom' ? String(s.receiptExtraQr || '').trim() : '', itOrig = items.reduce((a, it) => a + (it.price > 0 ? Number((it.price * (it.qty || 1)).toFixed(2)) : 0), 0), itFin = items.reduce((a, it) => { const q = it.qty || 1, fu = it.finalUnitPrice !== undefined ? it.finalUnitPrice : (it.price - (it.discount || 0)); return a + (it.price > 0 ? Number((fu * q).toFixed(2)) : 0); }, 0), itDisc = Number((itOrig - itFin).toFixed(2)), itRows = itDisc > 0.004 ? (hasGross ? 1 : 2) : 0, H = 660 + (items.length * 38) + (itRows * 22) + (hasGross ? 24 : 0) + (hasDiff ? 24 : 0) + (hasPts ? (vDays > 0 ? 54 : 34) : 0) + (accL.length * 20) + (niceL.length * 22) + (footL.length * 20);
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const ctx = cv.getContext('2d'); ctx.direction = 'rtl'; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    nfWatermark_(ctx, W, H);
     const dash = y => { ctx.save(); ctx.strokeStyle = '#94a3b8'; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(22, y); ctx.lineTo(W - 22, y); ctx.stroke(); ctx.restore(); };
     ctx.drawImage(rcptTplHead_(s), 0, 0);
     ctx.textAlign = 'right'; ctx.fillStyle = '#0f172a'; ctx.font = 'bold 14px Tahoma,Arial'; ctx.fillText(`رقم الفاتورة: ${inv.invoiceId}`, W - 24, 128);
