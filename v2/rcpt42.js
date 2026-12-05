@@ -1,15 +1,15 @@
 /* Nafe12 receipt templates - shared layout config + drawing (v42 draft)
    All coordinates are in 440-space; canvases render at SCALE=2 (880 wide). */
 (function(){
-  var NAVY='#000000', MUT='#000000', LIGHT='#000000', GOLD='#000000', GREEN='#000000', BLUE='#000000', BAND='#ffffff';
+  var NAVY='#0b1220', MUT='#334155', LIGHT='#94a3b8', GOLD='#8a6508', GREEN='#065f46', BLUE='#1e3a8a', BAND='#f1f5f9';
   var FONT="'Noto Kufi Arabic','Noto Sans Arabic',Tahoma,Arial,sans-serif";
 
   function layout(rows){
     var L={ W:440, rows:rows };
     L.logo={x:196,y:16,w:48,h:48};
     L.storeName={x:220,y:88,align:'center',font:'bold 19px',color:NAVY};
-    L.storeSub={x:220,y:108,align:'center',font:'bold 12px',color:NAVY};
-    L.storePhone={x:220,y:126,align:'center',font:'bold 12px',color:NAVY};
+    L.storeSub={x:220,y:108,align:'center',font:'bold 12.5px',color:'#334155'};
+    L.storePhone={x:220,y:126,align:'center',font:'bold 12.5px',color:'#334155'};
     L.rule1={y:138};
     L.fields=[
       {key:'invoiceId',label:'رقم الفاتورة',   cell:[236,416], y:158},
@@ -24,12 +24,12 @@
     L.rowsEnd=L.rowsBox.top+rows*L.rowsBox.h;
     var t=L.rowsEnd+16;
     L.totals={ lines:[
-        {key:'gross',   label:'الإجمالي قبل الخصم', y:t,      font:'bold 13px',   color:NAVY},
-        {key:'disc',    label:'الخصم',              y:t+22,   font:'bold 13px',   color:NAVY},
+        {key:'gross',   label:'الإجمالي قبل الخصم', y:t,      font:'bold 13.5px', color:'#334155'},
+        {key:'disc',    label:'الخصم',              y:t+26,   font:'bold 14px',   color:GREEN},
         {key:'rule',    y:t+38},
-        {key:'net',     label:'الصافي المطلوب',     y:t+64,   font:'bold 17px',   color:NAVY, band:null},
-        {key:'cash',    label:'المدفوع نقداً',      y:t+100,  font:'bold 13px',   color:NAVY},
-        {key:'points',  label:'النقاط',             y:t+122,  font:'12px',        color:NAVY}
+        {key:'net',     label:'الصافي المطلوب',     y:t+64,   font:'bold 18px',   color:NAVY, band:[t+44,t+80]},
+        {key:'cash',    label:'المدفوع نقداً',      y:t+100,  font:'bold 13.5px', color:BLUE},
+        {key:'points',  label:'النقاط',             y:t+122,  font:'bold 12.5px', color:'#1e3a8a'}
       ]};
     L.note={x1:24,x2:416,top:t+140,h:58};
     var qrW=384, qrX=(L.W-qrW)/2;
@@ -44,7 +44,7 @@
   function watermark(ctx,L){
     try{
       ctx.save();
-      ctx.globalAlpha=0.010; ctx.fillStyle=NAVY;
+      ctx.globalAlpha=0.020; ctx.fillStyle=NAVY;
       ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.direction='rtl';
       var dx=240, dy=158, i=0, top=L.rule1.y+10, bottom=L.H-8;
       var qr=L.media&&L.media.qr, bar=L.media&&L.media.bar;
@@ -71,6 +71,11 @@
     }catch(e){}
   }
   function dashed(ctx,x1,y,x2,color){
+    if (x2 - x1 < 12) return;
+    ctx.save(); ctx.strokeStyle=color||LIGHT; ctx.lineWidth=1; ctx.setLineDash([4,4]);
+    ctx.beginPath(); ctx.moveTo(x1,y); ctx.lineTo(x2,y); ctx.stroke(); ctx.restore();
+  }
+  function dashedOld_(ctx,x1,y,x2,color){
     /* removed for thermal printing: dotted rules under the values blur into the digits */
   }
   function box(ctx,x,y,w,h,r,color){
@@ -94,17 +99,18 @@
     ctx.font=L.storeSub.font+' '+FONT; ctx.fillStyle=L.storeSub.color; ctx.fillText(o.storeSub||'',L.storeSub.x,L.storeSub.y);
     ctx.font=L.storePhone.font+' '+FONT; ctx.fillStyle=L.storePhone.color; ctx.fillText(o.storePhone||'',L.storePhone.x,L.storePhone.y);
 
-    ctx.strokeStyle='#000000'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(24,L.rule1.y); ctx.lineTo(416,L.rule1.y); ctx.stroke();
+    ctx.strokeStyle='#cbd5e1'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(24,L.rule1.y); ctx.lineTo(416,L.rule1.y); ctx.stroke();
+    ctx.strokeStyle=GOLD; ctx.lineWidth=2.5; ctx.beginPath(); ctx.moveTo(186,L.rule1.y); ctx.lineTo(254,L.rule1.y); ctx.stroke();
 
     L.fields.forEach(function(f){
       var x2=f.cell[1], x1=f.cell[0];
       ctx.font='bold 11px '+FONT; ctx.fillStyle='#000000'; ctx.textAlign='right';
       ctx.fillText(f.label,x2,f.y);
-      dashed(ctx,x1,f.y+21,x2,'#cbd5e1');
+      dashed(ctx,x1+78,f.y+6,x2-78,'#94a3b8');
     });
 
-    ctx.fillStyle='#000000'; ctx.fillRect(L.table.x1,L.table.top+2,L.table.x2-L.table.x1,1.5);
-    ctx.fillStyle='#000000'; ctx.font='bold 11.5px '+FONT;
+    ctx.fillStyle=BAND; ctx.fillRect(L.table.x1,L.table.top,L.table.x2-L.table.x1,L.table.h);
+    ctx.fillStyle='#334155'; ctx.font='bold 11.5px '+FONT;
     var c=L.table.cols, hy=L.table.top+16;
     ctx.textAlign='right'; ctx.fillText('الصنف',c.name.x,hy);
     ctx.textAlign='center'; ctx.fillText('الكمية',c.qty.x,hy); ctx.fillText('السعر',c.price.x,hy); ctx.fillText('الخصم',c.disc.x,hy);
@@ -112,28 +118,29 @@
 
     for(var i=0;i<L.rows;i++){
       var yb=L.rowsBox.top+(i+1)*L.rowsBox.h;
-      dashed(ctx,L.table.x1,yb,L.table.x2,'#e8edf3');
+      dashed(ctx,L.table.x1,yb,L.table.x2,'#cbd5e1');
     }
     ctx.strokeStyle='#000000'; ctx.lineWidth=1.5; ctx.beginPath();
     ctx.moveTo(L.table.x1,L.rowsEnd); ctx.lineTo(L.table.x2,L.rowsEnd); ctx.stroke();
 
     L.totals.lines.forEach(function(l){
-      if(l.key==='rule'){ ctx.strokeStyle='#000000'; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(24,l.y); ctx.lineTo(416,l.y); ctx.stroke(); return; }
+      if(l.band){ ctx.fillStyle='#f8fafc'; ctx.fillRect(24,l.band[0],392,l.band[1]-l.band[0]); }
+      if(l.key==='rule'){ ctx.strokeStyle=GOLD; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(24,l.y); ctx.lineTo(416,l.y); ctx.stroke(); return; }
 
       ctx.font=l.font+' '+FONT; ctx.fillStyle=l.color; ctx.textAlign='right';
       ctx.fillText(l.label,416,l.y);
-      dashed(ctx,24,l.y+3,180,'#e8edf3');
+      if(l.key==='gross') dashed(ctx,150,l.y+7,292,'#cbd5e1');
     });
 
-    box(ctx,L.note.x1,L.note.top,L.note.x2-L.note.x1,L.note.h,8,'#000000');
-    dashed(ctx,L.note.x1+12,L.note.top+30,L.note.x2-12,'#eef2f7');
-    dashed(ctx,L.note.x1+12,L.note.top+48,L.note.x2-12,'#eef2f7');
+    box(ctx,L.note.x1,L.note.top,L.note.x2-L.note.x1,L.note.h,8,'#334155');
+    
+    
 
-    ctx.font='bold 12px '+FONT; ctx.fillStyle='#000000'; ctx.textAlign='center';
+    ctx.font='bold 12px '+FONT; ctx.fillStyle='#334155'; ctx.textAlign='center';
     ctx.fillText('امسح للتحقق من الفاتورة',L.media.qr.x+L.media.qr.w/2,L.media.qr.y+L.media.qr.h+20);
     ctx.fillText('باركود الفاتورة',L.media.bar.x+L.media.bar.w/2,L.media.bar.y+L.media.bar.h+18);
 
-    ctx.font='bold 11px '+FONT; ctx.fillStyle='#000000'; ctx.textAlign='center';
+    ctx.font='bold 11.5px '+FONT; ctx.fillStyle='#334155'; ctx.textAlign='center';
     ctx.fillText(o.footer||'',220,L.footer.y+8);
     ctx.restore();
   }
@@ -222,7 +229,7 @@ window.NF_STORE_SUB='المراغة - شارع اسيوط سوهاج - بجوا�
       };
       L.fields.forEach(function(f){
         var x2=f.cell[1], x1=f.cell[0];
-        ctx.font='bold 12px '+F; ctx.fillStyle=C.NAVY; ctx.textAlign='right';
+        ctx.font='bold 12.5px '+F; ctx.fillStyle=C.NAVY; ctx.textAlign='right';
         ctx.fillText(fit(ctx,vals[f.key]||'',x2-x1),x2,f.y+16);
       });
     }
@@ -233,10 +240,10 @@ window.NF_STORE_SUB='المراغة - شارع اسيوط سوهاج - بجوا�
       var base=L.rowsBox.top+i*L.rowsBox.h+22;
       var q=Number(it.qty||1);
       var listUnit=Number(it.price||0), lv=window.NF_LINE.disc(it), ld=lv.disc, lt=lv.total;
-      ctx.font='bold 12px '+F; ctx.fillStyle='#000000'; ctx.textAlign='right';
+      ctx.font='bold 12px '+F; ctx.fillStyle=C.NAVY; ctx.textAlign='right';
       ctx.fillText(fit(ctx,it.name||'',165),col.name.x,base);
       ctx.textAlign='center'; ctx.font='bold 12.5px '+F; ctx.fillText(String(q),col.qty.x,base); ctx.fillText(money(listUnit),col.price.x,base);
-      if(ld>0){ ctx.save(); ctx.direction='ltr'; ctx.fillStyle='#000000'; ctx.font='bold 12.5px '+F; ctx.textAlign='center'; ctx.fillText('-'+money(ld),col.disc.x,base); ctx.restore(); }
+      if(ld>0){ ctx.save(); ctx.direction='ltr'; ctx.fillStyle=C.GREEN; ctx.font='bold 12.5px '+F; ctx.textAlign='center'; ctx.fillText('-'+money(ld),col.disc.x,base); ctx.restore(); }
       ctx.textAlign='left'; ctx.font='bold 13px '+F; ctx.fillText(money(lt),col.total.x,base);
     });
 
@@ -254,13 +261,13 @@ window.NF_STORE_SUB='المراغة - شارع اسيوط سوهاج - بجوا�
         else if(l.key==='points'){ v=(inv.newTotalPoints==null)?'-':('الرصيد '+Number(inv.newTotalPoints)+' نقطة'+(inv.earnedPoints!=null?('  ·  مكتسب '+inv.earnedPoints):'')); }
         else return;
         ctx.font=(l.key==='net'?'bold 20px':(l.key==='gross'?'bold 13px':l.font))+' '+F;
-        ctx.fillStyle='#000000'; ctx.textAlign='left';
+        ctx.fillStyle=(l.key==='net')?C.NAVY:(l.color||C.NAVY); ctx.textAlign='left';
         ctx.fillText(v,24,l.y);
       });
 
       var nice=o.nice||'';
       if(nice){
-        ctx.font='bold 12px '+F; ctx.fillStyle='#000000'; ctx.textAlign='right';
+        ctx.font='bold 12px '+F; ctx.fillStyle='#334155'; ctx.textAlign='right';
         var words=String(nice).split(/\s+/), lines=[''], k=0;
         words.forEach(function(w){
           var test=lines[k]?(lines[k]+' '+w):w;
