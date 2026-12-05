@@ -86,15 +86,29 @@
     ctx.lineTo(x,y+rr); ctx.quadraticCurveTo(x,y,x+rr,y); ctx.closePath(); ctx.stroke(); ctx.restore();
   }
 
+  function logoFallback(ctx,L){
+    try{
+      var b=L.logo, cx=b.x+b.w/2, cy=b.y+b.h/2, r=b.w/2;
+      ctx.save();
+      ctx.fillStyle=NAVY;
+      if(ctx.roundRect){ ctx.beginPath(); ctx.roundRect(b.x,b.y,b.w,b.h,4); ctx.fill(); }
+      else ctx.fillRect(b.x,b.y,b.w,b.h);
+      ctx.beginPath(); ctx.arc(cx,cy,r*0.62,0,Math.PI*2); ctx.fillStyle='#f5c518'; ctx.fill();
+      ctx.fillStyle=NAVY; ctx.font='bold 22px '+FONT; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.direction='ltr';
+      ctx.fillText('N',cx,cy+1);
+      ctx.restore(); ctx.textBaseline='alphabetic'; ctx.direction='rtl';
+    }catch(e){}
+  }
+
   function drawTemplate(ctx,L,o){
     o=o||{};
     ctx.save(); ctx.direction='rtl';
     ctx.fillStyle='#fff'; ctx.fillRect(0,0,L.W,L.H);
     watermark(ctx,L);
 
-    if(o.logo){ try{ ctx.drawImage(o.logo,L.logo.x,L.logo.y,L.logo.w,L.logo.h); }catch(e){} }
+    if(o.logo){ try{ ctx.drawImage(o.logo,L.logo.x,L.logo.y,L.logo.w,L.logo.h); }catch(e){ logoFallback(ctx,L); } } else logoFallback(ctx,L);
     ctx.textAlign='center'; ctx.fillStyle=L.storeName.color; ctx.font=L.storeName.font+' '+FONT;
-    ctx.fillText(o.storeName||'',L.storeName.x,L.storeName.y);
+    ctx.fillText((window.NF_STORE_NAME||o.storeName||''),L.storeName.x,L.storeName.y);
     var sp=String(o.storeSub||'').split(' - '), s1=o.storeSub1||'', s2=o.storeSub2||'';
     if(!s1){
       if(sp.length>=4){ s1=sp[0]+' '+sp[1]; s2=sp[2]+'، '+sp.slice(3).join('، '); }
@@ -107,7 +121,8 @@
     while(sfs>9.5 && (ctx.measureText(s1).width>392 || (s2&&ctx.measureText(s2).width>392))){ sfs-=0.5; ctx.font='bold '+sfs+'px '+FONT; }
     ctx.fillText(s1,L.storeSub.x,L.storeSub.y);
     if(s2) ctx.fillText(s2,L.storeSub2.x,L.storeSub2.y);
-    ctx.font=L.storePhone.font+' '+FONT; ctx.fillStyle=L.storePhone.color; ctx.fillText(o.storePhone||'',L.storePhone.x,L.storePhone.y);
+    var _ph=String(o.storePhone||'').trim(); if(_ph && _ph.indexOf('هاتف')<0) _ph='هاتف: '+_ph;
+    ctx.font=L.storePhone.font+' '+FONT; ctx.fillStyle=L.storePhone.color; ctx.fillText(_ph,L.storePhone.x,L.storePhone.y);
 
     ctx.strokeStyle='#cbd5e1'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(24,L.rule1.y); ctx.lineTo(416,L.rule1.y); ctx.stroke();
     ctx.strokeStyle=GOLD; ctx.lineWidth=2.5; ctx.beginPath(); ctx.moveTo(186,L.rule1.y); ctx.lineTo(254,L.rule1.y); ctx.stroke();
@@ -154,13 +169,14 @@
 
 /* عنوان المتجر المطبوع على الإيصال (مصدر واحد للتطبيق وللصفحة) */
 window.NF_STORE_SUB='المراغة - شارع اسيوط سوهاج - بجوار مخبز الاسراء 2 - قبلي فرع فودافون';
+window.NF_STORE_NAME='نافــع ستور - NAFE3.STORE';
 
 /* ---- renderer: template image + dynamic overlay ---- */
 (function(){
   var T=window.NF_TPL, F=T.FONT, C=T.COLORS;
   var IMG={};
   var L_W=440;
-  var LOGO_SRC='data:image/png;base64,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';
+  var LOGO_SRC='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAD4AAAA/CAIAAAA3/+y2AAABwklEQVR42u2aPU7DQBCFnSFCQkJCygG4BV2EtqGkSJEzWMqBLOUMFByAxgVnQFQIcQAqSgoKJMvYjjN/bx2j2SrFyvvt2+eZ2XEWl6vrYp6DitmOQA/0QA/0QP9f6EvQc7ebdfP74fEZscTCqxBoWPe7enBCWSXfnTigbzfrQ7iHRlkl+wZM6Apoxw2cnV9cTcJdFMX9zfvb1+3L60c+1e3QLvKLVXfnVssvQ0dwq+kF6DhuHb3A659P3xly5OqOmyWJL3me9M5fiKX6uFWaNNmMwcmdaeMP5AQcnxqmt1Lqk7XnuJwhId5OY5Lf72rO3lBFb99Fs6nX7cI7oKtjuVH4o54hXEwE3TCAhmnvlp9fTgK9YzDc+wp5TTNcTFHoncAMEh4VHNu2AQkP7MOghQeio4XHdr+gpTJNns/VSx9XHZ3PT9QwauE5epH94KYSfsnUYFy8v3D1kPBJJDlHL25HIE87QFS0kaP5Ml+vBH0YdAtJWifL2qVo24jqe8I9Gn0hJKgw7lFFbxiQc3RykHoxl5hTVkl9jNbPYBb5jd7z+YInqlV+j2viL3iiPXgRQ9Azj/h7Q6AHeqAHeqAHunX8ADYqwVfRXzueAAAAAElFTkSuQmCC';
   var LOGO={ok:false,img:null};
   function ensureLogo(){
     if(LOGO.img) return LOGO.ok?LOGO.img:null;
