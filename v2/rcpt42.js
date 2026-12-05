@@ -44,7 +44,7 @@
   function watermark(ctx,L){
     try{
       ctx.save();
-      ctx.globalAlpha=0.020; ctx.fillStyle=NAVY;
+      ctx.globalAlpha=0.09; ctx.fillStyle=NAVY;
       ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.direction='rtl';
       var dx=240, dy=158, i=0, top=L.rule1.y+10, bottom=L.H-8;
       var qr=L.media&&L.media.qr, bar=L.media&&L.media.bar;
@@ -109,8 +109,8 @@
       dashed(ctx,x1+78,f.y+6,x2-78,'#94a3b8');
     });
 
-    ctx.fillStyle=BAND; ctx.fillRect(L.table.x1,L.table.top,L.table.x2-L.table.x1,L.table.h);
-    ctx.fillStyle='#334155'; ctx.font='bold 11.5px '+FONT;
+    ctx.fillStyle='#facc15'; ctx.fillRect(L.table.x1,L.table.top,L.table.x2-L.table.x1,L.table.h);
+    ctx.fillStyle='#000000'; ctx.font='bold 12px '+FONT;
     var c=L.table.cols, hy=L.table.top+16;
     ctx.textAlign='right'; ctx.fillText('الصنف',c.name.x,hy);
     ctx.textAlign='center'; ctx.fillText('الكمية',c.qty.x,hy); ctx.fillText('السعر',c.price.x,hy); ctx.fillText('الخصم',c.disc.x,hy);
@@ -267,13 +267,23 @@ window.NF_STORE_SUB='المراغة - شارع اسيوط سوهاج - بجوا�
 
       var nice=o.nice||'';
       if(nice){
-        ctx.font='bold 12px '+F; ctx.fillStyle='#334155'; ctx.textAlign='right';
+        var cx1=L.note.x1, cy1=L.note.top, cw=L.note.x2-L.note.x1, ch=L.note.h;
+        ctx.save();
+        ctx.fillStyle='#ffffff'; ctx.fillRect(cx1,cy1,cw,ch);
+        ctx.strokeStyle='#000000'; ctx.lineWidth=2; ctx.beginPath();
+        if(ctx.roundRect){ ctx.roundRect(cx1,cy1,cw,ch,8); } else { ctx.rect(cx1,cy1,cw,ch); }
+        ctx.stroke();
+        ctx.fillStyle='#facc15'; ctx.fillRect(cx1+2,cy1+2,cw-4,22);
+        ctx.fillStyle='#000000'; ctx.font='bold 12.5px '+F; ctx.textAlign='center';
+        ctx.fillText('كوبون هدية',cx1+cw/2,cy1+18);
+        ctx.textAlign='right'; ctx.font='bold 12px '+F; ctx.fillStyle='#000000';
         var words=String(nice).split(/\s+/), lines=[''], k=0;
         words.forEach(function(w){
           var test=lines[k]?(lines[k]+' '+w):w;
           if(ctx.measureText(test).width>370 && k<1){ k++; lines[k]=w; } else lines[k]=test;
         });
-        lines.forEach(function(t,i){ if(t) ctx.fillText(t,L.note.x2-12,L.note.top+32+i*18); });
+        lines.forEach(function(t,i){ if(t) ctx.fillText(t,L.note.x2-12,cy1+46+i*18); });
+        ctx.restore();
       }
       if(p.qr){
         var qb=L.media.qr, pad=2;
