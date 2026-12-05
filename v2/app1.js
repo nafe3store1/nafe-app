@@ -117,7 +117,7 @@
     const ph = formatPhoneClient(s.storePhone || '');
     document.title = s.storeName || 'نظام نقاط البيع';
     if ($('loginStoreName') && s.storeName) $('loginStoreName').innerText = s.storeName;
-    if ($('loginStoreSub') && s.storeSubTitle) $('loginStoreSub').innerText = `${s.storeSubTitle}${ph && ph !== '-' ? ` • ${ph}` : ''}`;
+    if ($('loginStoreSub') && (window.NF_STORE_SUB || s.storeSubTitle)) $('loginStoreSub').innerText = `${window.NF_STORE_SUB || s.storeSubTitle}${ph && ph !== '-' ? ` • ${ph}` : ''}`;
     if ($('hdrStoreName')) $('hdrStoreName').innerText = s.storeName || '';
     if ($('hdrBrandBadge')) $('hdrBrandBadge').innerText = (s.storeName || 'POS').split('-')[1]?.trim() || 'POS';
   }
@@ -833,7 +833,7 @@
         nice: nice,
         user: STATE.user || inv.cashierName || '',
         pay: inv.payMethod || 'نقدي',
-        tpl: { storeName: s.storeName, storeSub: s.storeSubTitle, storePhone: s.storePhone, footer: s.receiptFooter || 'شكراً لزيارتكم · نافــع ستور' }
+        tpl: { storeName: s.storeName, storeSub: (window.NF_STORE_SUB || s.storeSubTitle), storePhone: s.storePhone, footer: s.receiptFooter || 'شكراً لزيارتكم · نافــع ستور' }
       });
     } catch (e) { return null; }
   }
