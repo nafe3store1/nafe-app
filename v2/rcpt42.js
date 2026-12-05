@@ -166,6 +166,21 @@ window.NF_STORE_SUB='المراغة - شارع اسيوط سوهاج - بجوا�
     return s+'..';
   }
   function money(n){ return (Number(n)||0).toFixed(2); }
+  /* سطر الفاتورة: السعر المعروض = سعر القائمة، الخصم = (القائمة - الصافي) x الكمية، الإجمالي = الكمية x القائمة - الخصم */
+  window.NF_LINE={
+    unit:function(it){
+      var list=Number(it.price||0);
+      if(it.finalUnitPrice!=null) return Number(it.finalUnitPrice);
+      if(it.discount!=null) return list-Number(it.discount||0);
+      return list;
+    },
+    disc:function(it){
+      var q=Number(it.qty||1)||1, list=Number(it.price||0), unit=window.NF_LINE.unit(it);
+      var d=Math.max(0,Number(((list-unit)*q).toFixed(2)));
+      if(!(d>0.004)) d=0;
+      return {disc:d,total:Number((list*q-d).toFixed(2))};
+    }
+  };
   function cleanPhone(p){
     var s=String(p==null?'':p).replace(/^'/,'').replace(/\s+/g,'');
     if(s.indexOf('+20')===0) s='0'+s.slice(3);
@@ -218,23 +233,19 @@ window.NF_STORE_SUB='المراغة - شارع اسيوط سوهاج - بجوا�
       if(i>=L.rows) return;
       var base=L.rowsBox.top+i*L.rowsBox.h+22;
       var q=Number(it.qty||1);
-      var unit=Number(it.finalUnitPrice!=null?it.finalUnitPrice:(Number(it.price||0)-Number(it.discount||0)));
-      var tot=Number(it.total!=null?it.total:unit*q);
-      var listUnit=Number(it.price||0);
-      var lineDisc=Math.max(0,Number(((listUnit-unit)*q).toFixed(2)));
-      if(!(lineDisc>0.004)) lineDisc=0;
+      var listUnit=Number(it.price||0), lv=window.NF_LINE.disc(it), ld=lv.disc, lt=lv.total;
       ctx.font='12px '+F; ctx.fillStyle=C.NAVY; ctx.textAlign='right';
       ctx.fillText(fit(ctx,it.name||'',165),col.name.x,base);
-      ctx.textAlign='center'; ctx.fillText(String(q),col.qty.x,base); ctx.fillText(money(unit),col.price.x,base);
-      if(lineDisc>0){ ctx.save(); ctx.direction='ltr'; ctx.fillStyle=C.GREEN; ctx.font='bold 12px '+F; ctx.textAlign='center'; ctx.fillText('-'+money(lineDisc),col.disc.x,base); ctx.restore(); }
-      ctx.textAlign='left'; ctx.font='bold 12px '+F; ctx.fillText(money(tot),col.total.x,base);
+      ctx.textAlign='center'; ctx.fillText(String(q),col.qty.x,base); ctx.fillText(money(listUnit),col.price.x,base);
+      if(ld>0){ ctx.save(); ctx.direction='ltr'; ctx.fillStyle=C.GREEN; ctx.font='bold 12px '+F; ctx.textAlign='center'; ctx.fillText('-'+money(ld),col.disc.x,base); ctx.restore(); }
+      ctx.textAlign='left'; ctx.font='bold 12px '+F; ctx.fillText(money(lt),col.total.x,base);
     });
 
     if(p.last){
-      var gross=Number(inv.grossTotal!=null?inv.grossTotal:items.reduce(function(a,b){
-        var q=Number(b.qty||1), pu=Number(b.price||0); return a+q*pu; },0));
+      var gross=Number(o.sumLines!=null?o.sumLines:0);
       var net=Number(inv.netPaid!=null?inv.netPaid:gross);
       var disc=Math.max(0,Number((gross-net).toFixed(2)));
+      if(!(disc>0.004)) disc=0;
       L.totals.lines.forEach(function(l){
         var v='';
         if(l.key==='gross'){ v=money(gross)+' ج.م'; }
@@ -277,6 +288,8 @@ window.NF_STORE_SUB='المراغة - شارع اسيوط سوهاج - بجوا�
     var L=T.layout(rowsPer), S=2;
     var cv=document.createElement('canvas'); cv.width=L.W*S; cv.height=L.H*S*pages;
     var ctx=cv.getContext('2d'); ctx.scale(S,S);
+    var sumLines=0; items.forEach(function(it){ sumLines+=window.NF_LINE.disc(it).total; });
+    sumLines=Number(sumLines.toFixed(2)); o.sumLines=sumLines;
     var img=ensureImg(rowsPer<=1?'T1':'T5');
     var qr=o.qrCanvas||null, bar=o.barCanvas||null;
     for(var p=0;p<pages;p++){
