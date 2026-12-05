@@ -140,6 +140,7 @@
     $('loginScreen').style.display = 'none';
     applyBrandingToUI(STATE.settings);
     try { cartBindInputs_(); cartLoad_(); } catch (e) {}
+    try { csStart_(); } catch (e) {}
     $('hdrUserInfo').innerText = `${STATE.user} (${STATE.isMaster ? 'مدير' : 'كاشير'})`;
     document.querySelectorAll('.admin-only').forEach(el => { el.style.display = STATE.isMaster ? '' : 'none'; });
     setTimeout(applyMyPerms, 300);
@@ -156,7 +157,7 @@
 
   function doLogout() {
     runServer('endDeviceSession', getDeviceId()).catch(() => {});
-    STATE.user = null; STATE.password = ''; STATE.cart = []; renderCart();
+    try { csStop_(); } catch (e) {} STATE.user = null; STATE.password = ''; STATE.cart = []; renderCart();
     $('loginPassInput').value = ''; $('loginScreen').style.display = 'flex'; toast('تم تسجيل الخروج بنجاح');
   }
 
@@ -382,6 +383,7 @@
     const ex = STATE.cart.find(c => c.code === code && !c.isCustom && !c.isGift);
     if ((ex ? ex.qty : 0) + 1 > p.stock) return toast(`⛔ أقصى كمية متاحة في المحل من [${p.name}] هي (${p.stock}) قطعة فقط!`, true);
     if (ex) ex.qty += 1; else STATE.cart.push({ code: p.code, name: p.name, category: p.category, price: p.retailPrice, maxStock: p.stock, qty: 1, discount: 0, isCustom: false });
+    try { csOp_({ op: 'add', code: p.code, q: 1 }); } catch (e) {}
     renderCart();
   }
 
@@ -438,6 +440,63 @@
     STATE.cart.forEach((it, k) => { it.discount = base[k]; it.cpnD = 0; }); STATE.cpnSig = cpnSig_(); renderCart();
     toast((r && r.message) || 'تعذر التأكد من الكوبون', true); return 'fail';
   }
+  // ===== build 50: shared cart across devices (same account) =====
+  var CS = { dev: '', cur: 0, q: [], busy: false, pt: 0, tm: 0, on: false };
+  function csDev_() { if (CS.dev) return CS.dev; try { CS.dev = localStorage.getItem('nafe_cs_dev') || ''; if (!CS.dev) { CS.dev = 'd' + Math.random().toString(36).slice(2, 9); localStorage.setItem('nafe_cs_dev', CS.dev); } } catch (e) { CS.dev = 'd0'; } return CS.dev; }
+  function csAcc_() { return (STATE.user && String(STATE.user).trim()) || ''; }
+  function csLs_() { return 'nafe_cs_' + csAcc_(); }
+  function csLoad_() { CS.cur = 0; try { const o = JSON.parse(localStorage.getItem(csLs_()) || 'null'); CS.cur = (o && Number(o.cur)) || 0; } catch (e) {} }
+  function csSave_() { try { localStorage.setItem(csLs_(), JSON.stringify({ cur: CS.cur })); } catch (e) {} }
+  function csOp_(op) { if (!csAcc_() || !STATE.password) return; CS.q.push(op); if (CS.q.length > 120) CS.q = CS.q.slice(-120); csSoon_(); }
+  function csSoon_() { try { clearTimeout(CS.pt); CS.pt = setTimeout(csPush_, 700); } catch (e) {} }
+  async function csPush_() {
+    if (!csAcc_() || !STATE.password || CS.busy || !CS.q.length) return;
+    const ops = CS.q.splice(0, 40); CS.busy = true; let ok = false;
+    try { const r = await runServerQuiet('cartSyncData', csAcc_(), csDev_(), CS.cur, ops); if (r && r.success) { CS.cur = Number(r.seq) || CS.cur; csSave_(); ok = true; } } catch (e) {}
+    CS.busy = false;
+    if (!ok) { CS.q = ops.concat(CS.q); return; }
+    if (CS.q.length) csSoon_();
+  }
+  async function csPull_() {
+    if (!csAcc_() || !STATE.password || CS.busy) return;
+    CS.busy = true;
+    try {
+      const r = await runServerQuiet('cartReadData', csAcc_(), CS.cur);
+      if (r && r.success) {
+        CS.cur = Number(r.seq) || CS.cur; csSave_();
+        const ops = (r.ops || []).filter(x => x && x.d !== csDev_() && x.o);
+        if (ops.length) csApply_(ops);
+      }
+    } catch (e) {}
+    CS.busy = false;
+  }
+  function csApply_(ops) {
+    let ch = false;
+    ops.forEach(x => {
+      const o = x.o || {};
+      if (o.op === 'clear') { STATE.cart = []; ch = true; return; }
+      if (o.op === 'del') { const n0 = STATE.cart.length; STATE.cart = STATE.cart.filter(c => !(c.code === o.code && !c.isCustom)); if (STATE.cart.length !== n0) ch = true; return; }
+      if (o.op === 'set') { const it = STATE.cart.find(c => c.code === o.code && !c.isCustom); if (!it) return; const q = Math.max(1, Number(o.q) || it.qty); if (q !== it.qty) { it.qty = q; ch = true; } const d = Math.max(0, Number(o.d) || 0); if (Math.abs(d - (it.discount || 0)) > 0.004) { it.discount = d; ch = true; } return; }
+      if (o.op === 'add') {
+        const ex = STATE.cart.find(c => c.code === o.code && !c.isCustom && !c.isGift);
+        if (ex) { ex.qty = Math.max(1, ex.qty + (Number(o.q) || 1)); ch = true; return; }
+        const p = (STATE.products || []).find(z => z.code === o.code);
+        if (!p) return;
+        STATE.cart.push({ code: p.code, name: p.name, category: p.category, price: p.retailPrice, maxStock: p.stock, qty: Math.max(1, Number(o.q) || 1), discount: 0, isCustom: false }); ch = true;
+      }
+    });
+    if (ch) { renderCart(); toast('🔄 اتحدثت السلة من جهاز تاني'); }
+  }
+  function csStart_() {
+    csLoad_();
+    if (CS.on) return; CS.on = true;
+    setTimeout(csPull_, 800);
+    CS.tm = setInterval(() => { if (!document.hidden) csPull_(); }, 6000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) csPull_(); });
+  }
+  function csStop_() { CS.on = false; try { clearInterval(CS.tm); } catch (e) {} CS.q = []; }
+  function cartRemove(i) { const it = STATE.cart[i]; if (!it) return; try { if (!it.isCustom && !it.isGift && !it.giftOffer) csOp_({ op: 'del', code: it.code }); } catch (e) {} STATE.cart.splice(i, 1); renderCart(); }
+
   function renderCart() { try { cartSaveSoon_(); } catch (e) {}
     if (STATE.cpnPend && STATE.couponUsed && STATE.cpnSimple && STATE.cart.length && cpnSig_() !== STATE.cpnSig) cpnLocal_(); setTimeout(offersSoon, 0);
     let gross = 0;
@@ -449,7 +508,7 @@
       const tot = (it.price < 0 ? it.price : Math.max(0, it.price - (it.discount || 0))) * it.qty;
       gross += tot;
       const fp_ = it.isCustom ? null : STATE.products.find(z => z.code === it.code), fl_ = fp_ ? Number(fp_.floor) || 0 : 0, un_ = it.price > 0 ? it.price - Math.min(it.price, Math.max(0, it.discount || 0)) : 0, low_ = fl_ > 0 && it.price > 0 && un_ < fl_, lw_ = low_ ? '<br><small style="color:var(--danger);">' + (STATE.isMaster ? '⚠️ تحت الحد (' + fl_ + ' ج). تقدر تكمل كأدمن' : '⛔ تحت الحد المسموح (' + fl_ + ' ج): هيتحفظ طلب موافقة') + '</small>' : '';
-      return `<tr><td>${esc(it.name)}${lw_}${it.offer && it.discount > 0 ? ' <small style="color:var(--gold);">🔥 سعر عرض</small>' : ''}</td><td>${it.price}</td><td><input type="number" value="${it.qty}" min="1" ${it.maxStock ? `max="${it.maxStock}"` : ''} style="width:50px;padding:4px;" onchange="updateCartItem(${i},'qty',this.value)"></td><td>${it.price < 0 ? '-' : `<input type="number" value="${it.discount}" min="0" max="${it.price}" style="width:55px;padding:4px;" onchange="updateCartItem(${i},'discount',this.value)">`}</td><td style="font-weight:700;color:${tot < 0 ? 'var(--danger)' : 'var(--success)'};">${tot.toFixed(2)}</td><td><button class="btn btn-sm btn-danger" onclick="STATE.cart.splice(${i},1);renderCart();">✕</button></td></tr>`;
+      return `<tr><td>${esc(it.name)}${lw_}${it.offer && it.discount > 0 ? ' <small style="color:var(--gold);">🔥 سعر عرض</small>' : ''}</td><td>${it.price}</td><td><input type="number" value="${it.qty}" min="1" ${it.maxStock ? `max="${it.maxStock}"` : ''} style="width:50px;padding:4px;" onchange="updateCartItem(${i},'qty',this.value)"></td><td>${it.price < 0 ? '-' : `<input type="number" value="${it.discount}" min="0" max="${it.price}" style="width:55px;padding:4px;" onchange="updateCartItem(${i},'discount',this.value)">`}</td><td style="font-weight:700;color:${tot < 0 ? 'var(--danger)' : 'var(--success)'};">${tot.toFixed(2)}</td><td><button class="btn btn-sm btn-danger" onclick="cartRemove(${i})">✕</button></td></tr>`;
     }).join('') + cpnRow_;
 
     const isG = $('posGuestCheck').checked, rate = Math.max(0.01, Number(STATE.settings.pointsRedeemRate || 1));
@@ -479,11 +538,12 @@
     const n = parseFloat(v) || 0, it = STATE.cart[i]; if (!it) return;
     if (f === 'qty') { const dq = Math.max(1, parseInt(n, 10)); if (!it.isCustom && it.maxStock && dq > it.maxStock) { toast(`⛔ المتاح بالمخزن من [${it.name}] هو (${it.maxStock}) قطعة فقط!`, true); it.qty = it.maxStock; } else it.qty = dq; }
     else if (f === 'discount') { if (it.price > 0 && n > it.price) { toast(`⚠️ أقصى خصم مسموح هو ثمن المنتج (${it.price} ج.م)!`, true); it.discount = it.price; } else it.discount = it.price > 0 ? Math.max(0, n) : 0; }
+    try { if (!it.isCustom && !it.isGift) csOp_({ op: 'set', code: it.code, q: it.qty, d: it.discount }); } catch (e) {}
     renderCart();
   }
   function removeGiftCpn_(i) { STATE.cart.splice(i, 1); const g_ = STATE.cart.filter(x => x.isGift && !x.giftOffer && x.giftCpn); if (g_.length) { STATE.couponUsed = g_[g_.length - 1].giftCpn; STATE.cpnSig = cpnSig_(); STATE.cpnVSig = STATE.cpnSig; renderCart(); toast('اتشالت الهدية من الفاتورة'); } else removeCoupon_(); }
   function removeCoupon_() { if (!STATE.couponUsed) return; STATE.cart = STATE.cart.filter(it => !(it.isGift && !it.giftOffer)); STATE.cart.forEach(it => { it.discount = Math.max(0, (it.discount || 0) - (it.cpnD || 0)); it.cpnD = 0; }); STATE.couponUsed = ''; STATE.cpnPct = 0; STATE.cpnPend = false; STATE.cpnSimple = false; STATE.cpnSig = ''; STATE.cpnVSig = ''; STATE.cpnCap = 0; STATE.cpnMin = 0; STATE.cpnMsg = ''; if ($('posCouponCode')) $('posCouponCode').value = ''; renderCart(); toast('اتشال الكوبون من الفاتورة'); }
-  function clearCart() { STATE.cart = []; try { if (STATE.user) localStorage.removeItem(cartLsKey_()); } catch (e) {} STATE.oaPay = ''; STATE.couponUsed = ''; STATE.cpnPct = 0; STATE.cpnPend = false; STATE.cpnSimple = false; STATE.cpnSig = ''; STATE.cpnVSig = ''; if ($('posCouponCode')) $('posCouponCode').value = ''; if ($('posGift')) $('posGift').checked = false; if ($('posGiftOpen')) $('posGiftOpen').checked = false; renderCart(); }
+  function clearCart() { try { csOp_({ op: 'clear' }); } catch (e) {} STATE.cart = []; try { if (STATE.user) localStorage.removeItem(cartLsKey_()); } catch (e) {} STATE.oaPay = ''; STATE.couponUsed = ''; STATE.cpnPct = 0; STATE.cpnPend = false; STATE.cpnSimple = false; STATE.cpnSig = ''; STATE.cpnVSig = ''; if ($('posCouponCode')) $('posCouponCode').value = ''; if ($('posGift')) $('posGift').checked = false; if ($('posGiftOpen')) $('posGiftOpen').checked = false; renderCart(); }
   /* --- حفظ السلة على الجهاز: السلة مش بتتمسح غير بزر "تفريغ" أو بعد إتمام البيع --- */
   const CART_LS_PREFIX = 'nafe_cart_v2:';
   let _cartSaveT = 0, _cartBound = false;
@@ -1096,3 +1156,4 @@
     box.innerHTML = m.map(p => `<div class="ac-item" onclick="prPick('${jsAttr(p.code)}')"><span>${esc(p.name)}</span><small style="color:var(--gold);">#${esc(p.code)} • مخزون ${p.stock || 0}</small></div>`).join(''); box.style.display = 'block';
   }
   
+
