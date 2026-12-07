@@ -311,6 +311,7 @@
         <div class="form-row"><label>رصيد هواء وكروت</label><input type="number" inputmode="decimal" id="fawryAir" oninput="fawryLive_()" onkeyup="fawryLive_()"></div>
         <div class="form-row"><label>رصيد أساسي</label><input type="number" inputmode="decimal" id="fawryMain" oninput="fawryLive_()" onkeyup="fawryLive_()"></div>
         <div class="form-row"><label>رأس مال فوري أول الشهر</label><input type="number" inputmode="decimal" id="fawryCap" oninput="fawryLive_()" onkeyup="fawryLive_()"></div>
+        <div class="form-row"><label>رصيد امبارح (آخر جرد فوري امبارح)</label><input type="text" id="fawryYest" value="—" readonly style="font-weight:800;color:var(--gold);"><div id="fawryYestHint" style="font-size:11px;color:var(--muted);margin-top:4px;"></div></div>
         <div class="form-row"><label>فلوس للمندوب (دين عليه، يتحصل بعدين)</label><input type="number" inputmode="decimal" id="fawryRep" oninput="fawryLive_()" onkeyup="fawryLive_()"><button type="button" class="btn btn-secondary" id="fawryRepSettle" style="display:none;margin-top:6px;" onclick="settleFawryRep_()">اتحصلت من المندوب ✅</button></div>
         <div style="background:var(--surface-2);border:1px solid var(--border);border-right:3px solid var(--gold);padding:8px 10px;border-radius:8px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-size:12px;">
           <span>المجموع اللي كتبته: <b id="fawryTypedTotal" style="font-size:14px;">0.00</b> ج.م</span>
@@ -373,6 +374,12 @@
           <button class="btn btn-danger w-100" onclick="withdrawCommission()">صرف من العمولات</button>
         </div>
       </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-title">⚡ سجل الفوري يوماً بيوم</span><button class="btn btn-sm btn-primary" onclick="loadFawryLog(true)">تحديث السجل</button></div>
+      <p style="font-size:13px;color:var(--muted);margin:0 0 10px;">كل بطاقة = يوم فيه جرد فوري متسجل، بأرقام آخر جرد في اليوم ده (مكنة + هواء + أساسي)، والمفترض والفرق، وأي تحويل دخل أو خرج من فوري في نفس اليوم. تقدر تنزّل سند اليوم كصورة زي سند جرد المحافظ بالظبط. الأحدث أولاً.</p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px;"><select id="fwPer" onchange="fawryLogRender()" style="padding:7px;"><option value="all">الكل</option><option value="day">النهاردة</option><option value="week">آخر 7 أيام</option><option value="month">آخر 30 يوم</option><option value="custom">من تاريخ لتاريخ</option></select><span id="fwCustom" style="display:none;gap:6px;align-items:center;">من <input type="date" id="fwFrom" onchange="fawryLogRender()" style="padding:6px;"> إلى <input type="date" id="fwTo" onchange="fawryLogRender()" style="padding:6px;"></span></div>
+      <div id="fawryLogBody"><div style="color:var(--muted);font-size:13px;">اضغط «تحديث السجل» لتحميل سجل الفوري.</div></div>
     </div>
     <div class="card">
       <div class="card-header"><span class="card-title">📅 سجل جرد الكاش والمحافظ يوماً بيوم</span><button class="btn btn-sm btn-primary" onclick="loadCashDashboard()">تحديث السجل</button></div>
