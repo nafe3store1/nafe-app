@@ -89,6 +89,8 @@
     $('cwFawryTotal').innerText = `${res.fawry.totalActual.toFixed(2)} ج.م`; $('cwWalletsTotal').innerText = `${res.wallets.totalActual.toFixed(2)} ج.م`;
     $('cwComBal').innerText = `${res.commissions.currentBalance.toFixed(2)} ج.م`; $('cwFawryProfit').innerText = `${Number(res.totalInShopNow || 0).toFixed(2)} ج.م`;
     $('fawryCash').value = res.fawry.machineCash; $('fawryAir').value = res.fawry.airtime; $('fawryMain').value = res.fawry.mainBalance; $('fawryCap').value = res.fawry.capital; if ($('fawryRep')) { $('fawryRep').value = Number(res.fawry.repDebt || 0) > 0 ? res.fawry.repDebt : ''; }
+    fillFawryYest();
+    if ($('fawryLogBody') && !STATE.fawryHist) loadFawryLog();
     if ($('fawryExpectedNow')) $('fawryExpectedNow').innerText = Number(res.fawry.expectedFawryNow || 0).toFixed(2);
     STATE.fawryNet = Number(res.fawry.expectedFawryNow || 0) - Number(res.fawry.capital || 0); if ($('cwComBal2')) $('cwComBal2').innerText = Number(res.commissions.currentBalance || 0).toFixed(2) + ' ج.م'; setTimeout(() => { try { fawryLive_(); } catch (e) {} }, 0);
     if ($('fawryDiffBadge')) {
@@ -126,6 +128,101 @@
           ${h.nm && h.nm.length ? '<div style="padding:8px 0 2px;border-top:1px solid var(--border);color:var(--gold);font-weight:700;">📝 فلوس مكتوبة</div>' + h.nm.map(w => `<div style="padding:6px 0;border-top:1px dashed var(--border);display:flex;justify-content:space-between;gap:8px;align-items:center;${w.included ? '' : 'opacity:.55;'}"><span>${esc(w.name || '')}${w.number ? `<br><small dir="ltr" style="color:var(--muted);">${esc(w.number)}</small>` : ''}<br><small style="color:var(--muted);">${w.included ? 'متحسبة في المعدود ✅' : 'بره المعدود (للعلم)'}</small></span><b style="white-space:nowrap;color:var(--gold);">${Number(w.amount).toLocaleString('en-US')} ج.م</b></div>`).join('') : ''}
         </article>`;
     }).join('') || '<p>لا يوجد جرد في الفترة دي</p>';
+  }
+
+  function fillFawryYest() {
+    const box = $('fawryYest'), hint = $('fawryYestHint');
+    if (!box || !hint) return;
+    const pad = n => String(n).padStart(2, '0'), f = n => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+    const y = new Date(Date.now() - 86400000);
+    const yiso = y.getFullYear() + '-' + pad(y.getMonth() + 1) + '-' + pad(y.getDate());
+    const list = STATE.fawryHist || [];
+    if (!list.length) { box.value = '\u2014'; hint.innerText = '\u062c\u0627\u0631\u064a \u062a\u062d\u0645\u064a\u0644 \u0633\u062c\u0644 \u0641\u0648\u0631\u064a...'; return; }
+    const audited = list.filter(h => h.auditsCount !== 0);
+    const day = audited.filter(h => h.iso === yiso)[0];
+    if (day) {
+      box.value = f(day.total != null ? day.total : day.net) + ' \u062c.\u0645';
+      hint.innerText = '\u0622\u062e\u0631 \u062c\u0631\u062f \u0641\u0648\u0631\u064a \u0627\u0645\u0628\u0627\u0631\u062d \u0627\u0644\u0633\u0627\u0639\u0629 ' + (day.time || '');
+      return;
+    }
+    box.value = '\u2014';
+    const prev = audited.filter(h => h.iso < yiso)[0];
+    hint.innerText = '\u0645\u0641\u064a\u0634 \u062c\u0631\u062f \u0641\u0648\u0631\u064a \u0627\u0645\u0628\u0627\u0631\u062d' + (prev ? ' \u00b7 \u0622\u062e\u0631 \u0631\u0635\u064a\u062f \u0645\u0639\u0631\u0648\u0641: ' + f(prev.total != null ? prev.total : prev.net) + ' \u062c.\u0645 (' + prev.date + ')' : '');
+  }
+
+  async function loadFawryLog(force) {
+    const el = $('fawryLogBody'); if (!el) return;
+    if (!STATE.fawryHist || force) {
+      el.innerHTML = '<div style="color:var(--muted);font-size:13px;">\u062c\u0627\u0631\u064a \u062a\u062d\u0645\u064a\u0644 \u0627\u0644\u0633\u062c\u0644...</div>';
+      const d0 = new Date(Date.now() - 120 * 86400000), pad0 = n => String(n).padStart(2, '0'), from0 = d0.getFullYear() + '-' + pad0(d0.getMonth() + 1) + '-' + pad0(d0.getDate());
+      const r = await runServerQuiet('getFawryLogData', from0, STATE.password);
+      if (!r || !r.success) { el.innerHTML = '<div style="color:var(--danger);font-size:13px;">\u062a\u0639\u0630\u0631 \u062a\u062d\u0645\u064a\u0644 \u0627\u0644\u0633\u062c\u0644: ' + esc((r && r.message) || '') + '</div>'; return; }
+      STATE.fawryHist = r.list || []; STATE.fawryToday = r.today || '';
+    }
+    fawryLogRender();
+  }
+
+  function fawryLogRender() {
+    const el = $('fawryLogBody'); if (!el) return;
+    const all = STATE.fawryHist || [], per = $('fwPer') ? $('fwPer').value : 'all';
+    if ($('fwCustom')) $('fwCustom').style.display = per === 'custom' ? 'flex' : 'none';
+    const pad = n => String(n).padStart(2, '0'), iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()), now = new Date(), today = iso(now);
+    let from = '', to = '9999-12-31';
+    if (per === 'day') from = today; else if (per === 'week') from = iso(new Date(now.getTime() - 6 * 86400000)); else if (per === 'month') from = iso(new Date(now.getTime() - 29 * 86400000));
+    else if (per === 'custom') { from = ($('fwFrom') && $('fwFrom').value) || ''; to = ($('fwTo') && $('fwTo').value) || '9999-12-31'; }
+    const list = all.filter(h => per === 'all' || ((!from || h.iso >= from) && h.iso <= to));
+    const f = n => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+    el.innerHTML = list.map(h => {
+      const d = h.diff, col = d == null ? 'var(--muted)' : (Math.abs(d) < 0.05 ? 'var(--success)' : (d > 0 ? '#f59e0b' : 'var(--danger)'));
+      const lbl = d == null ? '\u0627\u0644\u0645\u0641\u062a\u0631\u0636 \u0645\u0634 \u0645\u0633\u062c\u0644' : (Math.abs(d) < 0.05 ? '\u0645\u0637\u0627\u0628\u0642 \u2705' : (d > 0 ? '\u0632\u064a\u0627\u062f\u0629 +' + f(d) + ' \u062c.\u0645' : '\u0639\u062c\u0632 ' + f(d) + ' \u062c.\u0645'));
+      const mv = (h.moves || []).map(m => `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-size:12px;"><span style="color:var(--muted);">${m.dir === 'in' ? '\u062f\u0627\u062e\u0644 \u0645\u0646 ' : '\u062e\u0627\u0631\u062c \u0644\u0640 '}${esc(String(m.note || '').replace(/^من:\s*/, '').replace(/\s*->\s*إلى:\s*/, ' \u2190 '))}</span><b style="color:${m.dir === 'in' ? 'var(--success)' : 'var(--danger)'};white-space:nowrap;">${m.dir === 'in' ? '+' : '-'}${f(m.amt)}</b></div>`).join('');
+      if (!h.auditsCount) {
+        return `<article style="border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:12px;overflow-wrap:anywhere;">
+        <div style="font-weight:800;color:var(--gold);">${esc(h.date)}</div>
+        <div style="font-size:12px;color:var(--muted);margin:4px 0 8px;">\u064a\u0648\u0645 \u0641\u064a\u0647 \u062d\u0631\u0643\u0627\u062a \u0641\u0648\u0631\u064a \u0628\u0633\u060c \u0645\u0641\u064a\u0634 \u062c\u0631\u062f \u0645\u062d\u0641\u0648\u0638 \u2014 \u0645\u0641\u064a\u0634 \u0631\u0635\u064a\u062f \u0645\u0639\u062f\u0648\u062f</div>
+        ${mv ? '<div style="border-top:1px solid var(--border);padding-top:6px;">' + mv + '</div>' : ''}
+        <div style="margin-top:8px;"><button class="btn btn-sm btn-primary" onclick="fawryDayReceipt('${jsAttr(h.iso)}')">\ud83e\uddfe \u0633\u0646\u062f \u0627\u0644\u064a\u0648\u0645</button></div>
+      </article>`;
+      }
+      return `<article style="border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:12px;overflow-wrap:anywhere;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="font-weight:800;color:var(--gold);">${esc(h.date)} \u00b7 ${esc(h.time)}${h.auditsCount > 1 ? ' \u00b7 ' + h.auditsCount + ' \u062c\u0631\u062f' : ''}</div>
+          <button class="btn btn-sm btn-primary" onclick="fawryDayReceipt('${jsAttr(h.iso)}')">\ud83e\uddfe \u0633\u0646\u062f \u0627\u0644\u064a\u0648\u0645</button>
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin:4px 0 10px;">\u0631\u0635\u064a\u062f \u0622\u062e\u0631 \u062c\u0631\u062f \u0641\u0648\u0631\u064a \u0641\u064a \u0627\u0644\u064a\u0648\u0645 \u062f\u0647 \u00b7 \u0627\u0644\u0645\u0633\u0624\u0648\u0644: ${esc(h.cashier || '')}</div>
+        <div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;"><span>\u0627\u0644\u0625\u062c\u0645\u0627\u0644\u064a (\u0645\u0643\u0646\u0629 + \u0647\u0648\u0627\u0621 + \u0623\u0633\u0627\u0633\u064a)</span><b>${f(h.total)} \u062c.\u0645</b></div>
+        ${h.machine != null ? `<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0;font-size:12px;"><span style="color:var(--muted);">\u0645\u0643\u0646\u0629 / \u0647\u0648\u0627\u0621 / \u0623\u0633\u0627\u0633\u064a</span><b>${f(h.machine)} \u00b7 ${f(h.air)} \u00b7 ${f(h.main)}</b></div>` : ''}
+        ${h.rep > 0 ? `<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0;font-size:12px;"><span style="color:var(--muted);">\u0641\u0644\u0648\u0633 \u0644\u0644\u0645\u0646\u062f\u0648\u0628</span><b style="color:var(--danger);">${f(h.rep)} \u062c.\u0645</b></div>` : ''}
+        <div style="display:flex;justify-content:space-between;gap:8px;padding:6px 8px;margin:6px 0;border-radius:8px;border:1px solid ${col};color:${col};font-weight:800;"><span>\u0627\u0644\u0641\u0631\u0642 \u0639\u0646 \u0627\u0644\u0645\u0641\u062a\u0631\u0636</span><span>${lbl}</span></div>
+        ${mv ? '<div style="border-top:1px solid var(--border);padding-top:6px;margin-top:4px;">' + mv + '</div>' : ''}
+      </article>`;
+    }).join('') || '<p style="color:var(--muted);">\u0645\u0641\u064a\u0634 \u062c\u0631\u062f \u0641\u0648\u0631\u064a \u0641\u064a \u0627\u0644\u0641\u062a\u0631\u0629 \u062f\u064a</p>';
+    fillFawryYest();
+  }
+
+  function fawryDayReceipt(iso) {
+    const h = (STATE.fawryHist || []).find(x => x.iso === iso); if (!h) return toast('\u0645\u0641\u064a\u0634 \u0628\u064a\u0627\u0646\u0627\u062a \u0644\u0644\u064a\u0648\u0645 \u062f\u0647', true);
+    const f = n => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+    const rows = [];
+    if (h.machine != null) { rows.push(['\u0641\u0644\u0648\u0633 \u0627\u0644\u0645\u0643\u0646\u0629', f(h.machine) + ' \u062c.\u0645']); rows.push(['\u0631\u0635\u064a\u062f \u0647\u0648\u0627\u0621 \u0648\u0643\u0631\u0648\u062a', f(h.air) + ' \u062c.\u0645']); rows.push(['\u0631\u0635\u064a\u062f \u0623\u0633\u0627\u0633\u064a', f(h.main) + ' \u062c.\u0645']); if (h.capital != null) rows.push(['\u0631\u0623\u0633 \u0645\u0627\u0644 \u0641\u0648\u0631\u064a \u0623\u0648\u0644 \u0627\u0644\u0634\u0647\u0631', f(h.capital) + ' \u062c.\u0645']); }
+    if (h.rep > 0) { rows.push(['\u0641\u0644\u0648\u0633 \u0644\u0644\u0645\u0646\u062f\u0648\u0628 (\u062f\u064a\u0646 \u0639\u0644\u064a\u0647)', f(h.rep) + ' \u062c.\u0645']); rows.push(['\u0627\u0644\u0635\u0627\u0641\u064a \u0628\u0639\u062f \u0627\u0644\u0645\u0646\u062f\u0648\u0628', f(h.net) + ' \u062c.\u0645']); }
+    const noteParts = [];
+    if (h.expected != null) noteParts.push('\u0627\u0644\u0645\u0641\u062a\u0631\u0636: ' + f(h.expected) + ' \u062c.\u0645');
+    if (h.diff != null) noteParts.push(Math.abs(h.diff) < 0.05 ? '\u0645\u0637\u0627\u0628\u0642 \u2705' : (h.diff > 0 ? '\u0632\u064a\u0627\u062f\u0629 +' + f(h.diff) + ' \u062c.\u0645' : '\u0639\u062c\u0632 ' + f(h.diff) + ' \u062c.\u0645'));
+    const v = { id: 'FWRD-' + String(iso).replace(/-/g, '').slice(2), title: '\u062c\u0631\u062f \u0641\u0648\u0631\u064a - ' + h.date, dateFormatted: h.date, timeFormatted: h.time, party: '', partyLabel: '', cashier: h.cashier || '', rows: rows.length ? rows : [['\u0627\u0644\u0628\u064a\u0627\u0646', '\u0645\u0627\u0643\u064a\u0646\u0629 \u0641\u0648\u0631\u064a']], items: [], total: h.total, totalLabel: '\u0625\u062c\u0645\u0627\u0644\u064a \u0641\u0648\u0631\u064a', note: noteParts.join(' | '), url: '' };
+
+    if (!h.auditsCount) {
+      (h.moves || []).forEach(function (m) {
+        var nm = String(m.note || '').replace(/^\u0645\u0646:\s*/, '').replace(/\s*->\s*\u0625\u0644\u0649:\s*/, ' \u2190 ');
+        rows.push([(m.dir === 'in' ? '\u062f\u0627\u062e\u0644 \u0645\u0646 ' : '\u062e\u0627\u0631\u062c \u0644\u0640 ') + nm, (m.dir === 'in' ? '+' : '-') + f(m.amt) + ' \u062c.\u0645']);
+      });
+      v.title = '\u062d\u0631\u0643\u0627\u062a \u0641\u0648\u0631\u064a - ' + h.date;
+      v.total = null; v.totalLabel = ''; v.hideTotal = true;
+      v.note = '\u0645\u0641\u064a\u0634 \u062c\u0631\u062f \u0645\u062d\u0641\u0648\u0638 \u2014 \u0645\u0641\u064a\u0634 \u0631\u0635\u064a\u062f \u0645\u0639\u062f\u0648\u062f';
+      v.rows = rows.length ? rows : [['\u0627\u0644\u0628\u064a\u0627\u0646', '\u0645\u0641\u064a\u0634 \u062d\u0631\u0643\u0627\u062a \u0645\u0633\u062c\u0644\u0629']];
+    }    const cv = buildVoucherCanvas(v, STATE.settings || {}), url = cv.toDataURL('image/png');
+    STATE.curVoucher = { v: v, url: url, canvas: cv };
+    openModal('\ud83e\uddfe ' + v.title, `<img src="${url}" style="width:100%;border:1px solid var(--border);border-radius:6px;background:#fff;"><div class="flex-gap" style="margin-top:10px;"><button class="btn btn-primary" style="flex:1;" onclick="downloadVoucher()">\u2b07\ufe0f \u062a\u062d\u0645\u064a\u0644</button><button class="btn btn-success" style="flex:1;" onclick="shareVoucher()">\ud83d\udce4 \u0625\u0631\u0633\u0627\u0644</button><button class="btn" style="flex:1;" onclick="copyVoucherText()">\ud83d\udccb \u0646\u0633\u062e \u0627\u0644\u0646\u0635</button></div>`);
   }
 
   function renderDynamicWallets() {
