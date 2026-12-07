@@ -573,7 +573,10 @@
     if (!net && (!res || (!res.success && !res.requestSaved && /مشغول/.test(res.message || '')))) net = true;
     if (net && sqOffline_()) { it.st = 'queued'; it.msg = 'مستني النت'; }
     else if (net) { it.tries = (it.tries || 0) + 1; if (it.tries >= 6) { it.st = 'failed'; it.msg = 'فشل الاتصال، اضغط إعادة'; } else { it.st = 'retry'; it.nextAt = Date.now() + Math.min(30000, 3000 * it.tries); it.msg = 'بيعيد المحاولة...'; } }
-    else if (res.success || res.requestSaved) { it.st = 'done'; it.res = res; it.msg = res.message || ''; sqDone(it); }
+    else if (res.success || res.requestSaved) { it.st = 'done'; it.res = res; it.msg = res.message || ''; sqDone(it);
+      try { const mb_ = document.getElementById('modalBackdrop'), fresh_ = (Date.now() - (it.ts || 0)) < 120000;
+        if (it.fn === 'processSalesInvoice' && res.success && res.invoiceId && !res.duplicate && fresh_ && (!mb_ || mb_.style.display !== 'flex')) showThermalPngModal(res, (it.meta && it.meta.sold) || []);
+      } catch (e) {} }
     else { it.st = 'failed'; it.msg = res.message || 'فشل الحفظ'; toast(it.label + ': ' + it.msg, true); }
     sqSave(); SQ.busy = false; sqRender(); sqPump();
   }
@@ -698,14 +701,17 @@
     const defNote = inv.receiptComment || STATE.settings.niceComment || 'نورت نافع ستور 😊.. يومك سعيد وبانتظار زيارتك دائماً!';
     openModal(`🧾 إيصال حراري PNG (${inv.invoiceId})`, `
       <div class="form-row"><label>الملاحظة اللطيفة أسفل الإيصال (تتحدث في الصورة فوراً)</label><div class="flex-gap"><input type="text" id="rcptCustomNiceNote" value="${esc(defNote)}" oninput="renderReceiptCanvas()"><button class="btn btn-sm btn-primary" onclick="saveReceiptNiceNoteToSheet()">حفظ بالشيت</button></div></div>
-      <div style="text-align:center;background:#1e293b;padding:12px;border-radius:10px;margin-bottom:12px;overflow-x:auto;"><img id="rcptPreviewImg" style="max-width:100%;width:350px;border-radius:6px;box-shadow:0 8px 20px rgba(0,0,0,.5);" alt="إيصال المتجر"></div>
-      <div class="flex-gap"><button class="btn btn-gold" style="flex:1;" onclick="downloadReceiptPng()">⬇️ تحميل PNG للجهاز</button><button class="btn btn-success" style="flex:1;" onclick="shareReceiptWhatsApp()">📲 إرسال واتساب للعميل</button></div>
-      <div class="flex-gap" style="margin-top:8px;"><button class="btn" style="flex:1;" onclick="nxtFromReceipt()">🎁 كوبون الزيارة الجاية (عرض أو إصدار)</button></div>
+      <div style="text-align:center;background:#1e293b;padding:12px;border-radius:10px;margin-bottom:10px;overflow-x:auto;"><img id="rcptPreviewImg" style="max-width:100%;width:350px;border-radius:6px;box-shadow:0 8px 20px rgba(0,0,0,.5);" alt="إيصال المتجر"></div>
+      <div class="flex-gap" style="margin-bottom:12px;"><button class="btn btn-primary" style="flex:1;padding:11px;" onclick="downloadReceiptPng()">💾 حفظ</button><button class="btn btn-success" style="flex:1;padding:11px;" onclick="shareInvoiceImage()">📤 مشاركة الصورة</button></div>
+      <div class="form-row"><label>نص الفاتورة جاهز للنسخ</label><div class="flex-gap" style="align-items:flex-start;"><textarea id="rcptTextPreview" readonly rows="8" style="flex:1;direction:rtl;font-size:13px;line-height:1.7;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);resize:vertical;"></textarea><button class="btn btn-primary" style="padding:11px 14px;" onclick="copyInvoiceText()">📋 نسخ</button></div></div>
+      <div class="flex-gap" style="margin-top:10px;"><button class="btn btn-success" style="flex:1;" onclick="shareReceiptWhatsApp()">📲 إرسال واتساب</button><button class="btn" style="flex:1;" onclick="nxtFromReceipt()">🎁 كوبون الزيارة الجاية</button></div>
     `);
-    renderReceiptCanvas();
+    renderReceiptCanvas(); rcptTextFill_();
     if (!giftGet_(inv.invoiceId)) giftFetch_(inv.invoiceId).then(g => { if (g && STATE.currentReceiptData === inv) renderReceiptCanvas(); });
     if (!inv._qrUrl) runServer('getInvoiceLink', inv.invoiceId, STATE.password).then(r => { if (r && r.success && STATE.currentReceiptData === inv) { inv._qrUrl = r.url; renderReceiptCanvas(); } }).catch(() => {});
   }
+
+  function rcptTextFill_() { const t = $('rcptTextPreview'); if (t) t.value = invoiceText_(); }
 
   function giftGet_(id) { try { return (STATE.gifts && STATE.gifts[id]) || (JSON.parse(localStorage.getItem('nafe_gifts_v1') || '{}')[id]) || null; } catch (e) { return null; } }
   function giftSet_(id, g) { try { STATE.gifts = STATE.gifts || {}; STATE.gifts[id] = g; const m = JSON.parse(localStorage.getItem('nafe_gifts_v1') || '{}'); m[id] = g; const ks = Object.keys(m); if (ks.length > 40) delete m[ks[0]]; localStorage.setItem('nafe_gifts_v1', JSON.stringify(m)); } catch (e) {} }
@@ -802,6 +808,49 @@
 
   function renderReceiptCanvas() { const cv = buildReceiptCanvasElement(); if (!cv) return; if ($('rcptPreviewImg')) $('rcptPreviewImg').src = cv.toDataURL('image/png'); cv.width = cv.height = 0; }
   async function saveReceiptNiceNoteToSheet() { const inv = STATE.currentReceiptData; if (!inv) return; const r = await runServer('updateInvoiceComment', inv.invoiceId, $('rcptCustomNiceNote').value.trim()); STATE._invCache = {}; toast(r.message, !r.success); if (STATE._invCache) delete STATE._invCache[inv.invoiceId]; }
+  function copyText_(txt, okMsg) {
+    function fb() { try { const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;'; document.body.appendChild(ta); ta.focus(); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); toast(okMsg || 'اتنسخ ✅'); } catch (e) { openModal('انسخ النص', '<textarea style="width:100%;height:200px;direction:rtl;">' + esc(txt) + '</textarea>'); } }
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).then(function () { toast(okMsg || 'اتنسخ ✅'); }, fb); return; } } catch (e) {}
+    fb();
+  }
+  function invoiceText_() {
+    const inv = STATE.currentReceiptData || {}, st = (inv.storeSettings || STATE.settings || {}), f = n => Number(n || 0).toFixed(2);
+    const L = [(st.storeName || 'نافع ستور'), 'فاتورة رقم: ' + (inv.invoiceId || '')];
+    const dt = inv.dateFormatted || inv.date || '', tm = inv.timeFormatted || inv.time || '';
+    if (dt) L.push('التاريخ: ' + dt + (tm ? ' ' + tm : ''));
+    if (inv.customerName && inv.customerName !== 'عميل نقدي') L.push('العميل: ' + inv.customerName);
+    (STATE.currentReceiptItems || []).forEach(function (it) { const q = Number(it.qty) || 1; L.push('• ' + (it.name || '') + (q > 1 ? ' × ' + q : '') + ' = ' + f(Number(it.price) * q)); });
+    if (Number(inv.discount) > 0) L.push('الخصم: ' + f(inv.discount));
+    L.push('الإجمالي: ' + f(inv.netPaid) + ' ج.م');
+    if (inv.newTotalPoints != null) L.push('نقاطك: ' + inv.newTotalPoints);
+    L.push('شكراً لزيارتك ' + (st.storeName || ''));
+    return L.join('\n');
+  }
+  function copyInvoiceText() { copyText_(invoiceText_(), 'اتنسخ نص الفاتورة ✅'); }
+  async function shareInvoiceImage() {
+    const cv = buildReceiptCanvasElement(); if (!cv) return toast('الصورة لسه بتتجهز، استنى لحظة', true);
+    let dataUrl = ''; try { dataUrl = cv.toDataURL('image/png'); } catch (e) {}
+    cv.width = cv.height = 0;
+    const inv = STATE.currentReceiptData || {}, nm = (inv.invoiceId || 'invoice') + '.png';
+    const cap = 'فاتورة رقم ' + (inv.invoiceId || '') + ' - الإجمالي: ' + Number(inv.netPaid || 0).toFixed(2) + ' ج.م';
+    let file = null;
+    if (dataUrl) { try { const b = atob(dataUrl.split(',')[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); file = new File([u], nm, { type: 'image/png' }); } catch (e) { file = null; } }
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'فاتورة ' + (inv.invoiceId || ''), text: cap }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    try { const a = document.createElement('a'); a.href = dataUrl; a.download = nm; document.body.appendChild(a); a.click(); a.remove(); toast('المشاركة المباشرة مش متاحة هنا، نزّلنا صورة الفاتورة — ابعتها من معرض الصور'); }
+    catch (e) { toast('تعذر تجهيز الصورة', true); }
+  }
+  function copyVoucherText() {
+    const c = STATE.curVoucher; if (!c) return; const v = c.v, L = [(v.title || '') + ' - ' + v.id];
+    if (v.dateFormatted) L.push('التاريخ: ' + v.dateFormatted + (v.timeFormatted ? ' ' + v.timeFormatted : ''));
+    if (v.cashier) L.push('المسؤول: ' + v.cashier);
+    (v.rows || []).forEach(function (r) { L.push(r[0] + ': ' + r[1]); });
+    if (v.total != null) L.push((v.totalLabel || 'المبلغ') + ': ' + Number(v.total).toFixed(2) + ' ج.م');
+    if (v.note) L.push(v.note);
+    copyText_(L.join('\n'), 'اتنسخ نص السند ✅');
+  }
   function downloadReceiptPng() { const cv = buildReceiptCanvasElement(); if (!cv) return; const url = cv.toDataURL('image/png'); cv.width = cv.height = 0; const a = document.createElement('a'); a.href = url; a.download = `${STATE.currentReceiptData.invoiceId}_${STATE.currentReceiptData.customerName}.png`; a.click(); toast('تم تحميل صورة الإيصال PNG ✅'); }
   async function shareReceiptWhatsApp() {
     const inv = STATE.currentReceiptData; if (!inv) return;
@@ -861,7 +910,7 @@
     dash(104);
     ctx.fillStyle = '#1d4ed8'; ctx.font = 'bold 19px Tahoma,Arial'; ctx.fillText(v.title || 'سند', W / 2, 134);
     ctx.textAlign = 'right'; ctx.fillStyle = '#0f172a'; ctx.font = 'bold 14px Tahoma,Arial'; ctx.fillText('رقم السند: ' + v.id, W - 24, 162);
-    ctx.font = '13px Tahoma,Arial'; ctx.fillText('التاريخ: ' + (v.dateFormatted || '') + '  |  ' + (v.timeFormatted || ''), W - 24, 184);
+    ctx.font = '13px Tahoma,Arial'; ctx.fillText('التاريخ: ' + (v.dateFormatted || '') + (v.timeFormatted ? '  |  ' + v.timeFormatted : ''), W - 24, 184);
     let y = 206;
     if (v.party) { ctx.fillText((v.partyLabel || 'الطرف') + ': ' + v.party, W - 24, y); y += 22; }
     if (v.cashier) { ctx.fillText('المسؤول: ' + v.cashier, W - 24, y); y += 22; }
@@ -871,7 +920,7 @@
       dash(y - 8); y += 18; ctx.font = 'bold 13px Tahoma,Arial'; ctx.fillStyle = '#0f172a'; ctx.textAlign = 'right'; ctx.fillText('الصنف', W - 24, y); ctx.textAlign = 'center'; ctx.fillText('الكمية', 190, y); ctx.textAlign = 'left'; ctx.fillText('السعر', 24, y); y += 10; dash(y); y += 22;
       items.forEach(it => { ctx.font = '13px Tahoma,Arial'; ctx.textAlign = 'right'; const nm = String(it.name || ''); ctx.fillText(nm.length > 24 ? nm.slice(0, 24) + '..' : nm, W - 24, y); ctx.textAlign = 'center'; ctx.fillText(String(it.qty), 190, y); ctx.textAlign = 'left'; ctx.fillText(Number(it.price).toFixed(2), 24, y); y += 34; });
     }
-    dash(y - 12); y += 18; ctx.textAlign = 'right'; ctx.fillStyle = '#0f172a'; ctx.font = 'bold 19px Tahoma,Arial'; ctx.fillText((v.totalLabel || 'المبلغ') + ': ' + Number(v.total).toFixed(2) + ' ج.م', W - 24, y); y += 30;
+    if (!v.hideTotal) { dash(y - 12); y += 18; ctx.textAlign = 'right'; ctx.fillStyle = '#0f172a'; ctx.font = 'bold 19px Tahoma,Arial'; ctx.fillText((v.totalLabel || 'المبلغ') + ': ' + Number(v.total).toFixed(2) + ' ج.م', W - 24, y); y += 30; } else { ctx.textAlign = 'right'; y += 10; }
     if (noteL.length) { ctx.font = '13px Tahoma,Arial'; ctx.fillStyle = '#334155'; noteL.forEach(l => { ctx.fillText(l, W - 24, y); y += 20; }); y += 6; }
     dash(y); y += 24; ctx.textAlign = 'center'; ctx.font = '12px Tahoma,Arial'; ctx.fillStyle = '#475569'; footL.forEach(l => { ctx.fillText(l, W / 2, y); y += 18; }); y += 12;
     try {
