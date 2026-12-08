@@ -576,9 +576,24 @@
     else if (res.success || res.requestSaved) { it.st = 'done'; it.res = res; it.msg = res.message || ''; sqDone(it);
       try { const mb_ = document.getElementById('modalBackdrop'), fresh_ = (Date.now() - (it.ts || 0)) < 120000;
         if (it.fn === 'processSalesInvoice' && res.success && res.invoiceId && !res.duplicate && fresh_ && (!mb_ || mb_.style.display !== 'flex')) showThermalPngModal(res, (it.meta && it.meta.sold) || []);
+        if (it.fn === 'processSalesInvoice' && res.success && res.invoiceId && !res.duplicate) notifyInvoicePng_(res);
       } catch (e) {} }
     else { it.st = 'failed'; it.msg = res.message || 'فشل الحفظ'; toast(it.label + ': ' + it.msg, true); }
     sqSave(); SQ.busy = false; sqRender(); sqPump();
+  }
+  function notifyInvoicePng_(res) {
+    try {
+      runServerQuiet('getInvoiceImageData', res.invoiceId).then(function (d) {
+        try {
+          if (!d || !d.success) return;
+          const cv = buildReceiptCanvasElement(d); if (!cv) return;
+          let u = ''; try { u = cv.toDataURL('image/png'); } catch (e) { u = ''; }
+          cv.width = cv.height = 0;
+          if (!u) return;
+          runServerQuiet('notifyInvoiceImageData', u, res.invoiceId);
+        } catch (e) {}
+      });
+    } catch (e) {}
   }
   function nxtChip_(m, res) {
     const st = STATE.settings || {}; if (!res || res.duplicate || !res.invoiceId || String(st.nxtOn === undefined ? '1' : st.nxtOn) === '0') return;
