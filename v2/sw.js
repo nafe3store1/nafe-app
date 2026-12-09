@@ -1,4 +1,4 @@
-var C='nafe-shell-v3';
+var C='nafe-shell-v4';
 var FILES=['index.html','app1.js','app2.js','config.js','shim.js','qrov.js','manifest.webmanifest'];
 var CDN=['https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js','https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js','https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js','https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'];
 self.addEventListener('install',function(e){self.skipWaiting();e.waitUntil(caches.open(C).then(function(k){return Promise.all(FILES.map(function(f){return fetch(f,{cache:'reload'}).then(function(r){if(r&&r.ok)return k.put(f,r)}).catch(function(){})}).concat(CDN.map(function(u){return fetch(u,{mode:'no-cors'}).then(function(r){return k.put(u,r)}).catch(function(){})})))}))});
