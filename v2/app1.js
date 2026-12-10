@@ -751,20 +751,28 @@
     return new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('timeout')), 60000); google.script.run.withSuccessHandler(r => { clearTimeout(t); res(r); }).withFailureHandler(e => { clearTimeout(t); rej(e); })[it.fn](...it.args, STATE.password || ''); });
   }
   function notifyInvoicePng_(res) {
+    const inv_ = String((res && res.invoiceId) || ''); let done_ = false;
+    const note_ = function (why) { try { runServerQuiet('notifyImgSkip', inv_, why); } catch (e) {} };
+    const fail_ = function (why) { if (done_) return; done_ = true; note_(why); };
     try {
       setTimeout(function () {
         try {
-          runServerQuiet('getInvoiceImageData', res.invoiceId).then(function (d) {
+          setTimeout(function () { if (!done_) note_('overdue'); }, 20000);
+          runServerQuiet('getInvoiceImageData', inv_).then(function (d) {
             try {
-              if (!d || !d.success) return;
-              const cv = buildReceiptCanvasElement(d); if (!cv) return;
+              if (!d) return fail_('no_data');
+              if (!d.success) return fail_('data_fail');
+              const cv = buildReceiptCanvasElement(d); if (!cv) return fail_('no_canvas');
               let u = ''; try { u = cv.toDataURL('image/png'); } catch (e) { u = ''; }
               cv.width = cv.height = 0;
-              if (!u) return;
-              runServerQuiet('notifyInvoiceImageData', u, res.invoiceId);
-            } catch (e) {}
+              if (!u) return fail_('png_empty');
+              if (u.length < 600) return fail_('png_tiny');
+              runServerQuiet('notifyInvoiceImageData', u, inv_).then(function (r) {
+                try { if (r && r.success !== false) done_ = true; else fail_('send_rejected'); } catch (e) { fail_('send_rejected'); }
+              });
+            } catch (e) { fail_('err_client'); }
           });
-        } catch (e) {}
+        } catch (e) { fail_('err_client'); }
       }, 1500);
     } catch (e) {}
   }
@@ -1081,17 +1089,25 @@
   function downloadReceiptPng() { const cv = buildReceiptCanvasElement(); if (!cv) return; const url = cv.toDataURL('image/png'); cv.width = cv.height = 0; const a = document.createElement('a'); a.href = url; a.download = `${STATE.currentReceiptData.invoiceId}_${STATE.currentReceiptData.customerName}.png`; a.click(); toast('تم تحميل صورة الإيصال PNG ✅'); }
   async function shareReceiptWhatsApp() {
     const inv = STATE.currentReceiptData; if (!inv) return;
-    const sName = (inv.storeSettings || STATE.settings).storeName || 'المتجر'; let od = null; try { const r0 = await runServer('getInvoiceImageData', inv.invoiceId, STATE.password); if (r0 && r0.success) od = r0; } catch (_) {} const cv = buildReceiptCanvasElement(od), onl = od && od.url ? od.url : (inv._qrUrl || '');
+    const invId_ = String(inv.invoiceId || '').trim();
+    let okId_ = !!invId_;
+    const sName = (inv.storeSettings || STATE.settings).storeName || 'المتجر'; let od = null; try { const r0 = await runServer('getInvoiceImageData', invId_, STATE.password); if (r0 && r0.success) od = r0; } catch (_) {}
+    let ph_ = String(inv.customerPhone || '').trim();
+    try { if (od && od.inv) { if (String(od.inv.invoiceId || '').trim() !== invId_) { od = null; okId_ = false; } else { const op_ = String(od.inv.customerPhone || '').trim(); if (op_ && op_ !== '-') ph_ = op_; } } } catch (_) { okId_ = false; }
+    try { if (String((STATE.currentReceiptData || {}).invoiceId || '').trim() !== invId_) okId_ = false; } catch (_) { okId_ = false; }
+    if (!okId_ || !ph_ || ph_ === '-' || !waLink_(ph_, 'x')) { try { toast('مش هنفتح شات: الفاتورة أو رقم العميل مش متطابقين', true); } catch (_) {} return; }
+    const cv = buildReceiptCanvasElement(od), onl = od && od.url ? od.url : (inv._qrUrl || '');
     const blob = cv ? await new Promise(r => cv.toBlob(r, 'image/png')) : null; if (cv) cv.width = cv.height = 0;
-    const u0_ = waLink_(inv.customerPhone, 'x');
-    if (u0_) { let cb_ = false; try { if (blob && navigator.clipboard && window.ClipboardItem) { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); cb_ = true; toast('تم نسخ صورة الإيصال! الصقها في شات العميل 📋✅'); } } catch (_) {} window.open(waLink_(inv.customerPhone, 'أهلاً بك يا ' + (inv.customerName || '') + ' 🌟 شكراً لزيارتك ' + sName + '. إجمالي فاتورتك ' + Number(inv.netPaid).toFixed(2) + ' ج.م (' + inv.invoiceId + ')' + (!cb_ && onl ? '\n' + onl : '')), '_blank'); return; }
+    const u0_ = waLink_(ph_, 'x');
+    if (u0_) { let cb_ = false; try { if (blob && navigator.clipboard && window.ClipboardItem) { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); cb_ = true; toast('تم نسخ صورة الإيصال! الصقها في شات العميل 📋✅'); } } catch (_) {} window.open(waLink_(ph_, 'أهلاً بك يا ' + (inv.customerName || '') + ' 🌟 شكراً لزيارتك ' + sName + '. إجمالي فاتورتك ' + Number(inv.netPaid).toFixed(2) + ' ج.م (' + inv.invoiceId + ')' + (!cb_ && onl ? '\n' + onl : '')), '_blank'); return; }
     if (blob && navigator.canShare?.({ files: [new File([blob], 'receipt.png', { type: 'image/png' })] })) {
       try { await navigator.share({ files: [new File([blob], `${inv.invoiceId}.png`, { type: 'image/png' })], title: `فاتورة ${inv.invoiceId}`, text: `فاتورة من ${sName} - الإجمالي: ${Number(inv.netPaid).toFixed(2)} ج.م` }); return; } catch (_) {}
     }
     try { if (blob && navigator.clipboard && window.ClipboardItem) { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); toast('تم نسخ صورة الإيصال! الصقها في واتساب الآن 📋✅'); } } catch (_) {}
-    const rp = formatPhoneClient(inv.customerPhone || '').replace(/\D/g, ''), wp = rp.startsWith('01') && rp.length === 11 ? `2${rp}` : '';
+    const rp = formatPhoneClient(ph_).replace(/\D/g, ''), wp = rp.startsWith('01') && rp.length === 11 ? `2${rp}` : '';
+    if (!wp) { try { toast('رقم العميل مش صالح لفتح واتساب', true); } catch (_) {} return; }
     const msg = encodeURIComponent(`أهلاً بك يا ${inv.customerName} في ${sName} 🌟\nرقم الفاتورة: ${inv.invoiceId}\nالإجمالي: ${Number(inv.netPaid).toFixed(2)} ج.م${onl ? '\n' + onl : ''}`);
-    const WA = 'https:' + String.fromCharCode(47, 47) + 'wa.me/'; window.open(wp ? WA + wp + '?text=' + msg : WA + '?text=' + msg, '_blank');
+    const WA = 'https:' + String.fromCharCode(47, 47) + 'wa.me/'; window.open(WA + wp + '?text=' + msg, '_blank');
   }
 
   async function loadSalesData(force = false, pre) {
