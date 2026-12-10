@@ -871,6 +871,43 @@
     if (ok && !confirm('ربط تكلفة [' + x.name + '] مع [' + x.label + '] ؟ (نفس التكلفة في الربح فقط، لا يتغير شيء آخر. يمكن فك الربط)')) return;
     showLoader('جاري الحفظ...'); const r = await runServer(ok ? 'approveMergeData' : 'dismissMergeData', x.key, x.target, STATE.password); hideLoader(); toast(r.message, !r.success); loadRequests();
   }
+  /* ===== تقرير الأسبوع (السبت → الجمعة) — متاح في التطبيق في أي وقت، وبيتبعت تلقائي كل جمعة بالليل ===== */
+  function wkAddDay(day, n) { const p = String(day).split('-'); const d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); d.setUTCDate(d.getUTCDate() + Number(n || 0)); return d.toISOString().slice(0, 10); }
+  function wkFriOf(day) { const dow = new Date(day + 'T12:00:00Z').getUTCDay(); return wkAddDay(day, -((dow + 2) % 7)); }
+  function wkTodayCairo() { try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }); } catch (e) { return new Date().toISOString().slice(0, 10); } }
+  async function openWeeklyReport(friDay) {
+    const lastFri = wkFriOf(wkTodayCairo());
+    const fri = friDay || lastFri, sat = wkAddDay(fri, -6);
+    openModal('📅 تقرير الأسبوع', '<div id="wkBody" style="padding:6px;">جاري الحساب...</div>');
+    const r = await runServer('getWeeklyProfitsData', sat, fri, STATE.password);
+    const box = $('wkBody'); if (!box) return;
+    if (!r || !r.success) { box.innerHTML = '<div style="padding:10px;">' + esc((r && r.message) || 'تعذر حساب التقرير') + '</div>'; return; }
+    const n = v => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const dd = s => String(s).slice(8, 10) + '/' + String(s).slice(5, 7);
+    const row = (t, v, b) => `<tr><td>${t}</td><td style="text-align:left;font-weight:${b ? 800 : 400};${b ? 'color:var(--gold);' : ''}">${v}</td></tr>`;
+    let h = `<h4 style="margin:2px 0 8px;">من السبت ${dd(r.from)} إلى الجمعة ${dd(r.to)}</h4><div class="table-wrap"><table><tbody>`;
+    h += row('💵 المبيعات' + (r.nInv ? ` — ${r.nInv} فاتورة` : ''), n(r.sales), true);
+    h += row('📦 تكلفة البضاعة', n(r.cost));
+    h += row('✅ مجمل الربح', n(r.gross), true);
+    if (r.offers) h += row('🎁 عروض وهدايا', n(r.offers));
+    if (r.deficit) h += row('📉 عجز هدايا', n(r.deficit));
+    h += row('💸 مصروفات', n(r.expenses));
+    h += row('👷 مرتبات مدفوعة', n(r.salaries));
+    h += row(`🏠 مصاريف ثابتة (حصة ${r.days} يوم)`, n(r.fixed));
+    h += row('💰 صافي ربح الأسبوع', n(r.net), true);
+    h += '</tbody></table></div>';
+    h += '<div style="font-size:.9em;line-height:1.9;padding:6px 2px;">';
+    if (r.topItem) h += `🏆 أكثر صنف: <b>${esc(r.topItem.name)}</b> (${r.topItem.n})<br>`;
+    if (r.topSeller) h += `🧑‍💼 أكثر بائع: <b>${esc(r.topSeller.name)}</b> — ${n(r.topSeller.sales)}<br>`;
+    if (r.topDay) h += `📈 أعلى يوم: <b>${esc(r.topDay.name)} ${dd(r.topDay.day)}</b> — ${n(r.topDay.sales)}<br>`;
+    if (r.prev) h += `📊 الأسبوع اللي فات: مبيعات ${n(r.prev.sales)} — صافي ${n(r.prev.net)}<br>`;
+    h += '</div>';
+    if (r.noCostSales) h += `<div style="background:rgba(255,193,7,.12);border:1px solid rgba(255,193,7,.5);border-radius:8px;padding:8px;font-size:.85em;line-height:1.7;">⚠️ مبيعات بتكلفة مش معروفة: <b>${n(r.noCostSales)}</b> ج.م (${Math.round(r.noCostSales / (r.sales || 1) * 100)}% من مبيعات الأسبوع). الربح فوق الحقيقي بالمبلغ ده — سجّل سعر شراء الأصناف دي في المخزون.</div>`;
+    const nextOn = wkAddDay(fri, 7) <= lastFri;
+    h += `<div class="flex-gap" style="margin-top:10px;justify-content:space-between;"><button class="btn btn-sm" onclick="openWeeklyReport('${wkAddDay(fri, -7)}')">‹ الأسبوع اللي فات</button>${nextOn ? `<button class="btn btn-sm" onclick="openWeeklyReport('${wkAddDay(fri, 7)}')">الأسبوع اللي بعده ›</button>` : ''}</div>`;
+    h += '<div style="font-size:.78em;opacity:.7;margin-top:8px;">بيتبعت تلقائي على تليجرام كل جمعة بالليل، والتقرير ده متاح في أي وقت.</div>';
+    box.innerHTML = h;
+  }
   function initProfits() { const d = new Date(), m = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); if (!$('prFrom').value) { $('prFrom').value = m; $('prTo').value = m; loadProfits(); } loadFreeItems(); }
   async function loadMoneySections() { const el = $('moneySecBox'); if (!el || !STATE.isMaster) return; const r = await runServerQuiet('getMoneySectionsData', STATE.password); if (!r || !r.success) { el.innerHTML = ''; return; } const f = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }), row = (k, v, c) => '<div style="display:flex;justify-content:space-between;font-size:13px;padding:2px 0;"><span style="color:var(--muted);">' + k + '</span><b' + (c ? ' style="color:' + c + '"' : '') + '>' + v + '</b></div>', b = r.by || {}, cm = r.com || {}, fw = r.fawry || {}, box = (t, body) => '<div style="background:var(--bg);border:1px solid #334155;border-radius:10px;padding:8px 10px;margin-bottom:6px;"><div style="font-weight:700;color:var(--gold);margin-bottom:4px;">' + t + '</div>' + body + '</div>'; el.innerHTML = '<div style="font-weight:700;margin-bottom:6px;">أقسام الفلوس (شهر ' + esc(r.month) + ') - أدمن فقط</div>' + box('🛒 المبيعات', row('مبيعات المنتجات', f(b['بيع منتج'] || 0), 'var(--success)') + row('مرتجعات', f((b['مرتجع'] || 0) + (b['عكس مرتجع'] || 0))) + row('مصروفات وصادر', f((b['مصروفات وصادر'] || 0) + (b['عكس مصروف'] || 0))) + row('سداد موردين', f(b['سداد مورد'] || 0)) + row('صافي الحركة', f(r.salesPool), 'var(--gold)') + '') + box('⚡ فوري', row('أول الشهر', f(fw.open)) + row('المتوقع', f(fw.exp)) + row('المعدود', f(fw.cnt)) + row(fw.diff > 0 ? 'أرباح فوري (تترحّل آخر الشهر)' : 'الفرق', (fw.diff > 0 ? '+' : '') + f(fw.diff), fw.diff > 0 ? 'var(--success)' : (fw.diff < 0 ? 'var(--danger)' : 'var(--success)')) + '<div style="font-size:10px;color:var(--muted);">⚠️ افتراض: زيادة فوري عن المتوقع = ربح للمحل.</div>') + box('💰 ربح الكاش (عمولات الإيداع)', row('عمولات هذا الشهر', f(cm.earned || 0), 'var(--success)') + row('اتسحب للكاش', f(cm.toCash || 0)) + row('اتصرف مصاريف', f(cm.toExp || 0)) + row('رصيد العمولات المتبقي', f(cm.balance || 0), 'var(--gold)') + '<div style="font-size:10px;color:var(--muted);">⚠️ افتراض: ربح الكاش = إيداعات العمولة، خارج المتوقع، منفصل عن المبيعات وفوري.</div>'); }
   async function loadProfits() { loadMoneySections(); loadSellersReport();
