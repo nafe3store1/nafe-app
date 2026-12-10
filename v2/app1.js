@@ -762,6 +762,8 @@
             try {
               if (!d) return fail_('no_data');
               if (!d.success) return fail_('data_fail');
+              let did_ = ''; try { did_ = String((d.inv && d.inv.invoiceId) || '').trim(); } catch (_) {}
+              if (!did_ || did_ !== inv_) return fail_('id_mismatch');
               const cv = buildReceiptCanvasElement(d); if (!cv) return fail_('no_canvas');
               let u = ''; try { u = cv.toDataURL('image/png'); } catch (e) { u = ''; }
               cv.width = cv.height = 0;
