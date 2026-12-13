@@ -446,6 +446,7 @@
       }
       hint.innerText = msgs.join(' • ');
     }
+    try { warrantyRender_(); } catch (e) {}
   }
 
   function updateCartItem(i, f, v) {
@@ -517,13 +518,13 @@
     if (STATE.cpnPend && STATE.couponUsed) { const vs_ = await cpnVerify_(); if (vs_ === 'fail') return; if (vs_ === 'changed') return toast('السيرفر عدّل الخصم لحد السعر الأدنى أو حد الكوبون. راجع الإجمالي واضغط إتمام تاني', true); }
     if (STATE.isMaster) { const lows_ = STATE.cart.filter(it => { if (it.isCustom || !(it.price > 0)) return false; const p_ = STATE.products.find(z => z.code === it.code), f_ = p_ ? Number(p_.floor) || 0 : 0; return f_ > 0 && (it.price - Math.min(it.price, Math.max(0, it.discount || 0))) < f_; }); if (lows_.length && !confirm('تحذير: ' + lows_.map(it => it.name).join('، ') + ' بسعر أقل من الحد المسموح. تكمل البيع؟')) return; }
     const isG = $('posGuestCheck').checked, ph = formatPhoneClient($('posCustPhone').value.trim()), name = $('posCustName').value.trim(), pts = parseFloat($('posRedeemPts').value) || 0, paid = isG ? '' : $('posAmountPaid').value, notes = $('posNotes').value.trim();
-    const opId = 'OP' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), sold = JSON.parse(JSON.stringify(STATE.cart)), coupon = STATE.cart.some(x => x.isGift && !x.giftOffer) ? '' : (STATE.couponUsed || '');
+    const opId = 'OP' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), sold = warrantyApply_(JSON.parse(JSON.stringify(STATE.cart))), coupon = STATE.cart.some(x => x.isGift && !x.giftOffer) ? '' : (STATE.couponUsed || '');
     let tot = 0; sold.forEach(x => { const p = Number(x.price) || 0; tot += (p - Math.min(p, Math.max(0, Number(x.discount) || 0))) * Math.max(1, parseInt(x.qty, 10) || 1); });
     const oaId_ = STATE.oaPay || '';
     try { rcptOpenInstant_(opId, sold, tot, { name: name, ph: ph, paid: paid, isG: isG }); } catch (e) {}
     sqAdd('processSalesInvoice', [ph, sold, pts, name, notes, STATE.user, isG, notes, paid, opId].concat(oaId_ ? [oaId_] : []), (oaId_ ? 'دفع حساب ' : 'فاتورة ') + '' + tot.toFixed(2) + ' ج' + (name ? ' - ' + name : ''), { gift: !!($('posGift') && $('posGift').checked && $('posGiftRow').style.display !== 'none'), giftPct: ($('posGiftPct') && $('posGiftPct').value) || '', giftOpen: !!($('posGiftOpen') && $('posGiftOpen').checked), sold: sold, coupon: coupon, ph: ph, isG: isG, opId: opId, name: name, wasNew: !!(STATE.custHint && STATE.custHint.firstTime && !isG) });
     { const cn_ = ($('posCustNote').value || '').trim(); if (cn_ && !isG && ph) { runServerQuiet('addCustNoteData', ph, name, cn_, STATE.password); $('posCustNote').value = ''; if ($('posCustNotes')) $('posCustNotes').innerHTML = ''; } }
-    clearCart(); $('posNotes').value = ''; $('posRedeemPts').value = '0'; $('posAmountPaid').value = '';
+    clearCart(); warrantyReset_(); $('posNotes').value = ''; $('posRedeemPts').value = '0'; $('posAmountPaid').value = '';
   }
 
 
@@ -948,9 +949,9 @@
     $('salesTableBody').innerHTML = list.map(s => `
       <tr>
         <td>${esc(s.date)}<div><small style="color:var(--muted);">${esc(s.time)}</small></div></td>
-        <td><span class="badge badge-warn">${esc(s.invoiceId || '-')}</span></td><td><div class="clamp">${esc(s.desc)}</div></td><td>${esc(s.customerName)}</td>
+        <td><span class="badge badge-warn">${esc(s.invoiceId || '-')}</span>${s.modified ? '<span class="badge badge-err" style="margin-right:4px;">معدّلة</span>' : ''}</td><td><div class="clamp">${esc(s.desc)}</div></td><td>${esc(s.customerName)}</td>
         <td style="font-weight:700;color:${s.price < 0 ? 'var(--danger)' : 'var(--success)'};">${s.price.toFixed(2)}</td><td>${s.drawerRunningTotal.toFixed(2)}</td>
-        <td class="flex-gap">${s.invoiceId?.startsWith('INV-') && s.price > 0 && !s.isReturned ? `<label style="font-size:12px;display:flex;align-items:center;gap:4px;"><input type="checkbox" ${STATE.nxtMap && STATE.nxtMap[s.invoiceId] ? 'checked disabled' : ''} ${STATE.nxtMap ? '' : 'disabled'} onchange="nxtTick('${jsAttr(s.invoiceId)}',this)"> 10% الفاتورة الجاية</label>` : ''}${s.invoiceId?.startsWith('INV-') ? `<button class="btn btn-sm btn-primary" onclick="openSingleInvoicePng('${jsAttr(s.invoiceId)}')">🧾 إيصال PNG</button>` : (/^[A-Z]{2,4}-[A-Za-z0-9\-]{3,40}$/.test(s.invoiceId || '') && !s.isOpeningRow && !s.isClosingRow ? `<button class="btn btn-sm btn-primary" onclick="openVoucher('${jsAttr(s.invoiceId)}')">🧾 سند PNG</button>` : '')}${(!s.isReturned && s.price > 0 && !s.isOpeningRow && !s.isClosingRow) ? `<button class="btn btn-sm btn-danger" onclick="doRefund(${s.rowIndex})">مرتجع ↩️</button>${s.invoiceId?.startsWith('INV-') ? `<button class="btn btn-sm btn-primary" onclick="openExchangeModal(${s.rowIndex})">🔄 استبدال</button>` : ''}` : ''}</td>
+        <td class="flex-gap">${s.invoiceId?.startsWith('INV-') && s.price > 0 && !s.isReturned ? `<label style="font-size:12px;display:flex;align-items:center;gap:4px;"><input type="checkbox" ${STATE.nxtMap && STATE.nxtMap[s.invoiceId] ? 'checked disabled' : ''} ${STATE.nxtMap ? '' : 'disabled'} onchange="nxtTick('${jsAttr(s.invoiceId)}',this)"> 10% الفاتورة الجاية</label>` : ''}${s.invoiceId?.startsWith('INV-') ? `<button class="btn btn-sm btn-primary" onclick="openSingleInvoicePng('${jsAttr(s.invoiceId)}')">🧾 إيصال PNG</button>` : (/^[A-Z]{2,4}-[A-Za-z0-9\-]{3,40}$/.test(s.invoiceId || '') && !s.isOpeningRow && !s.isClosingRow ? `<button class="btn btn-sm btn-primary" onclick="openVoucher('${jsAttr(s.invoiceId)}')">🧾 سند PNG</button>` : '')}${(!s.isReturned && s.price > 0 && !s.isOpeningRow && !s.isClosingRow) ? `<button class="btn btn-sm btn-danger" onclick="doRefund(${s.rowIndex})">مرتجع ↩️</button>${s.invoiceId?.startsWith('INV-') ? `<button class="btn btn-sm btn-primary" onclick="openExchangeModal(${s.rowIndex})">🔄 استبدال</button>` : ''}` : ''}${(s.invoiceId?.startsWith('INV-') && s.price > 0 && !s.isReturned) ? `<button class="btn btn-sm btn-gold" onclick="invEditOpen_('${jsAttr(s.invoiceId)}')">✏️ تعديل</button>` : ''}</td>
       </tr>`).join('');
   }
 
@@ -1070,6 +1071,101 @@
     if (!c) return openVoucher(id);
     showThermalPngModal(c.inv, c.inv.items);
   }
+  /* ===== v155: ضمان الفاتورة + تعديل فاتورة بعد البيع =====
+     كله إضافي: مفيش دالة قديمة اتغيرت. الضمان بيتحدد على الفاتورة نفسها (مفيش مدة افتراضية). */
+
+  function warrantyDays_() { const el = $('posWarrantyDays'); const n = parseInt((el && el.value) || '0', 10); return isFinite(n) ? Math.max(0, Math.min(3650, n)) : 0; }
+  function warrantyKey_(it) { return String((it && (it.code || it.name)) || ''); }
+  function warrantySel_() { if (!STATE.warrantySel || typeof STATE.warrantySel !== 'object') STATE.warrantySel = {}; return STATE.warrantySel; }
+  function warrantyToggle_(k) { const s = warrantySel_(); s[k] = !s[k]; warrantyRender_(); }
+  function warrantyAll_(on) { const s = warrantySel_(); STATE.cart.forEach(it => { if (!it.isGift) s[warrantyKey_(it)] = !!on; }); warrantyRender_(); }
+  function warrantyReset_() { STATE.warrantySel = {}; const d = $('posWarrantyDays'); if (d) d.value = ''; try { warrantyRender_(); } catch (e) {} }
+  function warrantyRender_() {
+    const box = $('posWarrantyItems'); if (!box) return;
+    const d = warrantyDays_(), s = warrantySel_(), seen = {};
+    const rows = STATE.cart.filter(it => !it.isGift).map(it => {
+      const k = warrantyKey_(it); if (!k || seen[k]) return ''; seen[k] = 1;
+      const on = !!s[k];
+      return '<label style="display:flex;gap:6px;align-items:center;cursor:pointer;margin-left:10px;">' +
+        '<input type="checkbox" style="width:auto;" ' + (on ? 'checked' : '') + ' onchange="warrantyToggle_(\'' + jsAttr(k) + '\')">' +
+        '<span>' + esc(it.name) + (Number(it.qty) > 1 ? ' ×' + it.qty : '') + '</span></label>';
+    }).join('');
+    box.innerHTML = rows || '<span style="color:var(--muted);">السلة فاضية</span>';
+    const picked = STATE.cart.filter(it => !it.isGift && s[warrantyKey_(it)]).map(it => it.name);
+    const hint = $('posWarrantyHint');
+    if (hint) hint.innerText = d > 0 && picked.length ? 'هيتكتب على الفاتورة: «لك ضمان لمدة ' + d + ' يوم على ' + picked.join('، ') + '»' : (d > 0 ? 'اختار الأصناف اللي عليها الضمان' : '');
+  }
+  function warrantyApply_(sold) {
+    const d = warrantyDays_(), s = warrantySel_() || {};
+    if (d > 0) sold.forEach(x => { if (!x.isGift && s[warrantyKey_(x)]) x.wDays = d; });
+    return sold;
+  }
+
+  function invEditOpen_(invId) {
+    STATE.invEdit = null;
+    openModal('✏️ تعديل فاتورة بعد البيع', '<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">التعديل بيتسجل باسم صاحب الباسورد في «سجل الإدارة» وبيوصل إشعار على تليجرام. الفواتير القديمة عن مدة التعديل مينفعش تتعدل — بتتعمل مرتجع وبيعة جديدة.</div>' +
+      '<div class="form-row"><label>رقم الفاتورة</label><input type="text" id="invEditId" value="' + esc(invId || '') + '" ' + (invId ? 'readonly' : 'placeholder="INV-..."') + '></div>' +
+      '<div class="form-row"><label>باسورد المدير (باسوردك أنت مش باسورد الكاشير)</label><input type="password" id="invEditPass" autocomplete="off" placeholder="باسوردك"></div>' +
+      '<div class="form-row"><label>سبب التعديل (مطلوب)</label><input type="text" id="invEditWhy" maxlength="120" placeholder="مثال: العميل رجع صنف / خصم متفق عليه"></div>' +
+      '<button class="btn btn-primary w-100" style="padding:11px;" onclick="invEditLoad_()">تحميل الفاتورة</button>');
+  }
+
+  async function invEditLoad_() {
+    const id = ($('invEditId') ? $('invEditId').value : '').trim().toUpperCase();
+    const pass = ($('invEditPass') ? $('invEditPass').value : '');
+    const why = ($('invEditWhy') ? $('invEditWhy').value : '').trim();
+    if (!/^INV-/.test(id)) return toast('رقم الفاتورة غلط', true);
+    if (!pass) return toast('اكتب باسورد المدير', true);
+    if (why.length < 3) return toast('اكتب سبب التعديل', true);
+    showLoader('جاري تحميل الفاتورة...');
+    const r = await runServer('getInvoiceForEditData', id, pass); hideLoader();
+    if (!r || !r.success) return toast((r && r.message) || 'تعذر فتح الفاتورة', true);
+    if (r.mode === 'past') {
+      return openModal('⚠️ الفاتورة قديمة', '<div style="font-size:13px;line-height:1.9;">الفاتورة ' + esc(r.invoiceId) + ' من ' + esc(r.saleDay || '') + ' — أقدم من مدة التعديل (' + r.editDays + ' يوم).<br>التعديل المباشر مسموح في نفس اليوم، وخلال المدة المسموح بيها. بعد كده الصح: <b>مرتجع وبيعة جديدة</b>.</div><button class="btn btn-primary w-100" onclick="closeModal();switchTab(\'sales\')">روح للمبيعات</button>');
+    }
+    STATE.invEdit = { id: r.invoiceId, pass: pass, why: why, d: r, ops: [] };
+    invEditRender_();
+  }
+
+  function invEditRender_() {
+    const E = STATE.invEdit; if (!E) return;
+    const d = E.d, lines = d.lines || [];
+    const rows = lines.map(l => '<div style="display:flex;justify-content:space-between;gap:6px;align-items:center;background:var(--surface-2);padding:6px 8px;border-radius:8px;margin-bottom:4px;' + (l.returned ? 'opacity:.5;' : '') + '">' +
+      '<div style="font-size:12px;"><b>' + esc(l.item || l.code || '-') + '</b><div style="color:var(--muted);">صف ' + l.row + (l.warrantyEnd ? ' • ضمان لحد ' + esc(l.warrantyEnd) : '') + (l.returned ? ' • مرتجع' : '') + '</div></div>' +
+      '<div style="display:flex;gap:6px;align-items:center;"><b>' + Number(l.amount || 0).toFixed(2) + ' ج</b>' + (l.returned ? '' : '<button class="btn btn-sm btn-danger" onclick="invEditRemove_(' + l.row + ')">حذف</button>') + '</div></div>').join('') || '<p style="color:var(--muted);">مفيش بنود</p>';
+    const ops = E.ops.map(o => '<div style="font-size:12px;color:var(--gold);">• ' + (o.t === 'remove' ? 'حذف صف ' + o.row : o.t === 'add' ? 'إضافة ' + esc(o.code) + ' ×' + o.qty + ' بسعر ' + o.price : 'خصم ' + o.amount + ' ج') + ' <span style="cursor:pointer;color:var(--danger);" onclick="invEditUndo_(' + E.ops.indexOf(o) + ')">✕</span></div>').join('');
+    openModal('✏️ تعديل ' + esc(d.invoiceId) + (d.marked ? ' (معدّلة قبل كده)' : ''), 
+      '<div style="font-size:12px;color:var(--muted);margin-bottom:8px;">' + esc(d.saleDay || '') + ' • الإجمالي دلوقتي <b>' + Number(d.total || 0).toFixed(2) + ' ج</b> • فاضل ' + d.daysLeft + ' يوم في مدة التعديل</div>' +
+      rows +
+      '<div style="border-top:1px dashed var(--muted);margin:10px 0;padding-top:10px;">' +
+      '<div class="form-row"><label>➕ إضافة صنف (كود من المخزن)</label><div class="flex-gap"><input type="text" id="invEditAddCode" placeholder="الكود" style="flex:2;"><input type="number" id="invEditAddQty" value="1" min="1" style="flex:1;"><input type="number" id="invEditAddPrice" placeholder="السعر" style="flex:1.2;"><button class="btn btn-sm btn-success" onclick="invEditAdd_()">ضيف</button></div></div>' +
+      '<div class="form-row"><label>💸 خصم على الفاتورة (ج.م)</label><div class="flex-gap"><input type="number" id="invEditDisc" placeholder="0" style="flex:1;"><button class="btn btn-sm btn-gold" onclick="invEditDisc_()">ضيف الخصم</button></div></div>' +
+      '</div>' +
+      (ops ? '<div style="margin-bottom:8px;">' + ops + '</div>' : '') +
+      '<div style="font-size:12px;color:var(--muted);margin-bottom:8px;">السبب: ' + esc(E.why) + '</div>' +
+      '<button class="btn btn-primary w-100" style="padding:11px;" onclick="invEditSave_()">حفظ التعديل (' + E.ops.length + ')</button>');
+  }
+
+  function invEditRemove_(row) { const E = STATE.invEdit; if (!E) return; if (E.ops.some(o => o.t === 'remove' && o.row === row)) return toast('الصف ده متشال بالفعل في القائمة', true); E.ops.push({ t: 'remove', row: Number(row) }); invEditRender_(); }
+  function invEditAdd_() { const E = STATE.invEdit; if (!E) return; const code = ($('invEditAddCode').value || '').trim(), qty = Math.max(1, parseInt($('invEditAddQty').value, 10) || 1), price = parseFloat($('invEditAddPrice').value) || 0; if (!code) return toast('اكتب كود الصنف', true); if (!(price > 0)) return toast('اكتب سعر الصنف', true); E.ops.push({ t: 'add', code: code, qty: qty, price: price }); invEditRender_(); }
+  function invEditDisc_() { const E = STATE.invEdit; if (!E) return; const amt = parseFloat($('invEditDisc').value) || 0; if (!(amt > 0)) return toast('اكتب قيمة الخصم', true); E.ops.push({ t: 'discount', amount: amt }); invEditRender_(); }
+  function invEditUndo_(i) { const E = STATE.invEdit; if (!E) return; E.ops.splice(i, 1); invEditRender_(); }
+
+  async function invEditSave_() {
+    const E = STATE.invEdit; if (!E) return;
+    if (!E.ops.length) return toast('مفيش تعديل تحفظه', true);
+    if (!confirm('حفظ التعديل على ' + E.id + '؟ بيتسجل في سجل الإدارة وبيوصل إشعار على تليجرام.')) return;
+    showLoader('جاري حفظ التعديل...');
+    const r = await runServer('applyInvoiceEditData', E.id, E.ops, E.why, E.pass); hideLoader();
+    if (r && r.needReturn) { closeModal(); STATE.invEdit = null; return toast(r.message || 'الفاتورة قديمة — مرتجع وبيعة جديدة', true); }
+    if (!r || !r.success) return toast((r && r.message) || 'تعذر حفظ التعديل', true);
+    closeModal(); STATE.invEdit = null;
+    STATE.allSalesCache = null; STATE._invCache = {};
+    toast('تم تعديل الفاتورة ✅ الإجمالي بقى ' + Number(r.total || 0).toFixed(2) + ' ج');
+    try { loadSalesData(true); } catch (e) {}
+    try { loadProducts(); } catch (e) {}
+  }
+
   function askOverride_(cb) {
     openModal('⚠️ موافقة المدير مطلوبة', `<div style="font-size:13px;margin-bottom:10px;">الضمان خلص على الصنف ده. المرتجع أو الاستبدال بعد كده لازم موافقة المدير: باسورد المدير + سبب مكتوب، والاتنين بيتسجلوا في سجل الإدارة.</div><div class="form-row"><label>سبب الاسترجاع (مكتوب)</label><input type="text" id="ovReason" placeholder="مثال: العميل جاب الجهاز معطل بعد 40 يوم"></div><div class="form-row"><label>باسورد المدير</label><input type="password" id="ovPass" autocomplete="off"></div><button class="btn btn-gold w-100" onclick="ovGo_()">تأكيد بموافقة المدير</button>`);
     window.__ovCb = cb;
@@ -1077,7 +1173,7 @@
   async function ovGo_() { const r = ($('ovReason').value || '').trim(), p = $('ovPass').value || ''; if (r.length < 3) return toast('اكتب سبب مكتوب', true); if (!p) return toast('اكتب باسورد المدير', true); const cb = window.__ovCb; window.__ovCb = null; closeModal(); if (cb) cb(p, r); }
   async function doRefund(idx, op, rs) {
     if (!op && !confirm('تأكيد إرجاع الصنف ورد قيمته من الدرج؟')) return;
-    showLoader('جاري تسجيل المرتجع...'); const r = await runServer('refundSale', idx, op || '', rs || '', 'refund');
+    showLoader('جاري تسجيل المرتجع...'); const r = await runServer('refundSale', idx, op || STATE.password || '');
     STATE._invCache = {}; hideLoader();
     if (r && r.needOverride) return askOverride_((a, b) => doRefund(idx, a, b));
     toast(r.message, !r.success);
@@ -1100,7 +1196,7 @@
       window.__exSel = sel;
     }
     if (!sel) return toast('اختار الصنف البديل تاني', true);
-    showLoader('جاري تنفيذ الاستبدال...'); const r = await runServer('refundSale', idx, op || '', rs || '', 'exchange'); hideLoader();
+    showLoader('جاري تنفيذ الاستبدال...'); const r = await runServer('refundSale', idx, op || STATE.password || ''); hideLoader();
     if (r && r.needOverride) { closeModal(); return askOverride_((a, b) => confirmExchange(idx, a, b)); }
     if (!r.success) return toast(r.message, true);
     closeModal(); switchTab('pos');
