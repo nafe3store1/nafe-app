@@ -597,8 +597,8 @@
     hideLoader();
     if (r && r.success) { STATE.shift = r.shiftData || { isOpen: true, cashier: STATE.user, drawerCash: (STATE.shift || {}).drawerCash }; updateShiftBadge(); toast('✅ ' + (r.message || 'الوردية اتفتحت')); }
     else {
-      const s = await runServerQuiet('checkAutoLogin', getDeviceId());
-      if (s && s.shiftStatus && s.shiftStatus.isOpen) { STATE.shift = s.shiftStatus; updateShiftBadge(); toast('الوردية مفتوحة بالفعل، بيعيد حفظ الفاتورة'); }
+      const s = await runServerQuiet('getShiftStatus');
+      if (s && s.success && s.isOpen) { STATE.shift = Object.assign({}, STATE.shift || {}, s); updateShiftBadge(); toast('الوردية مفتوحة بالفعل، بيعيد حفظ الفاتورة'); }
       else return toast((r && r.message) || 'تعذر فتح الوردية، افتحها من شريط الحالة فوق', true);
     }
     const k = SQ.items.indexOf(it); if (k >= 0) sqRetry(k, 'الوردية اتفتحت، بيعيد حفظ الفاتورة...');
