@@ -563,8 +563,8 @@
   async function oaChip_(ph) { try { const el = $('posOaChip'); if (!el) return; if (!ph || sqOffline_()) { el.innerHTML = ''; return; } if (STATE._oaPh === ph && Date.now() - (STATE._oaT || 0) < 20000) { el.innerHTML = STATE._oaHtml || ''; return; } const r = await runServerQuiet('onAcctListData', ph, false, STATE.password); if (!r || !r.success || !(r.list || []).length) { STATE._oaHtml = ''; STATE._oaPh = ph; STATE._oaT = Date.now(); el.innerHTML = ''; return; } const t = r.list.reduce((a, x) => a + x.total, 0); STATE._oaHtml = '<br><span onclick="oaOpen(\'' + ph + '\')" style="cursor:pointer;text-decoration:underline;color:#f97316;">🧾 عليه ' + t.toFixed(2) + ' ج على الحساب (اضغط)</span>'; STATE._oaPh = ph; STATE._oaT = Date.now(); el.innerHTML = STATE._oaHtml; } catch (e) {} }
 
   const SQ = { items: [], busy: false, open: false, key: 'nafe_sq_v1' };
-  function sqLoad() { try { SQ.items = JSON.parse(localStorage.getItem(SQ.key) || '[]'); } catch (e) { SQ.items = []; } SQ.items.forEach(x => { if (x.st === 'sending') x.st = 'queued'; }); sqRender(); }
-  function sqSave() { try { localStorage.setItem(SQ.key, JSON.stringify(SQ.items.filter(x => x.st !== 'done').map(x => ({ id: x.id, fn: x.fn, args: x.args, label: x.label, st: x.st, msg: x.msg, tries: x.tries, meta: x.meta, ts: x.ts })))); } catch (e) {} }
+  function sqLoad() { try { SQ.items = JSON.parse(localStorage.getItem(SQ.key) || '[]'); } catch (e) { SQ.items = []; } SQ.items.forEach(x => { if (x.st === 'sending' || x.st === 'canceling') x.st = 'queued'; x.cancelReq = false; }); sqRender(); }
+  function sqSave() { try { localStorage.setItem(SQ.key, JSON.stringify(SQ.items.filter(x => x.st !== 'done').map(x => ({ id: x.id, fn: x.fn, args: x.args, label: x.label, st: x.st, msg: x.msg, tries: x.tries, meta: x.meta, ts: x.ts, shiftClosed: x.shiftClosed })))); } catch (e) {} }
   function sqStock_(it) { try { ((it.meta && it.meta.sold) || []).forEach(l => { if (l.isCustom) return; const p = STATE.products.find(x => x.code === l.code); if (p && typeof p.stock === 'number') p.stock = Math.max(0, p.stock - Math.max(1, parseInt(l.qty, 10) || 1)); }); } catch (e) {} }
   function sqStockAll_() { SQ.items.forEach(it => { if (it.st !== 'done') sqStock_(it); }); try { renderPosProducts(); } catch (e) {} }
   function sqOffline_() { return !!window.NAFE_OFFLINE || navigator.onLine === false; }
@@ -572,26 +572,82 @@
   function sqCall(it) {
     return new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('timeout')), 60000); google.script.run.withSuccessHandler(r => { clearTimeout(t); res(r); }).withFailureHandler(e => { clearTimeout(t); rej(e); })[it.fn](...it.args, STATE.password || ''); });
   }
-  async function sqPump() {
-    if (SQ.busy || !STATE.password) return;
-    const it = SQ.items.find(x => x.st === 'queued' || (x.st === 'retry' && (x.nextAt || 0) <= Date.now())); if (!it) return;
-    if (sqOffline_()) { it.msg = 'مستني النت'; sqRender(); return; }
-    SQ.busy = true; it.st = 'sending'; sqRender();
-    let res = null, net = false;
-    try { res = await sqCall(it); } catch (e) { net = true; }
-    if (!net && (!res || (!res.success && !res.requestSaved && /مشغول/.test(res.message || '')))) net = true;
+  /* ===== الوردية + إلغاء الفاتورة وهي بتتحفظ ===== */
+  let SQ_RUN = 0;
+  function sqFind_(id) { return SQ.items.find(x => x && x.id === id) || null; }
+  function sqShiftClosed_(msg) { if (/وردي|مقفول|shift/i.test(String(msg || ''))) return true; return !!(STATE.shift && STATE.shift.isOpen === false); }
+  function sqCanOpenShift_() { return STATE.isMaster || (STATE.myPerms || {})['shift.open'] !== 'لا'; }
+  function sqRestock_(it) { try { ((it.meta && it.meta.sold) || []).forEach(l => { if (l.isCustom) return; const p = STATE.products.find(x => x.code === l.code); if (p && typeof p.stock === 'number') p.stock += Math.max(1, parseInt(l.qty, 10) || 1); }); renderPosProducts(); } catch (e) {} }
+  function sqRemove_(it) { const k = SQ.items.indexOf(it); if (k >= 0) SQ.items.splice(k, 1); sqSave(); sqRender(); }
+  function sqRowBtns_(x, k) {
+    const t = '<div style="opacity:.7">' + new Date(x.ts).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) + '</div>';
+    if (x.st === 'canceling') return t + '<div style="opacity:.8;">⏳ بيتم الإلغاء...</div>';
+    if (x.st === 'sending') return t + '<button class="btn btn-sm btn-danger" onclick="sqDrop(' + k + ')">إلغاء</button>';
+    if (x.st === 'failed' || x.st === 'queued' || x.st === 'retry') {
+      const open = (x.st === 'failed' && x.shiftClosed && sqCanOpenShift_()) ? '<button class="btn btn-sm btn-success" onclick="sqOpenShift(\'' + jsAttr(x.id) + '\')">🟢 فتح الوردية</button> ' : '';
+      return t + open + '<button class="btn btn-sm btn-primary" onclick="sqRetry(' + k + ')">' + (x.st === 'failed' ? 'إعادة' : 'ابعت الآن') + '</button> <button class="btn btn-sm btn-danger" onclick="sqDrop(' + k + ')">إلغاء</button>';
+    }
+    return '';
+  }
+  async function sqOpenShift(id) {
+    const it = sqFind_(id); if (!it) return;
+    if (!sqCanOpenShift_()) return toast('فتح الوردية مش من صلاحيتك، كلم المدير', true);
+    showLoader('جاري فتح الوردية...');
+    const r = await runServerQuiet('openNewShift', STATE.user, '');
+    hideLoader();
+    if (r && r.success) { STATE.shift = r.shiftData || { isOpen: true, cashier: STATE.user, drawerCash: (STATE.shift || {}).drawerCash }; updateShiftBadge(); toast('✅ ' + (r.message || 'الوردية اتفتحت')); }
+    else {
+      const s = await runServerQuiet('checkAutoLogin', getDeviceId());
+      if (s && s.shiftStatus && s.shiftStatus.isOpen) { STATE.shift = s.shiftStatus; updateShiftBadge(); toast('الوردية مفتوحة بالفعل، بيعيد حفظ الفاتورة'); }
+      else return toast((r && r.message) || 'تعذر فتح الوردية، افتحها من شريط الحالة فوق', true);
+    }
+    const k = SQ.items.indexOf(it); if (k >= 0) sqRetry(k, 'الوردية اتفتحت، بيعيد حفظ الفاتورة...');
+  }
+  function sqOpenShiftFromReceipt_() { const cur = STATE.currentReceiptData; if (!cur || !cur._opId) return toast('الفاتورة مش في قائمة الانتظار', true); sqOpenShift(cur._opId); }
+  function sqCancelSending_(it) {
+    it.cancelReq = true; it.st = 'canceling'; it.msg = 'بيتم الإلغاء...'; sqRender();
+    clearTimeout(it._ct);
+    it._ct = setTimeout(() => {
+      if (!it.cancelReq) return; it.cancelReq = false; it._late = true; sqRemove_(it);
+      if (SQ.busy) { SQ.busy = false; try { sqPump(); } catch (e) {} }
+      toast('اتلغت الفاتورة', true);
+    }, 12000);
+  }
+  function sqSettle_(it, res, net) {
+    const saved = !!(res && (res.success || res.requestSaved));
+    if (it.cancelReq) {
+      it.cancelReq = false; if (it._ct) { clearTimeout(it._ct); it._ct = null; }
+      if (!saved) { sqRestock_(it); sqRemove_(it); toast('اتلغت الفاتورة، مش هتتسجل'); return; }
+      it._late = true;
+    }
+    if (net && !saved && it.fn === 'processSalesInvoice' && sqShiftClosed_('')) {
+      it.st = 'failed'; it.shiftClosed = true; it.msg = 'الوردية مقفولة، افتحها وسجّل الفاتورة';
+      try { rcptMarkFailed_(it, it.msg); } catch (e) {} toast(it.label + ': ' + it.msg, true); return;
+    }
     if (net && sqOffline_()) { it.st = 'queued'; it.msg = 'مستني النت'; }
     else if (net) { it.tries = (it.tries || 0) + 1; if (it.tries >= 6) { it.st = 'failed'; it.msg = 'فشل الاتصال، اضغط إعادة'; } else { it.st = 'retry'; it.nextAt = Date.now() + Math.min(30000, 3000 * it.tries); it.msg = 'بيعيد المحاولة...'; } }
-    else if (res.success || res.requestSaved) { it.st = 'done'; it.res = res; it.msg = res.message || ''; sqDone(it);
+    else if (saved) { it.st = 'done'; it.res = res; it.msg = res.message || ''; it.shiftClosed = false; sqDone(it);
       try { const mb_ = document.getElementById('modalBackdrop'), fresh_ = (Date.now() - (it.ts || 0)) < 120000;
         if (it.fn === 'processSalesInvoice' && res.success && res.invoiceId && !res.duplicate) {
           const cur_ = STATE.currentReceiptData;
           if (cur_ && cur_._pending && cur_._opId === it.id) rcptConfirm_(res, (it.meta && it.meta.sold) || []);
           else if (fresh_ && (!mb_ || mb_.style.display !== 'flex')) showThermalPngModal(res, (it.meta && it.meta.sold) || []);
         }
-      } catch (e) {} }
-    else { it.st = 'failed'; it.msg = res.message || 'فشل الحفظ'; try { rcptMarkFailed_(it, it.msg); } catch (e) {} toast(it.label + ': ' + it.msg, true); }
-    sqSave(); SQ.busy = false; sqRender(); sqPump();
+      } catch (e) {}
+      if (it._late) toast('⚠️ ' + it.label + ' كانت اتسجلت قبل ما الإلغاء يوصل (' + (res.invoiceId || '') + ')', true); }
+    else { it.st = 'failed'; it.msg = res.message || 'فشل الحفظ'; it.shiftClosed = it.fn === 'processSalesInvoice' && sqShiftClosed_(it.msg); try { rcptMarkFailed_(it, it.msg); } catch (e) {} toast(it.label + ': ' + it.msg, true); }
+  }
+  async function sqPump() {
+    if (SQ.busy || !STATE.password) return;
+    const it = SQ.items.find(x => x.st === 'queued' || (x.st === 'retry' && (x.nextAt || 0) <= Date.now())); if (!it) return;
+    if (sqOffline_()) { it.msg = 'مستني النت'; sqRender(); return; }
+    SQ.busy = true; const run_ = ++SQ_RUN; it.st = 'sending'; sqRender();
+    let res = null, net = false;
+    try { res = await sqCall(it); } catch (e) { net = true; }
+    if (!net && (!res || (!res.success && !res.requestSaved && /مشغول/.test(res.message || '')))) net = true;
+    try { sqSettle_(it, res, net); } catch (e) {}
+    sqSave(); sqRender();
+    if (SQ_RUN === run_) { SQ.busy = false; sqPump(); }
   }
   function nxtChip_(m, res) {
     const st = STATE.settings || {}; if (!res || res.duplicate || !res.invoiceId || String(st.nxtOn === undefined ? '1' : st.nxtOn) === '0') return;
@@ -671,8 +727,15 @@
     if (m.wasNew && !m.isG && m.ph && m.ph !== '-' && !res.duplicate) { runServer('issueNewCustCouponData', m.ph, 1, STATE.password).then(q => { if (q && q.success && q.code) { res.cpn = q; toast('🎟️ كوبون ' + q.pct + '% للعميل: ' + q.code); } try { waInvChip_(m, res); } catch (e) {} }).catch(() => { try { waInvChip_(m, res); } catch (e) {} }); return; }
     try { waInvChip_(m, res); } catch (e) {}
   }
-  function sqRetry(k) { const it = SQ.items[k]; if (!it) return; it.st = 'queued'; it.tries = 0; sqSave(); sqRender(); sqPump(); }
-  function sqDrop(k) { const it = SQ.items[k]; if (!it) return; if (it.st === 'sending') return toast('الفاتورة بتتبعت دلوقتي، استنى ثواني', true); if (it.st !== 'done' && !confirm('إلغاء الفاتورة دي؟ مش هتتسجل خالص ومش هترجع. (لو نسيت الدرج أو في مشكلة)')) return; if (it.st !== 'done') { try { (it.meta.sold || []).forEach(l => { if (l.isCustom) return; const p = STATE.products.find(x => x.code === l.code); if (p && typeof p.stock === 'number') p.stock += Math.max(1, parseInt(l.qty, 10) || 1); }); renderPosProducts(); } catch (e) {} } SQ.items.splice(k, 1); sqSave(); sqRender(); }
+  function sqRetry(k, msg) { const it = SQ.items[k]; if (!it) return; it.st = 'queued'; it.tries = 0; it.cancelReq = false; it.shiftClosed = false; it.msg = msg || ''; sqSave(); sqRender(); sqPump(); }
+  function sqDrop(k) {
+    const it = SQ.items[k]; if (!it) return;
+    if (it.st === 'canceling') return toast('بيتم الإلغاء دلوقتي...');
+    if (it.st === 'sending') { if (!confirm('إلغاء الفاتورة اللي بتتحفظ دلوقتي؟ لو كانت اتسجلت خلاص هنقولك.')) return; return sqCancelSending_(it); }
+    if (it.st !== 'done' && !confirm('إلغاء الفاتورة دي؟ مش هتتسجل خالص ومش هترجع. (لو نسيت الدرج أو في مشكلة)')) return;
+    if (it.st !== 'done') sqRestock_(it);
+    SQ.items.splice(k, 1); sqSave(); sqRender();
+  }
   function sqReceipt(k) { const it = SQ.items[k]; if (it && it.res && it.res.invoiceId) { if (it.meta && it.meta.coupon) it.res.couponCode = it.meta.coupon; showThermalPngModal(it.res, it.meta.sold); sqClearDone(); waInvClose(); } else toast('الإيصال غير متاح', true); }
   function sqClearDone() { SQ.items = SQ.items.filter(x => x.st !== 'done'); SQ.open = false; sqRender(); }
   function sqToggle() { SQ.open = !SQ.open; sqRender(); }
@@ -681,13 +744,13 @@
     if (!box) { box = document.createElement('div'); box.id = 'sqBox'; box.style.cssText = 'position:fixed;top:6px;left:6px;z-index:9990;max-width:300px;font-size:12px;'; document.body.appendChild(box); }
     SQ.items = SQ.items.filter(x => x.st !== 'done' || !x.doneAt || Date.now() - x.doneAt < 8000);
     SQ.items = SQ.items.filter((x, k, a) => x.st !== 'done' || a.filter(y => y.st === 'done').indexOf(x) >= a.filter(y => y.st === 'done').length - 5);
-    const pend = SQ.items.filter(x => x.st === 'queued' || x.st === 'sending' || x.st === 'retry').length, fail = SQ.items.filter(x => x.st === 'failed').length, done = SQ.items.filter(x => x.st === 'done').length;
+    const pend = SQ.items.filter(x => x.st === 'queued' || x.st === 'sending' || x.st === 'retry').length, canc = SQ.items.filter(x => x.st === 'canceling').length, fail = SQ.items.filter(x => x.st === 'failed').length, done = SQ.items.filter(x => x.st === 'done').length;
     if (!SQ.items.length) { box.style.display = 'none'; return; }
-    box.style.display = 'block'; if (!fail && !pend && SQ.open && !done) SQ.open = false;
-    const off_ = sqOffline_(), txt = fail ? '⚠️ فشل ' + fail + (pend ? ' | ⏳ ' + pend : '') : pend ? (off_ ? '📴 ' + pend + ' فاتورة مستنية النت' : '⏳ بيتحفظ ' + pend) : '✅ اتحفظ';
-    const bg = fail ? '#b91c1c' : pend ? '#b45309' : '#15803d';
-    let h = '<div onclick="sqToggle()" style="background:' + bg + ';color:#fff;padding:5px 10px;border-radius:14px;cursor:pointer;display:inline-block;box-shadow:0 2px 8px rgba(0,0,0,.5);">' + txt + '</div>' + (!pend && !fail ? '<span onclick="sqClearDone()" style="cursor:pointer;background:#334155;color:#fff;border-radius:50%;padding:3px 8px;margin-right:4px;">✕</span>' : '');
-    if (SQ.open || fail) h += '<div style="background:var(--surface-2);color:#fff;border-radius:10px;margin-top:4px;padding:6px;box-shadow:0 4px 14px rgba(0,0,0,.6);">' + SQ.items.map((x, k) => '<div style="border-bottom:1px solid #334155;padding:4px 0;">' + (x.st === 'done' ? '✅' : x.st === 'failed' ? '❌' : x.st === 'sending' ? '🔄' : '⏳') + ' ' + esc(x.label) + (x.msg && x.st !== 'done' ? '<div style="opacity:.8">' + esc(x.msg) + '</div>' : '') + ' ' + (x.st === 'done' && x.res && x.res.invoiceId ? '<button class="btn btn-sm" onclick="sqReceipt(' + k + ')">🧾</button>' : '') + ((x.st === 'failed' || x.st === 'queued' || x.st === 'retry') ? '<div style="opacity:.7">' + new Date(x.ts).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) + '</div><button class="btn btn-sm btn-primary" onclick="sqRetry(' + k + ')">' + (x.st === 'failed' ? 'إعادة' : 'ابعت الآن') + '</button> <button class="btn btn-sm btn-danger" onclick="sqDrop(' + k + ')">إلغاء</button>' : '') + '</div>').join('') + '</div>';
+    box.style.display = 'block'; if (!fail && !pend && !canc && SQ.open && !done) SQ.open = false;
+    const off_ = sqOffline_(), txt = canc ? '🚫 بيتلغى ' + canc + (fail ? ' | ⚠️ ' + fail : '') : fail ? '⚠️ فشل ' + fail + (pend ? ' | ⏳ ' + pend : '') : pend ? (off_ ? '📴 ' + pend + ' فاتورة مستنية النت' : '⏳ بيتحفظ ' + pend) : '✅ اتحفظ';
+    const bg = (fail && !canc) ? '#b91c1c' : (pend || canc) ? '#b45309' : '#15803d';
+    let h = '<div onclick="sqToggle()" style="background:' + bg + ';color:#fff;padding:5px 10px;border-radius:14px;cursor:pointer;display:inline-block;box-shadow:0 2px 8px rgba(0,0,0,.5);">' + txt + '</div>' + (!pend && !fail && !canc ? '<span onclick="sqClearDone()" style="cursor:pointer;background:#334155;color:#fff;border-radius:50%;padding:3px 8px;margin-right:4px;">✕</span>' : '');
+    if (SQ.open || fail || SQ.items.some(x => x.st === 'sending' || x.st === 'canceling')) h += '<div style="background:var(--surface-2);color:#fff;border-radius:10px;margin-top:4px;padding:6px;box-shadow:0 4px 14px rgba(0,0,0,.6);">' + SQ.items.map((x, k) => '<div style="border-bottom:1px solid #334155;padding:4px 0;">' + (x.st === 'done' ? '✅' : x.st === 'failed' ? '❌' : x.st === 'sending' ? '🔄' : x.st === 'canceling' ? '🚫' : '⏳') + ' ' + esc(x.label) + (x.msg && x.st !== 'done' ? '<div style="opacity:.8">' + esc(x.msg) + '</div>' : '') + ' ' + (x.st === 'done' && x.res && x.res.invoiceId ? '<button class="btn btn-sm" onclick="sqReceipt(' + k + ')">🧾</button>' : '') + sqRowBtns_(x, k) + '</div>').join('') + '</div>';
     box.innerHTML = h;
   }
 
@@ -747,7 +810,8 @@
   }
   function rcptMarkFailed_(it, msg) {
     const cur = STATE.currentReceiptData; if (!cur || !cur._pending || cur._opId !== it.id) return;
-    rcptStatus_('⚠️ <b>الفاتورة لسه مااتحفظتش</b> — ' + esc(msg || '') + ' — النظام بيعيد المحاولة لوحده', '#dc2626', 'rgba(220,38,38,.12)');
+    const sh = it.fn === 'processSalesInvoice' && sqShiftClosed_(msg || '');
+    rcptStatus_('⚠️ <b>الفاتورة لسه مااتحفظتش</b> — ' + esc(msg || '') + (sh ? ' — افتح الوردية وكمّل الفاتورة زي ما هي' : ' — النظام بيعيد المحاولة لوحده') + (sh && sqCanOpenShift_() ? ' <button class="btn btn-sm btn-success" onclick="sqOpenShiftFromReceipt_()">🟢 فتح الوردية</button>' : ''), '#dc2626', 'rgba(220,38,38,.12)');
   }
 
   function showThermalPngModal(inv, items) {
