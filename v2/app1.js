@@ -1243,7 +1243,32 @@
     const cv = buildVoucherCanvas(r.v, r.s), url = cv.toDataURL('image/png'); STATE.curVoucher = { v: r.v, url: url, canvas: cv };
     openModal('🧾 ' + r.v.title + ' - ' + r.v.id, `<img src="${url}" style="width:100%;border:1px solid var(--border);border-radius:6px;background:#fff;"><div class="flex-gap" style="margin-top:10px;"><button class="btn btn-primary" style="flex:1;" onclick="downloadVoucher()">⬇️ تحميل</button><button class="btn btn-success" style="flex:1;" onclick="shareVoucher()">📤 إرسال</button>${!r.v.url || /^(WLT|FWR)-/.test(r.v.id) ? '' : '<button class="btn" style="flex:1;" onclick="copyVoucherLink()">🔗 نسخ الرابط</button>'}</div>`);
   }
-  function downloadVoucher() { const c = STATE.curVoucher; if (!c) return; const a = document.createElement('a'); a.href = c.url; a.download = c.v.id + '.png'; document.body.appendChild(a); a.click(); document.body.removeChild(a); }
+  /* تحميل = حفظ في الجهاز مباشرة. ممنوع يفتح قائمة مشاركة أو واتساب. */
+  function downloadVoucher() {
+    const c = STATE.curVoucher; if (!c) return;
+    const name = String((c.v && c.v.id) || 'voucher') + '.png';
+    const done = () => { try { toast('بينزل في التنزيلات \ud83d\udce5 \u2014 \u0644\u0648 \u0645\u0634 \u0644\u0627\u0642\u064a\u0647\u060c \u062f\u0648\u0633 \u0645\u0637\u0648\u0644\u0627\u064b \u0639\u0644\u0649 \u0627\u0644\u0635\u0648\u0631\u0629 \u0648\u0627\u062e\u062a\u0627\u0631 \u00ab\u062d\u0641\u0638 \u0627\u0644\u0635\u0648\u0631\u0629\u00bb'); } catch (e) {} };
+    const click = (u, revoke) => {
+      try {
+        const a = document.createElement('a');
+        a.href = u; a.download = name; a.rel = 'noopener';
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        if (revoke) setTimeout(() => { try { URL.revokeObjectURL(u); } catch (e) {} }, 5000);
+        done(); return true;
+      } catch (e) { return false; }
+    };
+    const fallback = () => { try { toast('\u0645\u0634 \u0642\u0627\u062f\u0631 \u0623\u062d\u0641\u0638 \u0647\u0646\u0627 \u2014 \u062f\u0648\u0633 \u0645\u0637\u0648\u0644\u0627\u064b \u0639\u0644\u0649 \u0627\u0644\u0635\u0648\u0631\u0629 \u0648\u0627\u062e\u062a\u0627\u0631 \u00ab\u062d\u0641\u0638 \u0627\u0644\u0635\u0648\u0631\u0629\u00bb', true); } catch (e) {} };
+    try {
+      if (c.canvas && c.canvas.toBlob && window.URL && URL.createObjectURL) {
+        c.canvas.toBlob(function (b) {
+          if (!b) { if (!click(c.url, false)) fallback(); return; }
+          if (!click(URL.createObjectURL(b), true)) fallback();
+        }, 'image/png');
+        return;
+      }
+    } catch (e) {}
+    if (!click(c.url, false)) fallback();
+  }
   function copyVoucherLink() { const c = STATE.curVoucher; if (!c) return; try { navigator.clipboard.writeText(c.v.url).then(() => toast('تم نسخ رابط السند ✅')); } catch (e) { prompt('انسخ الرابط', c.v.url); } }
   function shareVoucher() {
     const c = STATE.curVoucher; if (!c) return;
