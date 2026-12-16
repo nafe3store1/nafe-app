@@ -641,7 +641,7 @@
     if (SQ.busy || !STATE.password) return;
     const it = SQ.items.find(x => x.st === 'queued' || (x.st === 'retry' && (x.nextAt || 0) <= Date.now())); if (!it) return;
     if (sqOffline_()) { it.msg = 'مستني النت'; sqRender(); return; }
-    SQ.busy = true; const run_ = ++SQ_RUN; it.st = 'sending'; sqRender();
+    SQ.busy = true; const run_ = ++SQ_RUN; it.st = 'sending'; it.startedAt = Date.now(); sqRender();
     let res = null, net = false;
     try { res = await sqCall(it); } catch (e) { net = true; }
     if (!net && (!res || (!res.success && !res.requestSaved && /مشغول/.test(res.message || '')))) net = true;
@@ -741,19 +741,46 @@
   function sqToggle() { SQ.open = !SQ.open; sqRender(); }
   function sqRender() {
     let box = document.getElementById('sqBox');
-    if (!box) { box = document.createElement('div'); box.id = 'sqBox'; box.style.cssText = 'position:fixed;top:6px;left:6px;z-index:9990;max-width:300px;font-size:12px;'; document.body.appendChild(box); }
+    if (!box) { box = document.createElement('div'); box.id = 'sqBox'; box.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9990;font-size:12px;pointer-events:none;'; document.body.appendChild(box); }
+    box.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9990;font-size:12px;pointer-events:none;';
     SQ.items = SQ.items.filter(x => x.st !== 'done' || !x.doneAt || Date.now() - x.doneAt < 8000);
     SQ.items = SQ.items.filter((x, k, a) => x.st !== 'done' || a.filter(y => y.st === 'done').indexOf(x) >= a.filter(y => y.st === 'done').length - 5);
-    const pend = SQ.items.filter(x => x.st === 'queued' || x.st === 'sending' || x.st === 'retry').length, canc = SQ.items.filter(x => x.st === 'canceling').length, fail = SQ.items.filter(x => x.st === 'failed').length, done = SQ.items.filter(x => x.st === 'done').length;
+    const pend = SQ.items.filter(x => x.st === 'queued' || x.st === 'sending' || x.st === 'retry').length;
+    const fail = SQ.items.filter(x => x.st === 'failed').length;
+    const done = SQ.items.filter(x => x.st === 'done').length;
     if (!SQ.items.length) { box.style.display = 'none'; return; }
-    box.style.display = 'block'; if (!fail && !pend && !canc && SQ.open && !done) SQ.open = false;
-    const off_ = sqOffline_(), txt = canc ? '🚫 بيتلغى ' + canc + (fail ? ' | ⚠️ ' + fail : '') : fail ? '⚠️ فشل ' + fail + (pend ? ' | ⏳ ' + pend : '') : pend ? (off_ ? '📴 ' + pend + ' فاتورة مستنية النت' : '⏳ بيتحفظ ' + pend) : '✅ اتحفظ';
-    const bg = (fail && !canc) ? '#b91c1c' : (pend || canc) ? '#b45309' : '#15803d';
-    let h = '<div onclick="sqToggle()" style="background:' + bg + ';color:#fff;padding:5px 10px;border-radius:14px;cursor:pointer;display:inline-block;box-shadow:0 2px 8px rgba(0,0,0,.5);">' + txt + '</div>' + (!pend && !fail && !canc ? '<span onclick="sqClearDone()" style="cursor:pointer;background:#334155;color:#fff;border-radius:50%;padding:3px 8px;margin-right:4px;">✕</span>' : '');
-    if (SQ.open || fail || SQ.items.some(x => x.st === 'sending' || x.st === 'canceling')) h += '<div style="background:var(--surface-2);color:#fff;border-radius:10px;margin-top:4px;padding:6px;box-shadow:0 4px 14px rgba(0,0,0,.6);">' + SQ.items.map((x, k) => '<div style="border-bottom:1px solid #334155;padding:4px 0;">' + (x.st === 'done' ? '✅' : x.st === 'failed' ? '❌' : x.st === 'sending' ? '🔄' : x.st === 'canceling' ? '🚫' : '⏳') + ' ' + esc(x.label) + (x.msg && x.st !== 'done' ? '<div style="opacity:.8">' + esc(x.msg) + '</div>' : '') + ' ' + (x.st === 'done' && x.res && x.res.invoiceId ? '<button class="btn btn-sm" onclick="sqReceipt(' + k + ')">🧾</button>' : '') + sqRowBtns_(x, k) + '</div>').join('') + '</div>';
+    const total = pend + fail + done;
+    let pct = 100;
+    if (pend || fail) {
+      const sending = SQ.items.filter(x => x.st === 'sending');
+      let creep = 0;
+      if (sending.length) { const st0 = Math.min.apply(null, sending.map(x => x.startedAt || Date.now())); creep = Math.min(0.85, (Date.now() - st0) / 4000 * 0.85); }
+      pct = total ? Math.round(((done + creep * sending.length) / total) * 100) : 0;
+      if (pct > 95) pct = 95;
+      if (pct < 6) pct = 6;
+    }
+    const off_ = sqOffline_();
+    const cur = Math.min(total, done + 1);
+    const label = fail ? ('⚠️ فشل ' + fail + (pend ? ' · بيتحفظ ' + cur + ' من ' + total : ''))
+      : pend ? (off_ ? ('📴 ' + pend + ' فاتورة مستنية النت' + (total > 1 ? ' · ' + cur + ' من ' + total : '')) : ('⏳ بيتحفظ ' + cur + ' من ' + total))
+      : '✅ اتحفظ';
+    const col = fail ? '#b91c1c' : pend ? '#b45309' : '#15803d';
+    box.style.display = 'block';
+    box.style.pointerEvents = 'none';
+    let h = '<div style="pointer-events:auto;background:#0f172a;border:1px solid #334155;border-radius:14px;padding:8px 10px;box-shadow:0 6px 18px rgba(0,0,0,.55);color:#fff;">'
+      + '<div style="display:flex;align-items:center;gap:8px;">'
+      + '<span style="flex:1;font-weight:800;">' + label + '</span>'
+      + '<span onclick="sqToggle()" style="cursor:pointer;padding:3px 8px;border-radius:9px;background:#1e293b;font-size:11px;">تفاصيل</span>'
+      + (!pend && !fail ? '<span onclick="sqClearDone()" style="cursor:pointer;padding:3px 9px;border-radius:9px;background:#334155;font-size:11px;">إخفاء</span>' : '')
+      + '</div>'
+      + '<div style="height:7px;background:#1e293b;border-radius:7px;margin-top:7px;overflow:hidden;"><div style="height:100%;width:' + pct + '%;background:' + col + ';transition:width .35s linear;border-radius:7px;"></div></div>'
+;
+    if (SQ.open || fail) h += '<div style="margin-top:6px;max-height:38vh;overflow:auto;background:#111827;border:1px solid #334155;border-radius:10px;padding:6px;">' + SQ.items.map((x, k) => '<div style="display:flex;gap:6px;align-items:center;border-bottom:1px solid #1f2937;padding:5px 0;font-size:11.5px;">' + (x.st === 'done' ? '✅' : x.st === 'failed' ? '⚠️' : x.st === 'sending' ? '⏳' : '•') + '<span style="flex:1;">' + esc(String(x.label || '')) + '</span>' + (x.st === 'done' ? '<span onclick="sqReceipt(' + k + ')" style="cursor:pointer;padding:2px 7px;border-radius:8px;background:#1e293b;">🧾</span>' : (x.st === 'failed' ? '<span onclick="sqRetry(' + k + ')" style="cursor:pointer;padding:2px 7px;border-radius:8px;background:#1e293b;">↻</span>' : '') + '<span onclick="sqDrop(' + k + ')" style="cursor:pointer;padding:2px 7px;border-radius:8px;background:#7f1d1d;">✕</span>') + '</div>').join('') + '</div>';
+    h += '</div>';
     box.innerHTML = h;
+    if (!SQ._anim) SQ._anim = setInterval(function () { try { if (SQ.items.some(x => x.st === 'queued' || x.st === 'sending' || x.st === 'retry')) sqRender(); } catch (e) {} }, 500);
+    if (!pend && !fail) { clearTimeout(SQ._hide); SQ._hide = setTimeout(function () { const b = document.getElementById('sqBox'); if (b && !SQ.items.some(x => x.st !== 'done')) { b.style.display = 'none'; } }, 2500); }
   }
-
   (function () {
     function bar_() { let b = document.getElementById('offBar'); if (!b) { b = document.createElement('div'); b.id = 'offBar'; b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99990;background:#b91c1c;color:#fff;text-align:center;font-size:12px;padding:3px 8px;display:none;'; document.body.appendChild(b); } return b; }
     let was = false;
