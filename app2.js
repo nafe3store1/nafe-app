@@ -624,7 +624,7 @@
   async function makeCouponFull() {
     const gcR_ = cfRes_('Gift'), bcR_ = cfRes_('Buy'); const ph = $('cfPh').value.trim(), o = { count: $('cfN').value, pct: $('cfPct').value, cap: $('cfCap').value, useMin: $('cfMin').value, expiry: $('cfExp').value, maxUses: $('cfMax').value, phone: ph ? formatPhoneClient(ph) : '', note: $('cfNote').value.trim(), invites: ($('cfInv') && $('cfInv').value) || 5, giftCode: gcR_ || '', giftQty: ($('cfGiftQty') && $('cfGiftQty').value) || 1, buyCode: bcR_ || '', buyQty: ($('cfBuyQty') && $('cfBuyQty').value) || 1 };
     if (!o.expiry) return toast('اكتب تاريخ الانتهاء', true); if (gcR_ === null) return toast('منتج الهدية: اختار منتج من القائمة', true); if (bcR_ === null) return toast('منتج الشرط: اختار منتج من القائمة', true); const r = await runServer('createCouponFull', o, STATE.password); if (srvFail_(r, 'خطأ')) return;
-    STATE.cpBatch = r; const links = r.codes.map(cd => 'https:/' + '/nafe3-offers.github.io/?c=' + encodeURIComponent(cd)); STATE.cpLinks = links;
+    STATE.cpBatch = r; const links = r.codes.map(cd => 'https:/' + '/nafe3-offers.github.io/?j=' + encodeURIComponent(cd)); STATE.cpLinks = links;
     const cvs = r.codes.map(cd => buildCouponCanvas({ code: cd, pct: r.pct, cap: r.cap, use: r.use, days: r.days, expiry: r.expiry, created: r.created, store: r.store, phone: r.phone, maxUses: r.maxUses, gift: r.gift, inv: r.gift ? 0 : (Number(r.invites) || 0) })); STATE.cpBatchCv = cvs;
     openModal('🎟️ ' + r.codes.length + ' كوبون', '<div style="font-size:13px;margin-bottom:6px;">' + (r.gift ? 'هدية: ' + esc(r.gift.name) + (r.gift.qty > 1 ? ' × ' + r.gift.qty : '') + (r.gift.buyCode ? ' · بشرط شراء ' + r.gift.buyQty + ' × ' + esc(r.gift.buyName) : '') : 'خصم ' + r.pct + '%' + (r.cap > 0 ? ' حتى ' + r.cap + ' ج' : '')) + (r.use > 0 ? ' · فاتورة أكبر من ' + r.use + ' ج' : '') + ' · ينتهي ' + r.expiry + ' · ' + r.maxUses + ' استخدام' + (r.phone ? ' · للرقم ' + esc(r.phone) : '') + '</div><div style="display:grid;grid-template-columns:repeat(' + (cvs.length > 1 ? 2 : 1) + ',1fr);gap:6px;background:#1e293b;padding:8px;border-radius:10px;max-height:38vh;overflow:auto;">' + cvs.map(cv => '<img src="' + cv.toDataURL('image/png') + '" style="width:100%;background:#fff;">').join('') + '</div><div style="margin-top:8px;max-height:18vh;overflow:auto;font-size:12px;direction:ltr;text-align:left;word-break:break-all;">' + links.map((u, k) => '<div style="margin-bottom:4px;"><b>' + esc(r.codes[k]) + '</b> ' + esc(u) + '</div>').join('') + '</div><div class="flex-gap" style="margin-top:8px;flex-wrap:wrap;"><button class="btn btn-gold" style="flex:1;" onclick="cpCopyLinks_()">🔗 نسخ اللينكات</button><button class="btn" style="flex:1;" onclick="dlCouponPngs()">⬇️ صور PNG</button><button class="btn btn-success" style="flex:1;" onclick="dlCouponPdf()">📄 PDF A4</button></div>');
   }
@@ -648,21 +648,55 @@
   async function makeCoupon() { const ph = $('cpPh').value.trim(), r = await runServer('createCoupon', ph ? formatPhoneClient(ph) : '', $('cpPct').value, $('cpDays').value, $('cpMax').value, STATE.password); if (!r.success) return toast(r.message, true); STATE.lastCoupon = r; const cv = buildCouponCanvas(r); openModal('🎟️ ' + r.code, '<div style="text-align:center;background:#1e293b;padding:12px;border-radius:10px;"><img id="cpImg" src="' + cv.toDataURL('image/png') + '" style="max-width:100%;background:#fff;"></div><button class="btn btn-gold w-100" style="margin-top:8px;" onclick="downloadCouponPng()">⬇️ تحميل PNG للطباعة</button>'); cv.width = cv.height = 0; }
   function cpBaseUrl_() { return window.NAFE_API || STATE.appUrl || ''; }
   function buildCouponCanvas(k) {
-    let q0 = null; try { if (typeof qrcode !== 'undefined') { const base = cpBaseUrl_(); q0 = qrcode(0, 'L'); q0.addData('https:/' + '/nafe3-offers.github.io/?c=' + encodeURIComponent(k.code)); q0.make(); } } catch (e) { q0 = null; }
-    const qn = q0 ? q0.getModuleCount() : 0, qcell = q0 ? Math.max(3, Math.floor(170 / (qn + 2))) : 0, qsize = q0 ? (qn + 2) * qcell : 0, isNx = !!k.nx || k.amt > 0 || (k.cap > 0 && k.pct > 0), capT = !(k.amt > 0) && k.cap > 0 && k.pct > 0, own = k.owner ? 30 : 0, off0 = (capT ? 28 : 0) + (Number(k.use) > 0 ? (capT ? 28 : 30) : 0) + (k.gift && k.gift.buyCode ? 34 : 0), off = off0 + own, W = 440, H = off + 222 + (q0 ? qsize + 20 + 26 : 74) + 22 + (k.days ? 22 : 0) + 30, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d'); x.direction = 'rtl'; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.strokeStyle = '#000'; x.lineWidth = 4; x.strokeRect(10, 10, W - 20, H - 20); x.lineWidth = 1.5; x.setLineDash([8, 5]); x.strokeRect(20, 20, W - 40, H - 40); x.setLineDash([]);
-    x.textAlign = 'center'; x.fillStyle = '#000'; x.font = 'bold 26px Tahoma,Arial'; x.fillText(k.store || (STATE.settings && STATE.settings.storeName) || 'نافع ستور', W / 2, 54);
-    x.font = 'bold 28px Tahoma,Arial'; x.fillText(k.offer ? 'عرض هدية' : k.gift ? 'كوبون هدية' : (isNx ? 'كوبون الزيارة الجاية' : 'كوبون خصم'), W / 2, 92); if (capT) { const dl_ = 'خصم ' + k.pct + '% يصل إلى ' + k.cap + ' ج'; let fs_ = 40; x.font = 'bold ' + fs_ + 'px Tahoma,Arial'; while (fs_ > 24 && x.measureText(dl_).width > W - 60) { fs_ -= 2; x.font = 'bold ' + fs_ + 'px Tahoma,Arial'; } x.fillText(dl_, W / 2, 136); x.font = 'bold 20px Tahoma,Arial'; x.fillText('وهو ' + k.pct + '% من الفاتورة الحالية', W / 2, 166); } else if (k.gift) { const gt_ = 'هدية: ' + k.gift.name + (k.gift.qty > 1 ? ' × ' + k.gift.qty : ''); let gf_ = 36; x.font = 'bold ' + gf_ + 'px Tahoma,Arial'; while (gf_ > 18 && x.measureText(gt_).width > W - 60) { gf_ -= 2; x.font = 'bold ' + gf_ + 'px Tahoma,Arial'; } x.fillText(gt_, W / 2, 140); if (k.gift.buyCode) { const bt_ = 'بشرط شراء ' + k.gift.buyQty + ' × ' + k.gift.buyName; let bf_ = 20; x.font = 'bold ' + bf_ + 'px Tahoma,Arial'; while (bf_ > 12 && x.measureText(bt_).width > W - 60) { bf_ -= 1; x.font = 'bold ' + bf_ + 'px Tahoma,Arial'; } x.fillText(bt_, W / 2, 172); } } else { x.font = 'bold ' + (k.amt > 0 ? 50 : 58) + 'px Tahoma,Arial'; x.fillText(k.amt > 0 ? 'خصم ' + k.amt + ' ج' : k.pct + '%', W / 2, 152); }
-    if (off0 && !k.gift) { x.font = 'bold 16px Tahoma,Arial'; x.fillText('بشرط أن تزيد الفاتورة عن ' + k.use + ' ج', W / 2, capT ? 204 : 186); } if (own) { x.font = 'bold 17px Tahoma,Arial'; let ot_ = 'خاص بالعميل: ' + String(k.owner); while (ot_.length > 8 && x.measureText(ot_).width > W - 60) ot_ = ot_.slice(0, -2); x.fillText(ot_, W / 2, 166 + off - 12); } x.lineWidth = 3; x.strokeRect(70, 166 + off, W - 140, 46); x.font = 'bold 30px Courier New,monospace'; x.fillText(k.code, W / 2, 200 + off);
-    let qrOk = false;
-    try { if (q0) { const n = qn, cell = qcell, size = qsize, ox = Math.round((W - size) / 2), oy = 222 + off, q = q0; x.fillStyle = '#fff'; x.fillRect(ox, oy, size, size); x.fillStyle = '#000'; for (let r = 0; r < n; r++) for (let c2 = 0; c2 < n; c2++) if (q.isDark(r, c2)) x.fillRect(ox + (c2 + 1) * cell, oy + (r + 1) * cell, cell, cell); qrOk = size; } } catch (e) {}
-    let yy = 222 + off + (qrOk || 0) + 20;
-    if (!qrOk) { try { if (window.JsBarcode) { const bc = document.createElement('canvas'); JsBarcode(bc, String(k.code), { format: 'CODE128', displayValue: false, width: 2, height: 50, margin: 0 }); const bw = Math.min(280, bc.width), bh = 50; x.drawImage(bc, (W - bw) / 2, 222 + off, bw, bh); yy = 222 + off + bh + 24; } } catch (e) {} }
-    x.font = '14px Tahoma,Arial'; if (qrOk) { x.fillText(k.inv ? ('امسح الكود واعزم ' + k.inv + ' من أصحابك') : (k.offer ? 'اعرض الكود أو الـ QR للكاشير' : 'امسح للتحقق من الكوبون'), W / 2, yy); yy += 26; }
-    x.font = 'bold 17px Tahoma,Arial'; x.fillText('تاريخ الانتهاء: ' + k.expiry, W / 2, yy); yy += 22;
-    if (k.days) x.fillText('صالح لمدة ' + k.days + ' يوم', W / 2, yy);
-    return cv;
+  let q0 = null; try { if (typeof qrcode !== 'undefined') { q0 = qrcode(0, 'L'); q0.addData('https:/' + '/nafe3-offers.github.io/?j=' + encodeURIComponent(k.code)); q0.make(); } } catch (e) { q0 = null; }
+  const qn = q0 ? q0.getModuleCount() : 0, qcell = q0 ? Math.max(3, Math.floor(170 / (qn + 2))) : 0, qsize = q0 ? (qn + 2) * qcell : 0;
+  const isNx = !!k.nx || k.amt > 0 || (k.cap > 0 && k.pct > 0), capT = !(k.amt > 0) && k.cap > 0 && k.pct > 0;
+  const W = 440;
+  const giftLn = (k.gift && k.gift.buyCode) ? 1 : 0;
+  const own = k.owner ? 30 : 0, useLn = (Number(k.use) > 0 && !k.gift) ? 28 : 0;
+  let y = (giftLn ? 198 : (capT ? 188 : 178)) + useLn + own;
+  const boxTop = y; y += 46 + 18;
+  const qrTop = y; y += (qsize || 50) + 16;
+  const invTop = y; y += 30;
+  const expTop = y; y += 26;
+  const daysTop = k.days ? y + 22 : 0;
+  const H = (k.days ? daysTop : expTop) + 34;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+  x.strokeStyle = '#000'; x.lineWidth = 2; x.strokeRect(10, 10, W - 20, H - 20); x.lineWidth = 1; x.setLineDash([5, 4]); x.strokeRect(20, 20, W - 40, H - 40); x.setLineDash([]);
+  x.textAlign = 'center'; x.fillStyle = '#000';
+  x.font = 'bold 26px Tahoma,Arial'; x.fillText(k.store || (STATE.settings && STATE.settings.storeName) || 'نافع ستور', W / 2, 54);
+  x.font = 'bold 28px Tahoma,Arial'; x.fillText(k.offer ? 'عرض هدية' : k.gift ? 'كوبون هدية' : (isNx ? 'كوبون الزيارة الجاية' : 'كوبون خصم'), W / 2, 92);
+  if (capT) {
+    const dl_ = 'خصم ' + k.pct + '% يصل إلى ' + k.cap + ' ج'; let fs_ = 40; x.font = 'bold ' + fs_ + 'px Tahoma,Arial';
+    while (fs_ > 24 && x.measureText(dl_).width > W - 60) { fs_ -= 2; x.font = 'bold ' + fs_ + 'px Tahoma,Arial'; }
+    x.fillText(dl_, W / 2, 136);
+    x.font = 'bold 20px Tahoma,Arial'; x.fillText('وهو ' + k.pct + '% من الفاتورة الحالية', W / 2, 166);
+  } else if (k.gift && k.gift.buyCode) {
+    let gt_ = 'هدية مع فاتورة ' + String(k.gift.buyCode), gf_ = 20; x.font = 'bold ' + gf_ + 'px Tahoma,Arial';
+    while (gf_ > 12 && x.measureText(gt_).width > W - 60) { gf_ -= 1; x.font = 'bold ' + gf_ + 'px Tahoma,Arial'; }
+    x.fillText(gt_, W / 2, 140);
+    let bt_ = 'قيمتها ' + (k.gift.amt || k.pct + '%'), bf_ = 20; x.font = 'bold ' + bf_ + 'px Tahoma,Arial';
+    while (bf_ > 12 && x.measureText(bt_).width > W - 60) { bf_ -= 1; x.font = 'bold ' + bf_ + 'px Tahoma,Arial'; }
+    x.fillText(bt_, W / 2, 172);
+  } else {
+    x.font = 'bold ' + (k.amt > 0 ? 50 : 58) + 'px Tahoma,Arial'; x.fillText(k.amt > 0 ? 'خصم ' + k.amt + ' ج' : k.pct + '%', W / 2, 152);
   }
-  function cpCanvasOf_(i) { const c = (STATE.cpListData || [])[i]; if (!c) return null; return buildCouponCanvas({ code: c.code, pct: c.pct, amt: Number(c.amt) || 0, cap: Number(c.cap) || 0, use: Number(c.use) || 0, expiry: c.expiry, maxUses: Number(c.max) || 0, gift: c.gift || null, inv: c.gift ? 0 : (Number(c.invMax) || 0) }); }
+  let cy = (giftLn ? 198 : (capT ? 188 : 178));
+  if (useLn) { x.font = 'bold 16px Tahoma,Arial'; x.fillText('بشرط أن تزيد الفاتورة عن ' + k.use + ' ج', W / 2, cy + 8); cy += 28; }
+  if (own) { x.font = 'bold 17px Tahoma,Arial'; let ot_ = 'خاص بالعميل: ' + String(k.owner); while (ot_.length > 8 && x.measureText(ot_).width > W - 60) ot_ = ot_.slice(0, -2); x.fillText(ot_, W / 2, cy + 8); cy += 30; }
+  x.strokeStyle = '#000'; x.lineWidth = 2; x.strokeRect(70, boxTop, W - 140, 46);
+  x.font = 'bold 30px Courier New,monospace'; x.fillText(k.code, W / 2, boxTop + 34);
+  let qrOk = false;
+  try { if (q0) { const n = qn, cell = qcell, size = qsize, ox = Math.round((W - size) / 2), oy = qrTop, q = q0; x.fillStyle = '#fff'; x.fillRect(ox, oy, size, size); x.fillStyle = '#000'; for (let r = 0; r < n; r++) for (let c2 = 0; c2 < n; c2++) if (q.isDark(r, c2)) x.fillRect(ox + (c2 + 1) * cell, oy + (r + 1) * cell, cell, cell); qrOk = size; } } catch (e) {}
+  if (!qrOk) { try { if (window.JsBarcode) { const bc = document.createElement('canvas'); JsBarcode(bc, String(k.code), { format: 'CODE128', displayValue: false, width: 2, height: 50, margin: 0 }); const bw = Math.min(280, bc.width); x.drawImage(bc, (W - bw) / 2, qrTop, bw, 50); } } catch (e) {} }
+  x.fillStyle = '#000';
+  if (qrOk) { x.font = '14px Tahoma,Arial'; x.fillText(k.inv ? ('امسح الكود واعزم ' + k.inv + ' من أصحابك' + (k.invLeft !== undefined && k.invLeft !== null && k.invLeft !== '' ? ' — متبقي ' + k.invLeft + ' من ' + k.inv : '')) : (k.offer ? 'اعرض الكود أو الـ QR للكاشير' : 'امسح للتحقق من الكوبون'), W / 2, invTop + 8); }
+  x.font = 'bold 17px Tahoma,Arial'; x.fillText('تاريخ الانتهاء: ' + k.expiry, W / 2, expTop + 8);
+  if (k.days) x.fillText('صالح لمدة ' + k.days + ' يوم', W / 2, daysTop + 8);
+  return cv;
+}
+  function cpCanvasOf_(i) { const c = (STATE.cpListData || [])[i]; if (!c) return null; return buildCouponCanvas({ code: c.code, pct: c.pct, amt: Number(c.amt) || 0, cap: Number(c.cap) || 0, use: Number(c.use) || 0, expiry: c.expiry, maxUses: Number(c.max) || 0, gift: c.gift || null, inv: c.gift ? 0 : (Number(c.invMax) || 0), invLeft: c.invLeft === undefined || c.invLeft === null ? '' : Number(c.invLeft) }); }
   function cpViewClose() { const o = document.getElementById('cpViewOv'); if (o) o.remove(); }
   function cpView(i) { const cv = cpCanvasOf_(i); if (!cv) return; const u = cv.toDataURL('image/png'); cv.width = cv.height = 0; cpViewClose(); const o = document.createElement('div'); o.id = 'cpViewOv'; o.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;overflow:auto;'; o.onclick = e => { if (e.target === o) cpViewClose(); }; const im = document.createElement('img'); im.src = u; im.alt = 'coupon'; im.style.cssText = 'width:100%;max-width:440px;height:auto;background:#fff;border-radius:6px;-webkit-touch-callout:default;user-select:auto;'; const t = document.createElement('div'); t.textContent = 'اضغط مطوّلاً على الكوبون واختار حفظ الصورة'; t.style.cssText = 'color:#fff;font-size:14px;margin-top:12px;text-align:center;'; const b = document.createElement('button'); b.textContent = '✕ إغلاق'; b.className = 'btn'; b.style.cssText = 'margin-top:12px;'; b.onclick = cpViewClose; o.appendChild(im); o.appendChild(t); o.appendChild(b); document.body.appendChild(o); }
   function cpSaveImg(i) { const cv = cpCanvasOf_(i); if (!cv) return; const c = STATE.cpListData[i]; cv.toBlob(bl => { try { dlBlob_(bl, 'coupon-' + c.code + '.png'); toast('اتنزل صورة الكوبون ' + c.code); } catch (e) { toast('تعذر التنزيل', true); } cv.width = cv.height = 0; }, 'image/png'); }
@@ -868,7 +902,7 @@
     if (!(val > 0 && val <= (Number(c.amt) > 0 ? 1000 : 50))) return toast(Number(c.amt) > 0 ? 'المبلغ من 1 إلى 1000' : 'النسبة من 1 إلى 50', true); if (!d) return toast('اكتب تاريخ الانتهاء', true); if (!(mx >= 1 && mx <= 1000)) return toast('عدد الاستخدام من 1 إلى 1000', true); if (mx < Number(c.used)) return toast('عدد الاستخدام أقل من المستخدم (' + Number(c.used) + ')', true);
     showLoader('جاري الحفظ...'); const r = await runServer('couponEditData', c.code, { value: val, expiry: d, maxUses: mx, name: nm, invites: iv }, STATE.password); hideLoader(); toast((r && r.message) || 'خطأ', !(r && r.success)); if (r && r.success) loadCouponsTab();
   }
-  function cpLink_(code) { return 'https:/' + '/nafe3-offers.github.io/?c=' + encodeURIComponent(code); }
+  function cpLink_(code) { return 'https:/' + '/nafe3-offers.github.io/?j=' + encodeURIComponent(code); }
   async function cpCopyLink(i) { const c = (STATE.cpListData || [])[i]; if (!c) return; const lk = cpLink_(c.code); try { await navigator.clipboard.writeText(lk); toast('اتنسخ اللينك ✅'); } catch (e) { prompt('انسخ اللينك', lk); } }
   async function cpInvitees(i) { if (!STATE.isMaster) return toast('للأدمن بس', true); const c = (STATE.cpListData || [])[i]; if (!c) return; showLoader('جاري التحميل...'); const r = await runServer('couponInviteesData', c.code, STATE.password); hideLoader(); if (srvFail_(r, 'خطأ')) return; const L = r.list || []; openModal('👥 المنضمين من ' + c.code + ' (' + L.length + ')', L.length ? L.map(x => `<div style="border-bottom:1px solid var(--border);padding:6px 0;font-size:13px;"><b>${esc(x.name)}</b> · ${esc(x.phone)}<div style="font-size:12px;opacity:.8;">كوده ${esc(x.code)} · انضم ${esc(x.joined)} · فاضل دعوات ${Number(x.left)} من ${Number(x.max)}${x.st && x.st !== 'active' ? ' · ' + esc(x.st) : ''}</div></div>`).join('') : '<div style="opacity:.7;">لسه محدش انضم</div>'); }
   async function cpHide(i) { if (!STATE.isMaster) return toast('الحذف للأدمن بس', true); const c = (STATE.cpListData || [])[i]; if (!c) return; if (!confirm('تأكيد: الكوبون ' + c.code + ' هيتخفي من الشاشة ويتعطّل. الصف هيفضل محفوظ في الشيت (مش هيتمسح نهائي). تكمل؟')) return; showLoader('جاري الحفظ...'); const r = await runServer('couponHideData', c.code, STATE.password); hideLoader(); toast((r && r.message) || 'خطأ', !(r && r.success)); if (r && r.success) loadCouponsTab(); }
