@@ -1,6 +1,6 @@
-var C = 'nafe-v2-test-shell-v11';
-var FILES = ['index.html','app1.js','app2.js','config.js','shim.js','qrov.js','manifest.webmanifest','pos-scan.js','pos-scan-worker.js','zxing.min.js'];
-var CDN = ['https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js','https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js','https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js','https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'];
+var C = 'nafe-v2-test-shell-v12';
+var FILES = ['index.html','app1.js','app2.js','config.js','shim.js','manifest.webmanifest','pos-scan.js','pos-scan-worker.js','zxing.min.js'];
+var CDN = ['https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js','https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'];
 
 self.addEventListener('install', function (e) {
   self.skipWaiting();

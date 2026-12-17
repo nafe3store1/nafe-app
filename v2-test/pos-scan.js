@@ -140,59 +140,142 @@ const POS_SCAN = (() => {
       add(p);
     }).catch(() => { if (req === r) { cancelRequest(false); message('تعذر الاتصال. جرّب تاني.', code); } });
   }
-  function closeCam(why) {
-    const c = camera;
-    camera = null;
+  const host = () => $s('posScanHome');
+  let pane;
+  function cameraMsg(text) { $s('posCamStatus').textContent = text; }
+  function stopStream(stream) { stream?.getTracks().forEach(t => t.stop()); }
+  function closeCam() {
+    const c = camera; camera = null;
     if (c) {
-      clearTimeout(c.deadline); clearTimeout(c.frame);
-      c.worker?.terminate(); c.stream?.getTracks().forEach(t => t.stop());
+      clearTimeout(c.deadline); clearTimeout(c.frame); clearTimeout(c.previewDeadline);
+      c.worker?.terminate(); stopStream(c.stream);
     }
     const v = $s('posScanVideo');
     if (v) { v.pause(); v.srcObject = null; }
-    const pane = $s('posScanPane'); if (pane) pane.hidden = true;
-    if (why) message(why);
+    if (pane) { pane.hidden = true; host()?.appendChild(pane); }
   }
-  async function scan() {
-    closeCam(); cancelRequest(false);
-    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return message('الكاميرا مش متاحة هنا. اكتب الكود أو افتح النظام في Chrome.');
-    const c = camera = { worker:null, stream:null, frame:null, deadline:null };
-    $s('posScanPane').hidden = false;
-    message('جاري فتح الكاميرا...');
-    c.deadline = setTimeout(() => { if (camera === c) closeCam('وقت المسح خلص. افتح الكاميرا تاني أو اكتب الكود.'); }, CAMERA_MS);
+  function attach(mode, anchor) {
+    closeCam(); pane = $s('posScanPane');
+    if (!pane) return null;
+    const target = anchor?.closest('[data-scan-host]') || host();
+    if (!target) return null;
+    target.appendChild(pane); pane.hidden = false;
+    const c = camera = { mode, worker:null, stream:null, frame:null, deadline:null, previewDeadline:null };
+    $s('posCamTorch').hidden = true; $s('posCamTorch').textContent = 'شغّل الفلاش';
+    $s('posCamSettings').hidden = true;
+    $s('posCamPhoto').value = '';
+    $s('posScanVideo').hidden = true;
+    return c;
+  }
+  function previewError(c, text, denied = false) {
+    if (camera !== c) return;
+    clearTimeout(c.previewDeadline); clearTimeout(c.deadline); c.deadline = null; clearTimeout(c.frame);
+    c.worker?.terminate(); c.worker = null; stopStream(c.stream); c.stream = null;
+    const v = $s('posScanVideo'); v.pause(); v.srcObject = null; v.hidden = true;
+    $s('posCamTorch').hidden = true;
+    $s('posCamSettings').hidden = !(denied && window.NafeApp?.openSettings);
+    cameraMsg(text);
+  }
+  function firstFrame(v, c) {
+    // srcObject must be attached before metadata can load. Decode only after playback presents a frame.
+    let initialized = false;
+    const finish = () => { if (!initialized && camera === c && c.stream) { initialized = true; clearTimeout(c.previewDeadline); $s('posScanVideo').hidden = false; startDecoder(c, v); } };
+    c.previewDeadline = setTimeout(() => previewError(c, 'الكاميرا فتحت بس مفيش صورة. اقفلها وافتحها تاني أو اختار صورة للكود.'), 4500);
+    const watch = () => {
+      if (camera !== c || !c.stream || initialized) return;
+      if (v.videoWidth > 0 && v.readyState >= 2 && (v.currentTime > 0 || (v.getVideoPlaybackQuality?.().totalVideoFrames || 0) > 0)) return finish();
+      c.frame = setTimeout(watch, 80);
+    };
+    v.addEventListener('loadedmetadata', () => { if (camera === c) cameraMsg('جاري عرض صورة الكاميرا...'); }, { once:true });
+    if (typeof v.requestVideoFrameCallback === 'function') v.requestVideoFrameCallback(finish);
+    // Keep the element visible during frame presentation so WebView cannot suspend its compositor.
+    v.hidden = false; v.srcObject = c.stream;
+    v.play().then(watch).catch(() => previewError(c, 'تعذر عرض صورة الكاميرا. اقفلها وافتحها تاني أو اختار صورة.'));
+  }
+  function workerFor(c, result) {
+    if (typeof Worker !== 'function' || typeof createImageBitmap !== 'function') {
+      previewError(c, 'قارئ الكاميرا مش متاح. اكتب الكود في الخانة.'); return false;
+    }
+    c.worker?.terminate();
+    try { c.worker = new Worker(new URL('pos-scan-worker.js', document.baseURI)); }
+    catch (_) { previewError(c, 'تعذر تشغيل قارئ الكاميرا. اكتب الكود.'); return false; }
+    c.worker.onerror = () => previewError(c, 'تعذر تشغيل قارئ الكاميرا. اكتب الكود.');
+    c.worker.onmessage = e => {
+      if (camera !== c) return;
+      if (e.data.error) return previewError(c, 'تعذر تشغيل قارئ الكاميرا. اكتب الكود.');
+      const code = String(e.data.code || '').trim();
+      if (code) { const mode = c.mode; closeCam(); route(mode, code); }
+      else result();
+    };
+    return true;
+  }
+  function startDecoder(c, v) {
+    if (camera !== c || !c.stream || !workerFor(c, () => { c.frame = setTimeout(frame, 125); })) return;
+    const frame = async () => {
+      if (camera !== c || !c.stream) return;
+      try {
+        if (!v.videoWidth || !v.videoHeight) { c.frame = setTimeout(frame, 120); return; }
+        const resizeWidth = Math.min(v.videoWidth, 720);
+        const img = await createImageBitmap(v, { resizeWidth, resizeHeight:Math.max(1, Math.round(v.videoHeight * resizeWidth / v.videoWidth)) });
+        if (camera !== c || !c.stream) { img.close(); return; }
+        c.worker.postMessage({ img }, [img]);
+      } catch (_) { previewError(c, 'تعذرت قراءة صورة الكاميرا. اكتب الكود أو اختار صورة.'); }
+    };
+    cameraMsg('الكاميرا شغالة. وجّهها ناحية الباركود أو QR. لو الصورة ضلمة، شغّل الفلاش إن كان متاح.');
+    frame();
+  }
+  async function scan(mode = 'pos', anchor = null) {
+    cancelRequest(true);
+    const c = attach(mode, anchor);
+    if (!c) return;
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return previewError(c, 'الكاميرا مش متاحة هنا. اختار صورة للكود أو اكتبه.');
+    cameraMsg('جاري فتح الكاميرا...');
+    c.deadline = setTimeout(() => previewError(c, 'وقت المسح خلص. اقفل الكاميرا وافتحها تاني أو اختار صورة.'), CAMERA_MS);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio:false, video:{ facingMode:{ ideal:'environment' }, width:{ ideal:640 }, height:{ ideal:480 } } });
-      if (camera !== c) { stream.getTracks().forEach(t => t.stop()); return; }
+      if (camera !== c || !c.deadline || c.photo) { stopStream(stream); return; }
       c.stream = stream;
-      const v = $s('posScanVideo'); v.srcObject = stream; await v.play();
-      if (camera !== c) return;
-      const tech = typeof Worker === 'function' && typeof createImageBitmap === 'function';
-      if (!tech) return closeCam('قارئ الكاميرا مش متاح. اكتب الكود في الخانة.');
-      c.worker = new Worker(new URL('pos-scan-worker.js', document.baseURI));
-      c.worker.onerror = () => { if (camera === c) closeCam('تعذر فتح قارئ الكاميرا. اكتب الكود.'); };
-      const frame = async () => {
-        if (camera !== c) return;
-        try {
-          if (!v.videoWidth || !v.videoHeight) { c.frame = setTimeout(frame, 120); return; }
-          const resizeWidth = Math.min(v.videoWidth, 640);
-          const img = await createImageBitmap(v, { resizeWidth, resizeHeight:Math.max(1, Math.round(v.videoHeight * resizeWidth / v.videoWidth)) });
-          if (camera !== c) { img.close(); return; }
-          c.worker.postMessage({ img }, [img]);
-        } catch (_) { if (camera === c) closeCam('تعذرت قراءة الكاميرا. اكتب الكود.'); }
-      };
-      c.worker.onmessage = e => {
-        if (camera !== c) return;
-        if (e.data.error) return closeCam('تعذر تشغيل قارئ الكاميرا. اكتب الكود.');
-        const code = String(e.data.code || '').trim();
-        if (code) { closeCam(); submit(code); } else c.frame = setTimeout(frame, 125);
-      };
-      message('وجّه الكاميرا ناحية الباركود أو QR بتاع الصنف');
-      frame();
-    } catch (e) { if (camera === c) closeCam(e?.name === 'NotAllowedError' ? 'اسمح للكاميرا من إعدادات المتصفح، أو اكتب الكود.' : 'تعذر فتح الكاميرا. اكتب الكود.'); }
+      const track = stream.getVideoTracks()[0];
+      if (track) {
+        track.addEventListener('ended', () => { if (c.stream) previewError(c, 'الكاميرا اتقفلت. افتحها تاني أو اختار صورة.'); }, { once:true });
+        try { $s('posCamTorch').hidden = !track.getCapabilities?.()?.torch; } catch (_) {}
+      }
+      const v = $s('posScanVideo'); v.autoplay = v.muted = v.defaultMuted = v.playsInline = true;
+      firstFrame(v, c);
+    } catch (e) { previewError(c, 'تعذر فتح الكاميرا. اسمح بالإذن أو اختار صورة للكود.', /NotAllowed|Security/.test(e?.name || '')); }
   }
+  async function choosePhoto(input) {
+    const c = camera, f = input.files?.[0]; input.value = '';
+    if (!c || !f) return;
+    if (f.size > 12000000) return cameraMsg("الصورة كبيرة. اختار صورة أصغر للكود.");
+    c.photo = true;
+    clearTimeout(c.frame); clearTimeout(c.previewDeadline); stopStream(c.stream); c.stream = null;
+    const v = $s('posScanVideo'); v.pause(); v.srcObject = null; v.hidden = true;
+    $s('posCamTorch').hidden = true;
+    cameraMsg('جاري قراءة الصورة...');
+    clearTimeout(c.deadline);
+    c.deadline = setTimeout(() => previewError(c, 'وقت قراءة الصورة خلص. اختار صورة أوضح أو اكتب الكود.'), 4000);
+    if (!workerFor(c, () => previewError(c, 'مقدرتش أقرأ الكود. اختار صورة أوضح أو اكتبه.'))) return;
+    try {
+      const img = await createImageBitmap(f);
+      if (camera !== c || !c.worker) { img.close(); return; }
+      c.worker.postMessage({ img }, [img]);
+    } catch (_) { previewError(c, 'تعذر فتح الصورة. اختار صورة تانية أو اكتب الكود.'); }
+  }
+  async function torch() {
+    const c = camera, track = c?.stream?.getVideoTracks()[0];
+    if (!track) return;
+    try { const next = !c.torch; await track.applyConstraints({ advanced:[{torch:next}] }); if (camera === c) { c.torch = next; $s('posCamTorch').textContent = next ? 'اقفل الفلاش' : 'شغّل الفلاش'; } }
+    catch (_) { if (camera === c) cameraMsg('الفلاش مش متاح. جرّب إضاءة أقوى.'); }
+  }
+  function match(raw) { const found = keys.get(key(raw)); return found?.size === 1 ? found.values().next().value : null; }
+  function route(mode, code) { if (mode === 'pos') submit(code); else handleUnifiedScan_(mode, code, match(code)); }
+  function clearModal() { if (pane && $s('modalBody')?.contains(pane)) closeCam(); }
   function reset() {
     closeCam(); cancelRequest(false); owner = ''; generation++; keys = new Map(); byCode = new Map(); snapshot = false; source = 'none';
     if ($s('posScanStatus')) message('');
   }
   window.addEventListener('pagehide', () => { closeCam(); cancelRequest(true); });
-  return { start, update, reset, submit, scan, close:() => closeCam('الكاميرا اتقفلت'), leave:() => { if (camera) closeCam(); if (req) cancelRequest(true); }, cancel:() => cancelRequest(true), redo:() => submit(nextServerCode, true), product:c => byCode.get(key(c)) };
+  document.addEventListener('visibilitychange', () => { if (document.hidden && camera) closeCam(); });
+  return { start, update, reset, submit, scan, choosePhoto, torch, close:closeCam, clearModal, leave:() => { if (camera) closeCam(); if (req) cancelRequest(true); }, cancel:() => cancelRequest(true), redo:() => submit(nextServerCode, true), product:c => byCode.get(key(c)) };
 })();

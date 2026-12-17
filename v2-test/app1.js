@@ -6,7 +6,7 @@
     user: null, password: '', isMaster: false, settings: {}, shift: {},
     products: [], customers: [], suppliers: [], usersList: [], salesList: [], allSalesCache: null,
     dynamicWallets: [], externalLinks: [], notesList: [], cart: [], purItems: [],
-    selectedCustPoints: 0, fawryCurrentTotal: 0, scannerInstance: null, currentReceiptData: null, currentReceiptItems: []
+    selectedCustPoints: 0, fawryCurrentTotal: 0, currentReceiptData: null, currentReceiptItems: []
   };
 
   function formatPhoneClient(p) {
@@ -189,93 +189,38 @@
     });
   }
   function canvasToFile(cv) { return new Promise(res => cv.toBlob(b => res(new File([b], 'scan.png', { type: 'image/png' })), 'image/png')); }
-  async function decodeImageFile(file) {
-    const sizes = [1600, 1000, 640];
-    if (typeof BarcodeDetector !== 'undefined') {
-      try {
-        const det = new BarcodeDetector();
-        for (const sz of sizes) { const cv = await loadImageScaled(file, sz); const r = await det.detect(cv); if (r && r.length && r[0].rawValue) return String(r[0].rawValue).trim(); }
-      } catch (_) {}
-    }
-    if (typeof Html5Qrcode !== 'undefined') {
-      let host = document.getElementById('qrFileTmp'); if (!host) { host = document.createElement('div'); host.id = 'qrFileTmp'; host.style.display = 'none'; document.body.appendChild(host); }
-      for (const sz of sizes) {
-        try {
-          const f2 = await canvasToFile(await loadImageScaled(file, sz));
-          const q = new Html5Qrcode('qrFileTmp');
-          const txt = await q.scanFile(f2, false);
-          try { q.clear(); } catch (_) {}
-          if (txt) return String(txt).trim();
-        } catch (_) {}
-      }
-    }
-    return null;
-  }
-  async function scanFromPhoto(inp, ctx) {
-    const f = inp && inp.files && inp.files[0]; if (!f) return;
-    const st = $('qrPhotoStatus'); if (st) st.innerText = 'جاري قراءة الصورة...';
-    let code = null;
-    try { code = await decodeImageFile(f); } catch (_) {}
-    inp.value = '';
-    if (code) { stopBarcodeScanner(); closeModal(); handleScannedBarcode(ctx, code); }
-    else { if (st) st.innerText = ''; toast('مقدرتش أقرأ الكود. قرّب الكاميرا من الكود لوحده، بإضاءة كويسة، من غير اهتزاز، وجرّب تاني', true); }
-  }
-  const QRNAFE_URL = 'https:/' + '/nafe3store1.github.io/QrNafe3/';
-  function qrState_() { try { const cart = (STATE.cart || []).map(c => c.isCustom ? { n: c.name, g: c.category, p: c.price, q: c.qty, d: c.discount, x: 1 } : { c: c.code, q: c.qty, d: c.discount, p: c.price }); const o = { t: Date.now(), c: cart, g: $('posGuestCheck').checked ? 1 : 0, ph: $('posCustPhone').value, nm: $('posCustName').value, r: $('posRedeemPts').value, a: $('posAmountPaid').value, no: $('posNotes').value }; if (!cart.length && !o.ph && !o.no) return ''; const s = btoa(unescape(encodeURIComponent(JSON.stringify(o)))).split('+').join('-').split('/').join('_').replace(/=+$/, ''); return s.length > 3000 ? null : s; } catch (e) { return null; } }
-  function openQrNafe(regCode) { const st = qrState_(); if (st === null) return toast('الفاتورة كبيرة على الحفظ المؤقت. اتمّها أو فرّغها الأول وبعدين امسح', true); google.script.run.withSuccessHandler(r => { const app = r && r.url; if (!app) return toast('تعذر معرفة رابط النظام', true); const u = QRNAFE_URL + '?' + (regCode ? 'reg=' + encodeURIComponent(regCode) + '&' : '') + 'return=' + encodeURIComponent(app + (st ? '?st=' + st : '')); window.open(u, '_top'); }).withFailureHandler(() => toast('تعذر فتح كيو آر', true)).getAppUrlData(); }
-  function qrRestore_(s) { try { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const o = JSON.parse(decodeURIComponent(escape(atob(s)))); if (!o || !o.t || Date.now() - o.t > 900000) return; STATE.cart = []; let miss = 0; (o.c || []).forEach(l => { const q = Math.max(1, Number(l.q) || 1), d = Number(l.d) || 0; if (l.x) { STATE.cart.push({ code: 'CUSTOM-' + Date.now() + '-' + STATE.cart.length, name: String(l.n || '').slice(0, 80), category: String(l.g || 'عام').slice(0, 40), price: Number(l.p) || 0, qty: q, discount: d, isCustom: true }); return; } const p = STATE.products.find(x => x.code === l.c); if (!p) { miss++; return; } STATE.cart.push({ code: p.code, name: p.name, category: p.category, price: (l.p !== undefined && isFinite(Number(l.p))) ? Number(l.p) : p.retailPrice, maxStock: p.stock, qty: Math.min(q, Math.max(p.stock, 0)) || 1, discount: d, isCustom: false }); }); $('posGuestCheck').checked = !!o.g; $('posCustPhone').value = o.ph || ''; $('posCustName').value = o.nm || ''; $('posRedeemPts').value = o.r || '0'; $('posAmountPaid').value = o.a || ''; $('posNotes').value = o.no || ''; toggleGuestFields(); renderCart(); try { if (o.ph && typeof custHintSoon === 'function') custHintSoon(); } catch (e) {} toast('اتسترجعت الفاتورة اللي كانت شغالة (' + STATE.cart.length + ' صنف)' + (miss ? ' وفيه ' + miss + ' صنف مش موجود' : '')); } catch (e) {} }
-  function qrReturnInit_() { const code = String(window.__QR || '').trim(), st = String(window.__ST || ''); if (!code && !st) return; window.__QR = ''; window.__ST = ''; let n = 0; const t = setInterval(() => { n++; const ls = $('loginScreen'); if (n > 240) return clearInterval(t); if (!STATE.products || !STATE.products.length || (ls && ls.style.display !== 'none')) return; clearInterval(t); if (st) qrRestore_(st); if (!code) return; posScanProduct_(code); }, 500); }
-  setTimeout(qrReturnInit_, 1500);
-  function openBarcodeScanner(ctx) {
-    openModal('📷 قارئ الباركود بالكاميرا', '<div id="qrReaderBox" style="width:100%;border-radius:10px;overflow:hidden;background:#000;"></div><div style="text-align:center;font-size:12px;color:var(--muted);margin-top:8px;">وجّه الكاميرا نحو باركود المنتج أو QR الفاتورة</div><div style="text-align:center;margin-top:10px;"><label class="btn btn-sm btn-gold" style="cursor:pointer;display:inline-block;">📸 لو الكاميرا مش بتقرأ: صوّر أو اختار صورة الكود<input type="file" accept="image/*" style="display:none" onchange="scanFromPhoto(this,\'' + ctx + '\')"></label></div><div id="qrPhotoStatus" style="text-align:center;font-size:12px;color:var(--gold);margin-top:8px;"></div><div style="text-align:center;margin-top:12px;"><button type="button" class="btn btn-sm btn-danger" onclick="closeModal()">✕ إغلاق</button></div><div id="qrFileTmp" style="display:none"></div>');
-    setTimeout(() => {
-      if (typeof Html5Qrcode === 'undefined') return toast('مكتبة الكاميرا قيد التحميل، حاول بعد ثانية', true);
-      let qr; try { qr = STATE.scannerInstance = new Html5Qrcode('qrReaderBox'); } catch (e) { return toast('تعذر تشغيل الكاميرا', true); }
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { const bx = $('qrReaderBox'); if (bx) { bx.style.background = 'transparent'; bx.innerHTML = '<div style="padding:14px;text-align:center;color:var(--danger);font-size:13px;line-height:1.8;">الكاميرا غير متاحة داخل الصفحة دي. افتح الرابط في Chrome أو Safari مباشرة.<br>أو استخدم زر "صوّر الكود" تحت.</div>'; } STATE.scannerInstance = null; return; }
-      qr.start({ facingMode: 'environment' }, { fps: 14, qrbox: { width: 250, height: 140 } }, txt => {
-        try { const c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(880, c.currentTime); o.connect(c.destination); o.start(); o.stop(c.currentTime + 0.12); } catch (_) {}
-        stopBarcodeScanner(); closeModal(); handleScannedBarcode(ctx, txt.trim());
-      }, () => {}).catch(err => {
-        STATE.scannerInstance = null;
-        const m = String(err && err.message || err || '');
-        const why = /denied|NotAllowed|Permission/i.test(m) ? 'المتصفح منع الكاميرا. اسمح بالكاميرا من إعدادات الموقع، أو افتح الرابط في Chrome مباشرة.' : (/NotFound|no camera|Requested device/i.test(m) ? 'مفيش كاميرا متاحة على الجهاز.' : 'الكاميرا مش بتشتغل جوه الصفحة دي. افتح الرابط في Chrome أو Safari مباشرة.');
-        const box = $('qrReaderBox'); if (box) { box.style.background = 'transparent'; box.innerHTML = '<div style="padding:14px;text-align:center;color:var(--danger);font-size:13px;line-height:1.8;">' + why + '<br>أو استخدم زر "صوّر الكود" تحت.</div>'; }
-      });
-    }, 150);
-  }
-  function stopBarcodeScanner() { const q = STATE.scannerInstance; STATE.scannerInstance = null; if (!q) return; try { const r = q.stop(); if (r && r.catch) r.catch(() => {}); } catch (_) {} }
-  function extractScanCode(raw) {
-    const t = String(raw || '').trim(), m = t.match(/[?&]inv=(INV-[A-Za-z0-9-]+)/);
-    return m ? m[1] : t;
-  }
-  function scanProduct_(raw) { const v = String(raw == null ? '' : raw).trim(); return (STATE.products || []).find(p => String(p.code).trim() === v) || (STATE.products || []).find(p => (p.serial && String(p.serial).trim().toLowerCase() === v.toLowerCase()) || (p.kw && String(p.kw).toLowerCase().split(/[,،;\s]+/).indexOf(v.toLowerCase()) >= 0)); }
-  function scanUnknown_(v) { STATE.scanUnknownValue = v; $('posSearch').value = v; renderPosProducts(); openModal('منتج جديد / كود غير مسجل', '<div style="word-break:break-all;margin-bottom:10px;">' + esc(v) + '</div><div>مش موجود في المنتجات ولا الأكواد المحفوظة. مفيش منتج اتسجل تلقائي.</div><button class="btn btn-gold w-100" onclick="openQrNafe(STATE.scanUnknownValue)">➕ تسجيل منتج في كيو آر</button>'); }
-  async function posScanProduct_(raw) {
-    const v = String(raw == null ? '' : raw).trim(); if (!v) return;
-    const f = scanProduct_(v); if (f) { $('posSearch').value = ''; renderPosProducts(); addToCart(f.code); return; }
-    const iv = extractScanCode(v); if (/^INV-/i.test(iv)) { $('posSearch').value = ''; renderPosProducts(); return openSingleInvoicePng(iv.toUpperCase()); }
-    return scanUnknown_(v);
-  }
-  async function posScanAny_(raw) {
-    const v = String(raw == null ? '' : raw).trim(); if (!v) return;
-    const f = scanProduct_(v); if (f) { $('posSearch').value = ''; renderPosProducts(); addToCart(f.code); return; }
-    const iv = extractScanCode(v); if (/^INV-/i.test(iv)) { $('posSearch').value = ''; renderPosProducts(); return openSingleInvoicePng(iv.toUpperCase()); }
-    if (STATE.scanLookupBusy) return toast('استنى البحث عن الكود يخلص'); STATE.scanLookupBusy = true;
-    try { await applyCouponCode_(v, true); } finally { STATE.scanLookupBusy = false; }
-  }
   function posInvoiceEnter() { const code = $('posSearch').value.trim(); if (code && !/\s/.test(code) && /[0-9٠-٩۰-۹]/.test(code)) return POS_SCAN.submit(code); }
-  function handleScannedBarcode(ctx, code) {
-    if (ctx === 'pos') return POS_SCAN.submit(code);
-    if (ctx === 'coupon') return applyCouponCode_(code, false);
-    code = extractScanCode(code);
-    if (/^INV-/i.test(code) && ctx === 'sales') { $('salesFilterInput').value = code; handleGlobalSalesSearch(code); return openSingleInvoicePng(code.toUpperCase()); }
-    if (false) {}
-    else if (ctx === 'productModal') { if ($('prCode')) $('prCode').value = code; toast(`تم التقاط الكود: ${code}`); }
-    else if (ctx === 'purchase') {
-      $('purItemCode').value = code; const f = STATE.products.find(p => p.code === code);
-      if (f) { $('purItemName').value = f.name; $('purItemCat').value = f.category; $('purItemBuy').value = f.buyPrice || 0; $('purItemSell').value = f.retailPrice || 0; }
-      toast(`تم التقاط الكود: ${code}`);
-    } else if (ctx === 'sales') { $('salesFilterInput').value = code; handleGlobalSalesSearch(code); toast(`جاري البحث الشامل عن: ${code}`); }
+  function handleUnifiedScan_(mode, raw, product) {
+    const code = String(raw || '').trim();
+    if (!code) return;
+    if (mode === 'coupon') return applyCouponCode_(code, false);
+    if (mode === 'sales') {
+      const match = code.match(/(?:^|[?&]inv=)(INV-[A-Za-z0-9-]+)(?=$|[&#])/i);
+      if (!match) return toast('امسح QR الفاتورة أو اكتب رقمها في البحث.', true);
+      const id = match[1].toUpperCase(); $('salesFilterInput').value = id;
+      handleGlobalSalesSearch(id); return; // Find the row; don't return/exchange anything here.
+    }
+    if (mode === 'inventory') {
+      $('invSearch').value = product ? product.code : code;
+      renderInventoryTable(); return;
+    }
+    if (mode === 'productModal') {
+      const box = $('prCode'); if (box && !box.disabled) { box.value = code; prSuggest('code'); }
+      return;
+    }
+    if (mode === 'exchange') {
+      if (!product) return toast('الصنف البديل مش موجود في الأصناف المحفوظة. اختاره بالاسم.', true);
+      const box = $('exProd'); if (box) box.value = product.code;
+      return; // Selection only. Existing confirmation and manager checks still gate the return.
+    }
+    if (mode === 'purchase') {
+      $('purItemCode').value = product ? product.code : code;
+      if (product) {
+        $('purItemName').value = product.name; $('purItemCat').value = product.category;
+        $('purItemBuy').value = product.buyPrice ?? ''; $('purItemSell').value = product.retailPrice ?? '';
+      } else suggestPurchaseProduct();
+      return;
+    }
   }
 
   function updateShiftBadge() {
@@ -1313,7 +1258,7 @@
   function openExchangeModal(idx) {
     window.__exSel = null;
     const opts = (STATE.products || []).slice(0, 900).map(p => `<option value="${esc(p.code)}">${esc(p.name)} — ${p.retailPrice} ج</option>`).join('');
-    openModal('🔄 استبدال صنف', `<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">بيتم أولاً إرجاع الصنف القديم (بنفس قواعد الضمان)، وبعدها الصنف البديل بيتحط في سلة البيع — كمّل البيع عادي والفرق بيتحسب لوحده.</div><div class="form-row"><label>الصنف البديل</label><input list="exProdList" id="exProd" placeholder="اكتب كود أو اسم الصنف" autocomplete="off"><datalist id="exProdList">${opts}</datalist></div><div class="form-row"><label>الكمية</label><input type="number" id="exQty" value="1" min="1"></div><button class="btn btn-gold w-100" onclick="confirmExchange(${idx})">تنفيذ الاستبدال</button>`);
+    openModal('🔄 استبدال صنف', `<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">بيتم أولاً إرجاع الصنف القديم (بنفس قواعد الضمان)، وبعدها الصنف البديل بيتحط في سلة البيع — كمّل البيع عادي والفرق بيتحسب لوحده.</div><div class="form-row" data-scan-host><label>الصنف البديل</label><button type="button" class="btn btn-sm" onclick="POS_SCAN.scan('exchange',this)">📷 امسح</button><input list="exProdList" id="exProd" placeholder="اكتب كود أو اسم الصنف" autocomplete="off"><datalist id="exProdList">${opts}</datalist></div><div class="form-row"><label>الكمية</label><input type="number" id="exQty" value="1" min="1"></div><button class="btn btn-gold w-100" onclick="confirmExchange(${idx})">تنفيذ الاستبدال</button>`);
   }
   async function confirmExchange(idx, op, rs) {
     let sel = window.__exSel;
@@ -1339,7 +1284,7 @@
 
   function renderInventoryTable() {
     const q = ($('invSearch').value || '').toLowerCase().trim();
-    const list = STATE.products.filter(p => !q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q)); const ps = ($('invSort') || {}).value; if (ps) list.sort((a, b) => ps === 'asc' ? (a.retailPrice - b.retailPrice) : (b.retailPrice - a.retailPrice));
+    const list = STATE.products.filter(p => !q || p.name.toLowerCase().includes(q) || String(p.code).toLowerCase().includes(q)); const ps = ($('invSort') || {}).value; if (ps) list.sort((a, b) => ps === 'asc' ? (a.retailPrice - b.retailPrice) : (b.retailPrice - a.retailPrice));
     $('inventoryTableBody').innerHTML = list.map(p => `
       <tr>
         <td><b>${esc(fmtSku(p.code))}</b>${reqTag_(p)}${STATE.isMaster ? ` <button class="btn btn-sm" title="تغيير SKU" onclick="changeSku('${jsAttr(p.code)}')">✏️</button>` : ''}</td><td>${esc(p.category)}</td><td>${esc(p.name)}</td>${STATE.isMaster ? `<td>${p.buyPrice ?? '-'}</td>` : ''}
@@ -1348,10 +1293,10 @@
       </tr>`).join('');
   }
 
-  function openProductModal(code = '') {
+  function openProductModal(code = '', scanned = '') {
     const p = STATE.products.find(x => x.code === code) || {};
     openModal(code ? `تعديل الصنف (${p.name})` : '+ إضافة صنف جديد', `
-      <div class="form-row"><label>كود الصنف (أو امسح بالكاميرا)</label><div class="flex-gap"><input type="text" id="prCode" value="${esc(p.code || '')}" ${code ? 'disabled' : ''} placeholder="اتركه فارغاً للتوليد التلقائي" ${!code ? 'oninput="prSuggest(\'code\')" autocomplete="off"' : ''}>${!code ? '<button class="btn btn-sm btn-gold" onclick="openBarcodeScanner(\'productModal\')">📷 كاميرا</button>' : ''}</div></div>
+      <div class="form-row" data-scan-host><label>كود الصنف (أو امسح بالكاميرا)</label><div class="flex-gap"><input type="text" id="prCode" value="${esc(p.code || scanned || '')}" ${code ? 'disabled' : ''} placeholder="اتركه فارغاً للتوليد التلقائي" ${!code ? 'oninput="prSuggest(\'code\')" autocomplete="off"' : ''}>${!code ? '<button class="btn btn-sm btn-gold" onclick="POS_SCAN.scan(\'productModal\',this)">📷 كاميرا</button>' : ''}</div></div>
       <div class="form-row"><label>القسم</label><input type="text" id="prCat" value="${esc(p.category || 'اسكرينات')}"></div>
       <div class="form-row"><label>اسم الصنف</label><input type="text" id="prName" value="${esc(p.name || '')}" ${!code ? 'oninput="prSuggest(\'name\')" autocomplete="off"' : ''}>${!code ? '<div class="ac-list" id="prSug"></div><div id="prPickNote" style="font-size:12px;color:var(--gold);margin-top:4px;"></div>' : ''}</div>
       <div class="flex-gap form-row"><div style="flex:1;"><label>سعر الشراء</label><input type="number" id="prBuy" value="${p.buyPrice || 0}"></div><div style="flex:1;"><label>سعر البيع</label><input type="number" id="prSell" value="${p.retailPrice || 0}"></div><div style="flex:1;"><label>حد سعر العرض</label><input type="number" id="prMinOffer" value="${p.minOfferPrice ?? ''}"></div></div>
