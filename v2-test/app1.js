@@ -656,7 +656,7 @@
     el._m = m; el._inv = res.invoiceId; el.innerHTML = '<span onclick="nxtIssue()" style="cursor:pointer;">🎁 كوبون الزيارة الجاية (' + pc + '%' + (cap > 0 ? ' يصل إلى ' + Math.floor(Math.min(tot * pc / 100, cap)) + ' ج' : '') + ')</span> <span onclick="nxtClose()" style="cursor:pointer;margin-right:8px;">✕</span>';
     clearTimeout(el._t); el._t = setTimeout(nxtClose, 60000);
   }
-  async function giftFetch_(id) { try { const r = await runServer('getInvoiceCouponData', id, STATE.password); if (r && r.success && r.code) { giftSet_(id, { nx: 1, code: r.code, pct: r.pct || 0, cap: r.cap || 0, amt: r.amt || 0, use: r.use || 0, expiry: r.expiry, store: r.store || '', owner: r.owner || '' }); return giftGet_(id); } } catch (e) {} return null; }
+  async function giftFetch_(id) { try { const r = await runServer('getInvoiceCouponData', id, STATE.password); if (r && r.success && r.code) { giftSet_(id, { nx: 1, code: r.code, pct: r.pct || 0, cap: r.cap || 0, amt: r.amt || 0, use: r.use || 0, expiry: r.expiry, store: r.store || '', owner: r.owner || '', inv: r.inv === undefined ? 5 : r.inv, invLeft: r.invLeft === undefined ? '' : r.invLeft }); return giftGet_(id); } } catch (e) {} return null; }
   async function nxtMapLoad_() { if (STATE.nxtMapBusy) return; STATE.nxtMapBusy = true; try { const r = await runServer('getInvoiceCouponIdsData', STATE.password); const m = {}; if (r && r.success) (r.ids || []).forEach(i => { m[i] = 1; }); STATE.nxtMap = m; } catch (e) { STATE.nxtMap = {}; } STATE.nxtMapBusy = false; try { renderSalesTable(); } catch (e) {} }
   async function nxtTick(id, cb) {
     if (!confirm('هيتصدر كوبون خصم للفاتورة الجاية للفاتورة ' + id + '، مرة واحدة ومينفعش يتلغي. نكمل؟')) { cb.checked = false; return; }
@@ -670,7 +670,7 @@
   async function nxtAttach_(res, m) {
     if (!res || res.duplicate || !res.invoiceId) return; const r = await runServer('issueNextCouponData', res.invoiceId, m.giftPct || '', m.giftOpen ? 'open' : '', STATE.password); if (!r || !r.success) return toast('🎁 الكوبون الهدية: ' + ((r && r.message) || 'مش اتعمل'), true);
     giftSet_(res.invoiceId, { nx: 1, code: r.code, pct: r.pct || 0, cap: r.cap || 0, amt: r.amt, use: r.use || 0, expiry: r.expiry, store: r.store || '', owner: r.owner || '' }); toast('🎁 اتضاف كوبون هدية ' + r.pct + '%' + (r.cap > 0 ? ' (يصل إلى ' + r.cap + ' ج)' : '') + ' لإيصال الفاتورة (الكود ' + r.code + ')');
-    try { if (STATE.currentReceiptData && STATE.currentReceiptData.invoiceId === res.invoiceId && $('rcptPreviewImg')) renderReceiptCanvas(); } catch (e) {}
+    try { if (STATE.currentReceiptData && STATE.currentReceiptData.invoiceId === res.invoiceId && $('rcptPreviewImg')) { renderReceiptCanvas(); try { rcptTextFill_(); } catch (e) {} } } catch (e) {}
   }
   function giftPctRange_() { const st = STATE.settings || {}, mn = Math.max(1, Math.round(Number(st.nxtPctMin == null ? 1 : st.nxtPctMin)) || 1), mx = Math.max(mn, Math.round(Number(st.nxtPctMax == null ? 10 : st.nxtPctMax)) || mn), df = Math.min(mx, Math.max(mn, Math.round(Number(st.nxtPct == null ? 10 : st.nxtPct)) || mn)); return { mn, mx, df }; }
   function giftRowUpd_() {
@@ -683,9 +683,10 @@
   async function nxtIssue() {
     const el = document.getElementById('nxtChip'); if (!el) return; const inv = el._inv, m = el._m || {}; nxtClose();
     const r = await runServer('issueNextCouponData', inv, '', '', STATE.password); if (srvFail_(r, 'خطأ')) return;
-    giftSet_(inv, { nx: 1, code: r.code, pct: r.pct || 0, cap: r.cap || 0, amt: r.amt, use: r.use || 0, expiry: r.expiry, store: r.store || '', owner: r.owner || '' }); try { if (STATE.currentReceiptData && STATE.currentReceiptData.invoiceId === inv && $('rcptPreviewImg')) renderReceiptCanvas(); } catch (e) {}
+    giftSet_(inv, { nx: 1, code: r.code, pct: r.pct || 0, cap: r.cap || 0, amt: r.amt, use: r.use || 0, expiry: r.expiry, store: r.store || '', owner: r.owner || '' }); try { if (STATE.currentReceiptData && STATE.currentReceiptData.invoiceId === inv && $('rcptPreviewImg')) { renderReceiptCanvas(); try { rcptTextFill_(); } catch (e) {} } } catch (e) {}
     const cv = buildCouponCanvas({ code: r.code, pct: r.pct || 0, cap: r.cap || 0, amt: r.amt || 0, use: r.use || 0, expiry: r.expiry, store: r.store || '', owner: r.owner || '' }), u = cv.toDataURL('image/png'); cv.width = cv.height = 0; STATE.nxtLast = { code: r.code, amt: r.cap || r.amt, expiry: r.expiry, url: u, ph: m.ph || '' };
-    const wa = m.ph && m.ph !== '-' ? waLink_(m.ph, (r.cap > 0 ? '🎁 كوبون خصم ' + r.pct + '% يصل إلى ' + r.cap + ' جنيه على فاتورتك الجاية. الكود: ' : r.pct > 0 ? '🎁 خصم ' + r.pct + '% على فاتورتك الجاية. الكود: ' : '🎁 كوبون خصم ' + r.amt + ' جنيه على فاتورتك الجاية. الكود: ') + r.code + ' (صالح لحد ' + r.expiry + ')') : '';
+    const ivN_ = r.inv === undefined ? 5 : (Number(r.inv) || 0), ivT_ = ivN_ > 0 ? ' واعزم لحد ' + ivN_ + ' من أصحابك: كل واحد يدخل بكودك ياخد كوبون خصم ' + (r.pct > 0 ? r.pct + '%' : '') + ' كمان.' : '';
+    const wa = m.ph && m.ph !== '-' ? waLink_(m.ph, (r.cap > 0 ? '🎁 كوبون خصم ' + r.pct + '% يصل إلى ' + r.cap + ' جنيه على فاتورتك الجاية. الكود: ' : r.pct > 0 ? '🎁 كوبون خصم ' + r.pct + '% على فاتورتك الجاية. الكود: ' : '🎁 كوبون خصم ' + r.amt + ' جنيه على فاتورتك الجاية. الكود: ') + r.code + ' (صالح لحد ' + r.expiry + ')' + ivT_) : '';
     openModal('🎁 كوبون الزيارة الجاية' + (r.existing ? ' (اتعمل قبل كده)' : ''), '<img src="' + u + '" alt="coupon" style="width:100%;max-width:440px;display:block;margin:0 auto;background:#fff;border-radius:6px;-webkit-touch-callout:default;"><div style="text-align:center;font-size:12px;margin:6px 0;">اضغط مطوّلاً على الكوبون واختار حفظ الصورة. الكوبون لأي حد معاه (مش مربوط برقم).</div><div class="flex-gap" style="justify-content:center;flex-wrap:wrap;"><button class="btn btn-sm" onclick="nxtSave()">🖼️ تحميل</button><button class="btn btn-sm" onclick="nxtPrint()">🖨️ طباعة</button>' + (wa ? '<a class="btn btn-sm btn-success" href="' + wa + '" target="_blank" rel="noopener">📲 واتساب</a>' : '') + '</div>');
   }
   (function () { const o = renderCart; renderCart = function () { const r = o.apply(this, arguments); try { giftRowUpd_(); } catch (e) {} return r; }; })();
@@ -695,7 +696,7 @@
     if (m.giftP) { try { await m.giftP; } catch (e) {} }
     if (!res || res.duplicate || m.isG || !m.ph || m.ph === '-' || /^(0|false|off)$/i.test(String((STATE.settings && STATE.settings.waInvOn) || '1'))) return;
     const items = (m.sold || []).map(x => String(x.name || '') + (x.qty > 1 ? ' x' + x.qty : '')).filter(Boolean).join('، '), total = Number(res.netPaid != null ? res.netPaid : res.grossTotal || 0);
-    let msg = waTpl_('waTplInv', 'أهلاً {name}، فاتورتك {inv} الإجمالي {total} ج. شكراً لتعاملك مع نافع ستور.', { name: m.name || '', inv: res.invoiceId || '', items: items, total: total, pts: res.newTotalPoints != null ? res.newTotalPoints : '' }) + (res.cpn && res.cpn.code ? ' ' + waTpl_('waTplCpn', '🎁 هديتنا ليك: كوبون خصم {cpct}% على فاتورتك الجاية، الكود {coupon} (صالح لحد {cexp}).', { cpct: res.cpn.pct, coupon: res.cpn.code, cexp: res.cpn.expiry }) : ''); { const gg_ = giftGet_(res.invoiceId); if (gg_ && gg_.code && !(res.cpn && res.cpn.code === gg_.code)) msg += ' ' + (gg_.pct > 0 ? '🎁 كوبون خصم ' + gg_.pct + '%' + (gg_.cap > 0 ? ' يصل إلى ' + gg_.cap + ' جنيه' : '') + ' على فاتورتك الجاية. الكود: ' : '🎁 كوبون خصم ' + gg_.amt + ' جنيه على فاتورتك الجاية. الكود: ') + gg_.code + ' (صالح لحد ' + gg_.expiry + ')'; }
+    let msg = waTpl_('waTplInv', 'أهلاً {name}، فاتورتك {inv} الإجمالي {total} ج. شكراً لتعاملك مع نافع ستور.', { name: m.name || '', inv: res.invoiceId || '', items: items, total: total, pts: res.newTotalPoints != null ? res.newTotalPoints : '' }) + (res.cpn && res.cpn.code ? ' ' + waTpl_('waTplCpn', '🎁 هديتنا ليك: كوبون خصم {cpct}% على فاتورتك الجاية، الكود {coupon} (صالح لحد {cexp}).', { cpct: res.cpn.pct, coupon: res.cpn.code, cexp: res.cpn.expiry }) : ''); { const gg_ = giftGet_(res.invoiceId); if (gg_ && gg_.code && !(res.cpn && res.cpn.code === gg_.code)) { const ivN2_ = gg_.inv === undefined ? 5 : (Number(gg_.inv) || 0); msg += ' ' + (gg_.pct > 0 ? '🎁 كوبون خصم ' + gg_.pct + '%' + (gg_.cap > 0 ? ' يصل إلى ' + gg_.cap + ' جنيه' : '') + ' على فاتورتك الجاية. الكود: ' : '🎁 كوبون خصم ' + gg_.amt + ' جنيه على فاتورتك الجاية. الكود: ') + gg_.code + ' (صالح لحد ' + gg_.expiry + ')' + (ivN2_ > 0 ? ' واعزم لحد ' + ivN2_ + ' من أصحابك: كل واحد يدخل بكودك ياخد كوبون خصم ' + (gg_.pct > 0 ? gg_.pct + '%' : '') + ' كمان.' : ''); } }
     let lk = ''; try { const r1 = await runServer('getInvoiceLink', res.invoiceId, STATE.password); if (r1 && r1.success) lk = r1.url; } catch (_) {} const u = waLink_(m.ph, lk ? msg + ' ' + lk : msg);
     if (!u) return;
     const uTxt = waLink_(m.ph, msg);
@@ -832,7 +833,7 @@
     rcptStatus_('✅ <b>الفاتورة اتحفظت</b> — رقم ' + esc(res.invoiceId), '#047857', 'rgba(4,120,87,.12)');
     try { renderReceiptCanvas(); } catch (e) {}
     try { rcptTextFill_(); } catch (e) {}
-    try { if (!giftGet_(res.invoiceId)) giftFetch_(res.invoiceId).then(g => { if (g && STATE.currentReceiptData === cur) renderReceiptCanvas(); }); } catch (e) {}
+    try { if (!giftGet_(res.invoiceId)) giftFetch_(res.invoiceId).then(g => { if (g && STATE.currentReceiptData === cur) { renderReceiptCanvas(); try { rcptTextFill_(); } catch (e) {} } }); } catch (e) {}
     try { if (!cur._qrUrl) runServer('getInvoiceLink', res.invoiceId, STATE.password).then(r => { if (r && r.success && STATE.currentReceiptData === cur) { cur._qrUrl = r.url; renderReceiptCanvas(); } }).catch(() => {}); } catch (e) {}
   }
   function rcptMarkFailed_(it, msg) {
@@ -854,7 +855,7 @@
     `);
     renderReceiptCanvas(); rcptTextFill_();
     if (!inv._pending) {
-      if (!giftGet_(inv.invoiceId)) giftFetch_(inv.invoiceId).then(g => { if (g && STATE.currentReceiptData === inv) renderReceiptCanvas(); });
+      if (!giftGet_(inv.invoiceId)) giftFetch_(inv.invoiceId).then(g => { if (g && STATE.currentReceiptData === inv) { renderReceiptCanvas(); try { rcptTextFill_(); } catch (e) {} } });
       if (!inv._qrUrl) runServer('getInvoiceLink', inv.invoiceId, STATE.password).then(r => { if (r && r.success && STATE.currentReceiptData === inv) { inv._qrUrl = r.url; renderReceiptCanvas(); } }).catch(() => {});
     }
   }
@@ -865,7 +866,7 @@
   function giftSet_(id, g) { try { STATE.gifts = STATE.gifts || {}; STATE.gifts[id] = g; const m = JSON.parse(localStorage.getItem('nafe_gifts_v1') || '{}'); m[id] = g; const ks = Object.keys(m); if (ks.length > 40) delete m[ks[0]]; localStorage.setItem('nafe_gifts_v1', JSON.stringify(m)); } catch (e) {} }
   function buildReceiptCanvasElement(ov) {
     const cv = buildReceiptBase_(ov); if (!cv) return cv; const inv = ov ? ov.inv : STATE.currentReceiptData, g = inv && inv.invoiceId ? giftGet_(inv.invoiceId) : null; if (!g) return cv;
-    try { const gc = buildCouponCanvas({ code: g.code, pct: g.pct || 0, cap: g.cap || 0, amt: g.cap ? 0 : g.amt, use: g.use || 0, expiry: g.expiry, store: g.store || '', owner: g.owner || '' }), GAP = 36, out = document.createElement('canvas'); out.width = Math.max(cv.width, gc.width); out.height = cv.height + GAP + gc.height; const x = out.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, out.width, out.height); x.drawImage(cv, (out.width - cv.width) / 2, 0); x.strokeStyle = '#000'; x.lineWidth = 1.5; x.setLineDash([8, 6]); x.beginPath(); x.moveTo(14, cv.height + GAP / 2); x.lineTo(out.width - 14, cv.height + GAP / 2); x.stroke(); x.setLineDash([]); x.fillStyle = '#000'; x.font = '13px Tahoma,Arial'; x.textAlign = 'center'; x.fillStyle = '#fff'; x.fillRect(out.width / 2 - 52, cv.height + GAP / 2 - 9, 104, 18); x.fillStyle = '#000'; x.fillText('✂ قص هنا', out.width / 2, cv.height + GAP / 2 + 5); x.drawImage(gc, (out.width - gc.width) / 2, cv.height + GAP); cv.width = cv.height = 0; gc.width = gc.height = 0; return out; } catch (e) { return cv; }
+    try { const gc = buildCouponCanvas({ code: g.code, pct: g.pct || 0, cap: g.cap || 0, amt: g.cap ? 0 : g.amt, use: g.use || 0, expiry: g.expiry, store: g.store || '', owner: g.owner || '', nx: !!g.nx, inv: g.inv === undefined ? 0 : g.inv, invLeft: g.invLeft === undefined ? '' : g.invLeft }), GAP = 36, out = document.createElement('canvas'); out.width = Math.max(cv.width, gc.width); out.height = cv.height + GAP + gc.height; const x = out.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, out.width, out.height); x.drawImage(cv, (out.width - cv.width) / 2, 0); x.strokeStyle = '#000'; x.lineWidth = 1.5; x.setLineDash([8, 6]); x.beginPath(); x.moveTo(14, cv.height + GAP / 2); x.lineTo(out.width - 14, cv.height + GAP / 2); x.stroke(); x.setLineDash([]); x.fillStyle = '#000'; x.font = '13px Tahoma,Arial'; x.textAlign = 'center'; x.fillStyle = '#fff'; x.fillRect(out.width / 2 - 52, cv.height + GAP / 2 - 9, 104, 18); x.fillStyle = '#000'; x.fillText('✂ قص هنا', out.width / 2, cv.height + GAP / 2 + 5); x.drawImage(gc, (out.width - gc.width) / 2, cv.height + GAP); cv.width = cv.height = 0; gc.width = gc.height = 0; return out; } catch (e) { return cv; }
   }
   let _rcptTplHead = null, _rcptTplFoot = null;
   function rcptTplHead_(s) {
@@ -891,7 +892,7 @@
   }
   function buildReceiptBase_(ov) {
     const inv = ov ? ov.inv : STATE.currentReceiptData, items = ov ? ov.items : (STATE.currentReceiptItems || []); if (!inv) return null;
-    let nice = ov ? (ov.nice || '') : ($('rcptCustomNiceNote')?.value || '').trim(); const s = ov ? ov.s : (inv.storeSettings || STATE.settings); if (!ov && inv.cpn && inv.cpn.code) nice = (nice ? nice + ' • ' : '') + '🎁 كوبون ' + inv.cpn.pct + '% للفاتورة الجاية: ' + inv.cpn.code + ' (لحد ' + inv.cpn.expiry + ')';
+    let nice = ov ? (ov.nice || '') : ($('rcptCustomNiceNote')?.value || '').trim(); const s = ov ? ov.s : (inv.storeSettings || STATE.settings); if (!ov && inv.cpn && inv.cpn.code) nice = (nice ? nice + ' • ' : '') + '🎁 كوبون خصم ' + inv.cpn.pct + '% على الزيارة الجاية: ' + inv.cpn.code + ' (لحد ' + inv.cpn.expiry + ')';
     const sPh = formatPhoneClient(s.storePhone || '01050805027'), cPh = formatPhoneClient(inv.customerPhone || '-'), vDays = Number(s.pointsValidityDays || 0);
     const W = 440, maxW = W - 48, tc = document.createElement('canvas').getContext('2d');
     tc.font = 'bold 13px Tahoma,Arial'; const niceL = nice ? wrapArabicText(tc, nice, maxW) : [];
@@ -971,6 +972,14 @@
     if (Number(inv.discount) > 0) L.push('الخصم: ' + f(inv.discount));
     L.push('الإجمالي: ' + f(inv.netPaid) + ' ج.م');
     if (inv.newTotalPoints != null) L.push('نقاطك: ' + inv.newTotalPoints);
+    const gcpn = inv.invoiceId ? giftGet_(inv.invoiceId) : null;
+    if (gcpn && gcpn.code) {
+      const gpc = Number(gcpn.pct) || 0, giv = Number(gcpn.inv) || 0;
+      L.push('');
+      L.push('🎁 كوبون خصم ' + (gpc > 0 ? gpc + '%' : (Number(gcpn.amt) || 0) + ' ج') + ' على الزيارة الجاية');
+      L.push('الكود: ' + gcpn.code + (gcpn.expiry ? ' — صالح لحد ' + gcpn.expiry : ''));
+      if (giv > 0) L.push('واعزم لحد ' + giv + ' من أصحابك: كل واحد يدخل بكودك ياخد كوبون خصم ' + (gpc > 0 ? gpc + '%' : '') + ' كمان');
+    }
     L.push('شكراً لزيارتك ' + (st.storeName || ''));
     return L.join('\n');
   }
