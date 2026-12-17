@@ -106,9 +106,13 @@
     if (!res.success) return toast(res.message, true);
     $('loginPassInput').value = '';
     applyAuthSession(res);
+    try { sqLoad(); sqPump(); } catch (e) {}
+    try { cartBindInputs_(); cartLoad_(); } catch (e) {}
+    try { csStart_(); } catch (e) {}
   }
 
   function applyAuthSession(d) {
+    try { AUTH.ok = true; AUTH.verified = true; AUTH.at = Date.now(); authSave_(d); } catch (e) {}
     STATE.user = d.userName; STATE.password = d.password; STATE.isMaster = d.isMaster;
     STATE.settings = d.storeSettings || {}; STATE.shift = d.shiftStatus || {};
     $('loginScreen').style.display = 'none';
@@ -129,6 +133,7 @@
 
   function doLogout() {
     runServer('endDeviceSession', getDeviceId()).catch(() => {});
+    try { csStop_(); } catch (e) {}
     STATE.user = null; STATE.password = ''; STATE.cart = []; renderCart();
     $('loginPassInput').value = ''; $('loginScreen').style.display = 'flex'; toast('تم تسجيل الخروج بنجاح');
   }
@@ -349,6 +354,7 @@
     const ex = STATE.cart.find(c => c.code === code && !c.isCustom && !c.isGift);
     if ((ex ? ex.qty : 0) + 1 > p.stock) return toast(`⛔ أقصى كمية متاحة في المحل من [${p.name}] هي (${p.stock}) قطعة فقط!`, true);
     if (ex) ex.qty += 1; else STATE.cart.push({ code: p.code, name: p.name, category: p.category, price: p.retailPrice, maxStock: p.stock, qty: 1, discount: 0, isCustom: false });
+    try { csOp_({ op: 'add', code: p.code, q: 1 }); } catch (e) {}
     renderCart();
   }
 
@@ -405,7 +411,8 @@
     STATE.cart.forEach((it, k) => { it.discount = base[k]; it.cpnD = 0; }); STATE.cpnSig = cpnSig_(); renderCart();
     toast((r && r.message) || 'تعذر التأكد من الكوبون', true); return 'fail';
   }
-  function renderCart() { if (STATE.cpnPend && STATE.couponUsed && STATE.cpnSimple && STATE.cart.length && cpnSig_() !== STATE.cpnSig) cpnLocal_(); setTimeout(offersSoon, 0);
+  function renderCart() { try { cartSaveSoon_(); } catch (e) {}
+    if (STATE.cpnPend && STATE.couponUsed && STATE.cpnSimple && STATE.cart.length && cpnSig_() !== STATE.cpnSig) cpnLocal_(); setTimeout(offersSoon, 0);
     let gross = 0;
     const gcp_ = STATE.cart.some(x => x.isGift && !x.giftOffer); if (gcp_) STATE.cart = STATE.cart.filter(x => !(x.isGift && !x.giftOffer)).concat(STATE.cart.filter(x => x.isGift && !x.giftOffer));
     const cpnRow_ = STATE.couponUsed && !gcp_ ? '<tr><td colspan="6" style="background:rgba(34,197,94,.12);color:#22c55e;font-weight:700;">🎟️ كوبون ' + esc(String(STATE.couponUsed)) + (STATE.cpnPct ? ' • خصم ' + STATE.cpnPct + '% بيتحسب تلقائي على كل صنف' : '') + ' <button class="btn btn-sm btn-danger" style="margin-inline-start:8px;" onclick="removeCoupon_()">✖ إزالة الكوبون</button></td></tr>' : '';
@@ -415,7 +422,7 @@
       const tot = (it.price < 0 ? it.price : Math.max(0, it.price - (it.discount || 0))) * it.qty;
       gross += tot;
       const fp_ = it.isCustom ? null : STATE.products.find(z => z.code === it.code), fl_ = fp_ ? Number(fp_.floor) || 0 : 0, un_ = it.price > 0 ? it.price - Math.min(it.price, Math.max(0, it.discount || 0)) : 0, low_ = fl_ > 0 && it.price > 0 && un_ < fl_, lw_ = low_ ? '<br><small style="color:var(--danger);">' + (STATE.isMaster ? '⚠️ تحت الحد (' + fl_ + ' ج). تقدر تكمل كأدمن' : '⛔ تحت الحد المسموح (' + fl_ + ' ج): هيتحفظ طلب موافقة') + '</small>' : '';
-      return `<tr><td>${esc(it.name)}${lw_}${it.offer && it.discount > 0 ? ' <small style="color:var(--gold);">🔥 سعر عرض</small>' : ''}</td><td>${it.price}</td><td><input type="number" value="${it.qty}" min="1" ${it.maxStock ? `max="${it.maxStock}"` : ''} style="width:50px;padding:4px;" onchange="updateCartItem(${i},'qty',this.value)"></td><td>${it.price < 0 ? '-' : `<input type="number" value="${it.discount}" min="0" max="${it.price}" style="width:55px;padding:4px;" onchange="updateCartItem(${i},'discount',this.value)">`}</td><td style="font-weight:700;color:${tot < 0 ? 'var(--danger)' : 'var(--success)'};">${tot.toFixed(2)}</td><td><button class="btn btn-sm btn-danger" onclick="STATE.cart.splice(${i},1);renderCart();">✕</button></td></tr>`;
+      return `<tr><td>${esc(it.name)}${lw_}${it.offer && it.discount > 0 ? ' <small style="color:var(--gold);">🔥 سعر عرض</small>' : ''}</td><td>${it.price}</td><td><input type="number" value="${it.qty}" min="1" ${it.maxStock ? `max="${it.maxStock}"` : ''} style="width:50px;padding:4px;" onchange="updateCartItem(${i},'qty',this.value)"></td><td>${it.price < 0 ? '-' : `<input type="number" value="${it.discount}" min="0" max="${it.price}" style="width:55px;padding:4px;" onchange="updateCartItem(${i},'discount',this.value)">`}</td><td style="font-weight:700;color:${tot < 0 ? 'var(--danger)' : 'var(--success)'};">${tot.toFixed(2)}</td><td><button class="btn btn-sm btn-danger" onclick="cartRemove(${i});">✕</button></td></tr>`;
     }).join('') + cpnRow_;
 
     const isG = $('posGuestCheck').checked, rate = Math.max(0.01, Number(STATE.settings.pointsRedeemRate || 1));
@@ -446,11 +453,12 @@
     const n = parseFloat(v) || 0, it = STATE.cart[i]; if (!it) return;
     if (f === 'qty') { const dq = Math.max(1, parseInt(n, 10)); if (!it.isCustom && it.maxStock && dq > it.maxStock) { toast(`⛔ المتاح بالمخزن من [${it.name}] هو (${it.maxStock}) قطعة فقط!`, true); it.qty = it.maxStock; } else it.qty = dq; }
     else if (f === 'discount') { if (it.price > 0 && n > it.price) { toast(`⚠️ أقصى خصم مسموح هو ثمن المنتج (${it.price} ج.م)!`, true); it.discount = it.price; } else it.discount = it.price > 0 ? Math.max(0, n) : 0; }
+    try { if (!it.isCustom && !it.isGift) csOp_({ op: 'set', code: it.code, q: it.qty, d: it.discount }); } catch (e) {}
     renderCart();
   }
   function removeGiftCpn_(i) { STATE.cart.splice(i, 1); const g_ = STATE.cart.filter(x => x.isGift && !x.giftOffer && x.giftCpn); if (g_.length) { STATE.couponUsed = g_[g_.length - 1].giftCpn; STATE.cpnSig = cpnSig_(); STATE.cpnVSig = STATE.cpnSig; renderCart(); toast('اتشالت الهدية من الفاتورة'); } else removeCoupon_(); }
   function removeCoupon_() { if (!STATE.couponUsed) return; STATE.cart = STATE.cart.filter(it => !(it.isGift && !it.giftOffer)); STATE.cart.forEach(it => { it.discount = Math.max(0, (it.discount || 0) - (it.cpnD || 0)); it.cpnD = 0; }); STATE.couponUsed = ''; STATE.cpnPct = 0; STATE.cpnPend = false; STATE.cpnSimple = false; STATE.cpnSig = ''; STATE.cpnVSig = ''; STATE.cpnCap = 0; STATE.cpnMin = 0; STATE.cpnMsg = ''; if ($('posCouponCode')) $('posCouponCode').value = ''; renderCart(); toast('اتشال الكوبون من الفاتورة'); }
-  function clearCart() { try { warrantyReset_(); } catch (e) {} STATE.cart = []; STATE.oaPay = ''; STATE.couponUsed = ''; STATE.cpnPct = 0; STATE.cpnPend = false; STATE.cpnSimple = false; STATE.cpnSig = ''; STATE.cpnVSig = ''; if ($('posCouponCode')) $('posCouponCode').value = ''; if ($('posGift')) $('posGift').checked = false; if ($('posGiftOpen')) $('posGiftOpen').checked = false; renderCart(); }
+  function clearCart() { try { csOp_({ op: 'clear' }); } catch (e) {} try { warrantyReset_(); } catch (e) {} STATE.cart = []; try { if (STATE.user) localStorage.removeItem(cartLsKey_()); } catch (e) {} STATE.oaPay = ''; STATE.couponUsed = ''; STATE.cpnPct = 0; STATE.cpnPend = false; STATE.cpnSimple = false; STATE.cpnSig = ''; STATE.cpnVSig = ''; if ($('posCouponCode')) $('posCouponCode').value = ''; if ($('posGift')) $('posGift').checked = false; if ($('posGiftOpen')) $('posGiftOpen').checked = false; renderCart(); }
   function toggleGuestFields() { $('posCustomerBox').style.display = $('posGuestCheck').checked ? 'none' : 'block'; if ($('posGuestCheck').checked) { STATE.selectedCustPoints = 0; try { if ($('posCustQ')) $('posCustQ').value = ''; if ($('posCustCard')) $('posCustCard').innerHTML = ''; $('posCustFields').style.display = 'none'; STATE.custSel = false; } catch (e) {} } else { try { setTimeout(() => { const q = $('posCustQ'); if (q) q.focus(); }, 50); } catch (e) {} } renderCart(); }
 
   let _sugT = 0; function suggestPosCustomersSoon() { clearTimeout(_sugT); _sugT = setTimeout(suggestPosCustomers, 120); }
@@ -557,6 +565,159 @@
   async function oaWeekly_() { try { if (!STATE.isMaster || sqOffline_()) return; const last = Number(localStorage.getItem('nf_oa_wk') || 0); if (Date.now() - last < 7 * 86400000) return; const sm = await runServerQuiet('onAcctSummaryData', STATE.password); if (!sm || !sm.success) return; localStorage.setItem('nf_oa_wk', String(Date.now())); if (sm.openCount || sm.weOwe) { toast('🧾 تنبيه أسبوعي: لينا ' + sm.owedToUs + ' ج عند العملاء (' + sm.openCount + ') • علينا للموردين ' + sm.weOwe + ' ج'); } } catch (e) {} }
   async function oaChip_(ph) { try { const el = $('posOaChip'); if (!el) return; if (!ph || sqOffline_()) { el.innerHTML = ''; return; } if (STATE._oaPh === ph && Date.now() - (STATE._oaT || 0) < 20000) { el.innerHTML = STATE._oaHtml || ''; return; } const r = await runServerQuiet('onAcctListData', ph, false, STATE.password); if (!r || !r.success || !(r.list || []).length) { STATE._oaHtml = ''; STATE._oaPh = ph; STATE._oaT = Date.now(); el.innerHTML = ''; return; } const t = r.list.reduce((a, x) => a + x.total, 0); STATE._oaHtml = '<br><span onclick="oaOpen(\'' + ph + '\')" style="cursor:pointer;text-decoration:underline;color:#f97316;">🧾 عليه ' + t.toFixed(2) + ' ج على الحساب (اضغط)</span>'; STATE._oaPh = ph; STATE._oaT = Date.now(); el.innerHTML = STATE._oaHtml; } catch (e) {} }
 
+  const AUTH = { ok: false, verified: false, at: 0 };
+  function authSave_(d) {
+    try {
+      const snap = { u: d.userName || STATE.user || '', role: d.role || '', master: !!d.isMaster, at: Date.now(), allowed: true };
+      localStorage.setItem('nf_auth_snap', JSON.stringify(snap));
+      try { if (window.NF_STORE && NF_STORE.kv) NF_STORE.kv('auth', JSON.stringify(snap)); } catch (e) {}
+    } catch (e) {}
+  }
+  function authSnap_() { try { return JSON.parse(localStorage.getItem('nf_auth_snap') || 'null'); } catch (e) { return null; } }
+  function authPending_() { return SQ.items.filter(x => x.st === 'queued' || x.st === 'retry' || x.st === 'sending'); }
+  function authBlock_(msg) {
+    const list = authPending_(); if (!list.length) return;
+    list.forEach(x => { x.st = 'blocked'; x.msg = msg; });
+    try { sqSave(); sqRender(); } catch (e) {}
+    try {
+      openModal('⚠️ الفواتير لم تُرسل', '<div style="font-size:13px;line-height:1.9;">' + esc(msg) + '<br>عدد الفواتير الموقوفة: <b>' + list.length + '</b><br>كل الفواتير محفوظة على الجهاز ولم يُحذف منها شيء.<br>راجع الإدارة؛ وبعد رجوع الصلاحيات اضغط «إعادة» على كل فاتورة من صندوق الإرسال.</div>');
+      try { const mb = document.getElementById('modalBackdrop'); if (mb) mb.style.zIndex = '12000'; } catch (e) {}
+    } catch (e) {}
+  }
+
+  let verifying_ = false;
+  function reVerify_() {
+    if (verifying_ || sqOffline_()) return;
+    if (!STATE.password) return;
+    verifying_ = true;
+    runServer('checkAutoLogin', getDeviceId()).then(auto => {
+      verifying_ = false;
+      if (auto && auto.success && !auto.__off) {
+        AUTH.ok = true; AUTH.verified = true; AUTH.at = Date.now(); authSave_(auto);
+        try { STATE.isMaster = !!auto.isMaster; STATE.settings = auto.storeSettings || STATE.settings; STATE.shift = auto.shiftStatus || STATE.shift; document.querySelectorAll('.admin-only').forEach(el => { el.style.display = STATE.isMaster ? '' : 'none'; }); } catch (e) {}
+        try { sqPump(); } catch (e) {}
+        return;
+      }
+      if (auto && auto.success === false) { authBlock_('الخادم رفض الجلسة أو الصلاحيات اتغيرت، فالفواتير المحفوظة لم تُرسل.'); }
+    }).catch(() => { verifying_ = false; });
+  }
+  window.addEventListener('online', function () { try { reVerify_(); } catch (e) {} });
+  window.addEventListener('nafe-net', function () { try { if (!sqOffline_()) reVerify_(); } catch (e) {} });
+
+  const CART_LS_PREFIX = 'nafe_cart_v2:';
+  let _cartSaveT = 0, _cartBound = false;
+  function cartLsKey_() { try { return CART_LS_PREFIX + String(STATE.user || ''); } catch (e) { return CART_LS_PREFIX; } }
+  function cartSaveSoon_() { try { clearTimeout(_cartSaveT); _cartSaveT = setTimeout(cartSave_, 250); } catch (e) {} }
+  function cartSave_() {
+    try {
+      if (!STATE.user) return;
+      const g = id => document.getElementById(id);
+      const o = { t: Date.now(), user: STATE.user, cart: STATE.cart || [], couponUsed: STATE.couponUsed || '', cpnPct: Number(STATE.cpnPct) || 0, cpnPend: !!STATE.cpnPend, cpnSimple: !!STATE.cpnSimple, cpnSig: STATE.cpnSig || '',
+        f: { g: !!(g('posGuestCheck') && g('posGuestCheck').checked), ph: g('posCustPhone') ? g('posCustPhone').value : '', nm: g('posCustName') ? g('posCustName').value : '', pts: g('posRedeemPts') ? g('posRedeemPts').value : '', paid: g('posAmountPaid') ? g('posAmountPaid').value : '', no: g('posNotes') ? g('posNotes').value : '', cpn: g('posCouponCode') ? g('posCouponCode').value : '' } };
+      localStorage.setItem(cartLsKey_(), JSON.stringify(o));
+    } catch (e) {}
+  }
+  function cartLoad_() {
+    try {
+      const raw = localStorage.getItem(cartLsKey_()); if (!raw) return false;
+      const o = JSON.parse(raw); if (!o || !Array.isArray(o.cart)) return false;
+      if (!o.cart.length && !(o.f && (o.f.ph || o.f.no))) return false;
+      STATE.cart = o.cart || []; STATE.couponUsed = o.couponUsed || ''; STATE.cpnPct = Number(o.cpnPct) || 0; STATE.cpnPend = !!o.cpnPend; STATE.cpnSimple = !!o.cpnSimple; STATE.cpnSig = o.cpnSig || '';
+      const f = o.f || {}, g = id => document.getElementById(id);
+      if (g('posGuestCheck')) { g('posGuestCheck').checked = !!f.g; try { toggleGuestFields(); } catch (e) {} }
+      if (g('posCustPhone')) g('posCustPhone').value = f.ph || '';
+      if (g('posCustName')) g('posCustName').value = f.nm || '';
+      if (g('posRedeemPts')) g('posRedeemPts').value = f.pts || '';
+      if (g('posAmountPaid')) g('posAmountPaid').value = f.paid || '';
+      if (g('posNotes')) g('posNotes').value = f.no || '';
+      if (g('posCouponCode')) g('posCouponCode').value = f.cpn || '';
+      renderCart();
+      return true;
+    } catch (e) { return false; }
+  }
+  function cartBindInputs_() {
+    if (_cartBound) return; _cartBound = true;
+    ['posCustPhone', 'posCustName', 'posRedeemPts', 'posAmountPaid', 'posNotes', 'posCouponCode'].forEach(id => {
+      const el = document.getElementById(id); if (el) { el.addEventListener('input', cartSaveSoon_); el.addEventListener('change', cartSaveSoon_); }
+    });
+    const gc = document.getElementById('posGuestCheck'); if (gc) gc.addEventListener('change', cartSaveSoon_);
+    window.addEventListener('pagehide', cartSave_); window.addEventListener('beforeunload', cartSave_);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') cartSave_(); });
+  }
+
+  // ===== build 50: shared cart across devices (same account) =====
+  var CS = { dev: '', cur: 0, q: [], busy: false, pt: 0, tm: 0, on: false };
+  function csEnabled_() { try { return /Nafe12App\//.test(navigator.userAgent || ''); } catch (e) { return false; } }
+  function csDev_() { if (CS.dev) return CS.dev; try { CS.dev = localStorage.getItem('nafe_cs_dev') || ''; if (!CS.dev) { CS.dev = 'd' + Math.random().toString(36).slice(2, 9); localStorage.setItem('nafe_cs_dev', CS.dev); } } catch (e) { CS.dev = 'd0'; } return CS.dev; }
+  function csAcc_() { return (STATE.user && String(STATE.user).trim()) || ''; }
+  function csLs_() { return 'nafe_cs_' + csAcc_(); }
+  function csLoad_() { CS.cur = 0; try { const o = JSON.parse(localStorage.getItem(csLs_()) || 'null'); CS.cur = (o && Number(o.cur)) || 0; } catch (e) {} }
+  function csSave_() { try { localStorage.setItem(csLs_(), JSON.stringify({ cur: CS.cur })); } catch (e) {} }
+  function csOp_(op) { if (!csEnabled_() || !csAcc_() || !STATE.password) return; CS.q.push(op); if (CS.q.length > 120) CS.q = CS.q.slice(-120); csSoon_(); }
+  function csSoon_() { try { clearTimeout(CS.pt); CS.pt = setTimeout(csPush_, 700); } catch (e) {} }
+  async function csPush_() {
+    if (!csAcc_() || !STATE.password || CS.busy || !CS.q.length) return;
+    const ops = CS.q.splice(0, 40); CS.busy = true; let ok = false;
+    try { const r = await runServerQuiet('cartSyncData', csAcc_(), csDev_(), CS.cur, ops); if (r && r.success) { CS.cur = Number(r.seq) || CS.cur; CS.gen = Number(r.gen) || CS.gen; csSave_(); ok = true; } } catch (e) {}
+    CS.busy = false;
+    if (!ok) { CS.q = ops.concat(CS.q); return; }
+    if (CS.q.length) csSoon_();
+  }
+  async function csPull_() {
+    if (!csAcc_() || !STATE.password || CS.busy) return;
+    CS.busy = true;
+    try {
+      const r = await runServerQuiet('cartReadData', csAcc_(), CS.cur);
+      if (r && r.success) {
+        CS.cur = Number(r.seq) || CS.cur; CS.gen = Number(r.gen) || CS.gen; csSave_();
+        const ops = (r.ops || []).filter(x => x && x.d !== csDev_() && x.o);
+        if (ops.length) csApply_(ops);
+      }
+    } catch (e) {}
+    CS.busy = false;
+  }
+  function csApply_(ops) {
+    let ch = false;
+    ops.forEach(x => {
+      const o = x.o || {};
+      if (o.op === 'clear') { STATE.cart = []; ch = true; return; }
+      if (o.op === 'sold') { STATE.cart = []; ch = true; try { if (STATE.user) localStorage.removeItem(cartLsKey_()); } catch (e) {} return; }
+      if (o.op === 'del') { const n0 = STATE.cart.length; STATE.cart = STATE.cart.filter(c => !(c.code === o.code && !c.isCustom)); if (STATE.cart.length !== n0) ch = true; return; }
+      if (o.op === 'set') { const it = STATE.cart.find(c => c.code === o.code && !c.isCustom); if (!it) return; const q = Math.max(1, Number(o.q) || it.qty); if (q !== it.qty) { it.qty = q; ch = true; } const d = Math.max(0, Number(o.d) || 0); if (Math.abs(d - (it.discount || 0)) > 0.004) { it.discount = d; ch = true; } return; }
+      if (o.op === 'add') {
+        const ex = STATE.cart.find(c => c.code === o.code && !c.isCustom && !c.isGift);
+        if (ex) { ex.qty = Math.max(1, ex.qty + (Number(o.q) || 1)); ch = true; return; }
+        const p = (STATE.products || []).find(z => z.code === o.code);
+        if (!p) return;
+        STATE.cart.push({ code: p.code, name: p.name, category: p.category, price: p.retailPrice, maxStock: p.stock, qty: Math.max(1, Number(o.q) || 1), discount: 0, isCustom: false }); ch = true;
+      }
+    });
+    if (ch) { renderCart(); toast('🔄 اتحدثت السلة من جهاز تاني'); }
+  }
+  async function csClaim_() {
+    if (!csEnabled_() || !csAcc_() || !STATE.password) return { success: true, gen: CS.gen, off: true };
+    try { const r = await runServerQuiet('cartSaleClaimData', CS.gen, csDev_()); if (r && r.success) { CS.gen = Number(r.gen) || CS.gen; return r; } return r || { success: false, stale: true }; }
+    catch (e) { return { success: true, gen: CS.gen, off: true }; }
+  }
+  async function csDone_(inv) {
+    if (!csEnabled_()) return null;
+    try { const r = await runServerQuiet('cartSaleDoneData', CS.gen, csDev_(), String(inv || '')); if (r && r.success) CS.gen = Number(r.gen) || CS.gen; return r; } catch (e) { return null; }
+  }
+  async function csRelease_() {
+    if (!csEnabled_()) return null;
+    try { const r = await runServerQuiet('cartSaleReleaseData', CS.gen, csDev_()); if (r && r.success) CS.gen = Number(r.gen) || CS.gen; } catch (e) {}
+  }
+  function csStart_() {
+    if (!csEnabled_()) return;
+    csLoad_();
+    if (CS.on) return; CS.on = true;
+    setTimeout(csPull_, 800);
+    CS.tm = setInterval(() => { if (!document.hidden) csPull_(); }, 6000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) csPull_(); });
+  }
+  function csStop_() { CS.on = false; try { clearInterval(CS.tm); } catch (e) {} CS.q = []; }
+  function cartRemove(i) { const it = STATE.cart[i]; if (!it) return; try { if (!it.isCustom && !it.isGift && !it.giftOffer) csOp_({ op: 'del', code: it.code }); } catch (e) {} STATE.cart.splice(i, 1); renderCart(); }
+
   const SQ = { items: [], busy: false, open: false, key: 'nafe_sq_v1' };
   function sqLoad() { try { SQ.items = JSON.parse(localStorage.getItem(SQ.key) || '[]'); } catch (e) { SQ.items = []; } SQ.items.forEach(x => { if (x.st === 'sending') x.st = 'queued'; }); sqRender(); }
   function sqSave() { try { localStorage.setItem(SQ.key, JSON.stringify(SQ.items.filter(x => x.st !== 'done').map(x => ({ id: x.id, fn: x.fn, args: x.args, label: x.label, st: x.st, msg: x.msg, tries: x.tries, meta: x.meta, ts: x.ts })))); } catch (e) {} }
@@ -571,6 +732,17 @@
     if (SQ.busy || !STATE.password) return;
     const it = SQ.items.find(x => x.st === 'queued' || (x.st === 'retry' && (x.nextAt || 0) <= Date.now())); if (!it) return;
     if (sqOffline_()) { it.msg = 'مستني النت'; sqRender(); return; }
+    if (!AUTH.ok) { it.msg = 'مستني التحقق من الصلاحيات'; sqRender(); reVerify_(); return; }
+    if (!AUTH.verified) { it.msg = 'مستني التحقق من الصلاحيات'; sqRender(); reVerify_(); return; }
+    if (it.fn === 'processSalesInvoice') {
+      const cl_ = await csClaim_();
+      if (cl_ && cl_.stale) {
+        it.st = 'failed'; it.msg = cl_.message || 'السلة اتسجلت على جهاز تاني'; sqSave(); sqRender();
+        try { toast(it.label + ': ' + it.msg, true); } catch (e) {}
+        try { csPull_(); } catch (e) {}
+        return;
+      }
+    }
     SQ.busy = true; it.st = 'sending'; it.startedAt = Date.now(); sqRender();
     let res = null, net = false;
     try { res = await sqCall(it); } catch (e) { net = true; }
@@ -578,6 +750,7 @@
     if (net && sqOffline_()) { it.st = 'queued'; it.msg = 'مستني النت'; }
     else if (net) { it.tries = (it.tries || 0) + 1; if (it.tries >= 6) { it.st = 'failed'; it.msg = 'فشل الاتصال، اضغط إعادة'; } else { it.st = 'retry'; it.nextAt = Date.now() + Math.min(30000, 3000 * it.tries); it.msg = 'بيعيد المحاولة...'; } }
     else if (res.success || res.requestSaved) { it.st = 'done'; it.res = res; it.msg = res.message || ''; sqDone(it);
+      if (it.fn === 'processSalesInvoice') { try { await csDone_(res && res.invoiceId); } catch (e) {} }
       try { const mb_ = document.getElementById('modalBackdrop'), fresh_ = (Date.now() - (it.ts || 0)) < 120000;
         if (it.fn === 'processSalesInvoice' && res.success && res.invoiceId && !res.duplicate) {
           const cur_ = STATE.currentReceiptData;
@@ -586,7 +759,7 @@
         }
         if (it.fn === 'processSalesInvoice' && res.success && res.invoiceId && !res.duplicate) notifyInvoicePng_(res);
       } catch (e) {} }
-    else { it.st = 'failed'; it.msg = res.message || 'فشل الحفظ'; try { rcptMarkFailed_(it, it.msg); } catch (e) {} toast(it.label + ': ' + it.msg, true); }
+    else { it.st = 'failed'; it.msg = res.message || 'فشل الحفظ'; try { rcptMarkFailed_(it, it.msg); } catch (e) {} toast(it.label + ': ' + it.msg, true); if (it.fn === 'processSalesInvoice') { try { await csRelease_(); } catch (e) {} } }
     sqSave(); SQ.busy = false; sqRender(); sqPump();
   }
   function notifyInvoicePng_(res) {
