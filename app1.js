@@ -163,7 +163,7 @@
     STATE.refreshing = false; h.classList.remove('spin');
   }
   function tabLoad_(id) {
-    const map = { sales: () => loadSalesData(false), inventory: () => { loadProducts(); loadEmp(); }, purchases: () => { loadSuppliers(); loadPurchasesArchive(); }, cash: loadCashDashboard, customers: loadCustomers, suppliers: loadSuppliers, profits: initProfits, requests: loadRequests, shortages: loadShortages, notes: loadNotes, coupons: loadCouponsTab, admin: loadAdminTab };
+    const map = { sales: () => loadSalesData(false), inventory: () => { loadProducts(); loadEmp(); }, purchases: () => { loadSuppliers(); loadPurchasesArchive(); }, cash: loadCashDashboard, customers: loadCustomers, suppliers: loadSuppliers, profits: initProfits, requests: loadRequests, shortages: loadShortages, notes: loadNotes, coupons: loadCouponsTab, damaged: loadDamagedTab, admin: loadAdminTab };
     return map[id]?.();
   }
   function switchTab(id, btn) {
@@ -510,14 +510,16 @@
     if (!STATE.cart.length) return toast('السلة فارغة!', true);
     if (STATE.cpnPend && STATE.couponUsed) { const vs_ = await cpnVerify_(); if (vs_ === 'fail') return; if (vs_ === 'changed') return toast('السيرفر عدّل الخصم لحد السعر الأدنى أو حد الكوبون. راجع الإجمالي واضغط إتمام تاني', true); }
     if (STATE.isMaster) { const lows_ = STATE.cart.filter(it => { if (it.isCustom || !(it.price > 0)) return false; const p_ = STATE.products.find(z => z.code === it.code), f_ = p_ ? Number(p_.floor) || 0 : 0; return f_ > 0 && (it.price - Math.min(it.price, Math.max(0, it.discount || 0))) < f_; }); if (lows_.length && !confirm('تحذير: ' + lows_.map(it => it.name).join('، ') + ' بسعر أقل من الحد المسموح. تكمل البيع؟')) return; }
-    const isG = $('posGuestCheck').checked, ph = formatPhoneClient($('posCustPhone').value.trim()), name = $('posCustName').value.trim(), pts = parseFloat($('posRedeemPts').value) || 0, paid = isG ? '' : $('posAmountPaid').value, notes = $('posNotes').value.trim();
+    const isG = $('posGuestCheck').checked, ph = formatPhoneClient($('posCustPhone').value.trim()), name = $('posCustName').value.trim(), pts = parseFloat($('posRedeemPts').value) || 0, paid = isG ? '' : $('posAmountPaid').value;
+    const exTag_ = STATE._exFrom ? (' [استبدال:' + STATE._exFrom + ']') : '';
+    const notes = ($('posNotes').value.trim() + exTag_).trim();
     const opId = 'OP' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), sold = warrantyApply_(JSON.parse(JSON.stringify(STATE.cart))), coupon = STATE.cart.some(x => x.isGift && !x.giftOffer) ? '' : (STATE.couponUsed || '');
     let tot = 0; sold.forEach(x => { const p = Number(x.price) || 0; tot += (p - Math.min(p, Math.max(0, Number(x.discount) || 0))) * Math.max(1, parseInt(x.qty, 10) || 1); });
     const oaId_ = STATE.oaPay || '';
     try { rcptOpenInstant_(opId, sold, tot, { name: name, ph: ph, paid: paid, isG: isG }); } catch (e) {}
     sqAdd('processSalesInvoice', [ph, sold, pts, name, notes, STATE.user, isG, notes, paid, opId].concat(oaId_ ? [oaId_] : []), (oaId_ ? 'دفع حساب ' : 'فاتورة ') + '' + tot.toFixed(2) + ' ج' + (name ? ' - ' + name : ''), { gift: !!($('posGift') && $('posGift').checked && $('posGiftRow').style.display !== 'none'), giftPct: ($('posGiftPct') && $('posGiftPct').value) || '', giftOpen: !!($('posGiftOpen') && $('posGiftOpen').checked), sold: sold, coupon: coupon, ph: ph, isG: isG, opId: opId, name: name, wasNew: !!(STATE.custHint && STATE.custHint.firstTime && !isG) });
     { const cn_ = ($('posCustNote').value || '').trim(); if (cn_ && !isG && ph) { runServerQuiet('addCustNoteData', ph, name, cn_, STATE.password); $('posCustNote').value = ''; if ($('posCustNotes')) $('posCustNotes').innerHTML = ''; } }
-    clearCart(); $('posNotes').value = ''; $('posRedeemPts').value = '0'; $('posAmountPaid').value = '';
+    clearCart(); STATE._exFrom = ''; $('posNotes').value = ''; $('posRedeemPts').value = '0'; $('posAmountPaid').value = '';
   }
 
 
@@ -840,8 +842,12 @@
     const W = 440, maxW = W - 48, tc = document.createElement('canvas').getContext('2d');
     tc.font = 'bold 13px Tahoma,Arial'; const niceL = nice ? wrapArabicText(tc, nice, maxW) : [];
     tc.font = '12px Tahoma,Arial'; const footL = wrapArabicText(tc, s.receiptFooter || 'شكراً لزيارتكم!', maxW), accL = inv.accountingNote ? wrapArabicText(tc, inv.accountingNote, maxW) : [];
-    const hasPts = !inv.isGuestCustomer && cPh !== '-', hasGross = inv.grossTotal && Number(inv.grossTotal) > Number(inv.netPaid), hasDiff = inv.actualCashCollected !== undefined && Number(inv.actualCashCollected) !== Number(inv.netPaid);
-    const exQr = s.receiptQrMode === 'custom' ? String(s.receiptExtraQr || '').trim() : '', itOrig = items.reduce((a, it) => a + (it.price > 0 ? Number((it.price * (it.qty || 1)).toFixed(2)) : 0), 0), itFin = items.reduce((a, it) => { const q = it.qty || 1, fu = it.finalUnitPrice !== undefined ? it.finalUnitPrice : (it.price - (it.discount || 0)); return a + (it.price > 0 ? Number((fu * q).toFixed(2)) : 0); }, 0), itDisc = Number((itOrig - itFin).toFixed(2)), itRows = itDisc > 0.004 ? (hasGross ? 1 : 2) : 0, H = 660 + (items.length * 38) + (itRows * 22) + (hasGross ? 24 : 0) + (hasDiff ? 24 : 0) + (hasPts ? (vDays > 0 ? 54 : 34) : 0) + (accL.length * 20) + (niceL.length * 22) + (footL.length * 20);
+    const hasPts = !inv.isGuestCustomer && cPh !== '-', hasDiff = inv.actualCashCollected !== undefined && Number(inv.actualCashCollected) !== Number(inv.netPaid);
+    const exL_ = items.filter(it => /\[استبدال_بـ:/.test(String(it.note || ''))), edited_ = items.some(it => /\[تعديل #/.test(String(it.note || '')));
+    const exD_ = items.map(it => String(it.note || '').match(/\[فرق_استبدال:(-?[0-9.]+)\|([A-Z0-9-]+)\]/)).find(Boolean) || null;
+    const isExch_ = !!exD_ || (Number(inv.returned) > 0 && items.some(it => !it.isReturned && /\[تعديل #/.test(String(it.note || ''))));
+    const exDiff_ = exD_ ? Number(exD_[1]) : (isExch_ ? Number((Number(inv.netPaid) - Number(inv.returned)).toFixed(2)) : null);
+    const exQr = s.receiptQrMode === 'custom' ? String(s.receiptExtraQr || '').trim() : '', itOrig = items.reduce((a, it) => a + (it.price > 0 && !it.isReturned ? Number((it.price * (it.qty || 1)).toFixed(2)) : 0), 0), itFin = items.reduce((a, it) => { const q = it.qty || 1, fu = it.finalUnitPrice !== undefined ? it.finalUnitPrice : (it.price - (it.discount || 0)); return a + (it.price > 0 && !it.isReturned ? Number((fu * q).toFixed(2)) : 0); }, 0), grossUse_ = (Number(inv.returned) > 0 ? itOrig : Number(inv.grossTotal || 0)), hasGross = grossUse_ > Number(inv.netPaid) + 0.004, itDisc = Number((itOrig - itFin).toFixed(2)), itRows = itDisc > 0.004 ? (hasGross ? 1 : 2) : 0, H = 660 + (items.length * 38) + (exL_.length * 22) + (edited_ ? 22 : 0) + (exDiff_ !== null ? 24 : 0) + (Number(inv.returned) > 0 ? 22 : 0) + (itRows * 22) + (hasGross ? 24 : 0) + (hasDiff ? 24 : 0) + (hasPts ? (vDays > 0 ? 54 : 34) : 0) + (accL.length * 20) + (niceL.length * 22) + (footL.length * 20);
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const ctx = cv.getContext('2d'); ctx.direction = 'rtl'; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
     const dash = y => { ctx.save(); ctx.strokeStyle = '#94a3b8'; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(22, y); ctx.lineTo(W - 22, y); ctx.stroke(); ctx.restore(); };
@@ -850,25 +856,33 @@
     ctx.font = '13px Tahoma,Arial'; ctx.fillText(`التاريخ: ${inv.dateFormatted}  |  ${inv.timeFormatted || ''}`, W - 24, 150);
     ctx.fillText(`العميل: ${inv.customerName} (${cPh})`, W - 24, 172); ctx.fillText(`الكاشير: ${inv.cashierName || STATE.user}`, W - 24, 194);
     dash(210);
+    if (edited_) { ctx.textAlign = 'right'; ctx.font = 'bold 12px Tahoma,Arial'; ctx.fillStyle = '#b45309'; ctx.fillText('✏️ فاتورة معدّلة', W - 24, 234); }
 
     let y = 270;
     items.forEach(it => {
       const q = it.qty || 1, oTot = Number((it.price * q).toFixed(2)), fu = it.finalUnitPrice !== undefined ? it.finalUnitPrice : (it.price - (it.discount || 0)), fTot = Number((fu * q).toFixed(2));
-      ctx.font = '13px Tahoma,Arial'; ctx.fillStyle = '#0f172a'; ctx.textAlign = 'right'; ctx.fillText(it.name.length > 24 ? it.name.slice(0, 24) + '..' : it.name, W - 24, y);
-      ctx.textAlign = 'center'; ctx.fillText(String(q), 175, y);
+      const ret_ = !!it.isReturned, nm_ = it.name.length > 24 ? it.name.slice(0, 24) + '..' : it.name;
+      ctx.font = '13px Tahoma,Arial'; ctx.fillStyle = ret_ ? '#94a3b8' : '#0f172a'; ctx.textAlign = 'right'; ctx.fillText(nm_, W - 24, y);
+      if (ret_) { const nw_ = ctx.measureText(nm_).width; ctx.save(); ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(W - 24 - nw_, y - 4); ctx.lineTo(W - 24, y - 4); ctx.stroke(); ctx.restore(); }
+      ctx.fillStyle = ret_ ? '#94a3b8' : '#0f172a'; ctx.textAlign = 'center'; ctx.fillText(String(q), 175, y);
       const isDisc = it.price > 0 && fTot < oTot;
-      ctx.textAlign = 'left'; ctx.font = (isDisc ? 'bold 15px' : 'bold 13px') + ' Tahoma,Arial'; ctx.fillStyle = isDisc ? '#047857' : '#0f172a'; const fStr = fTot.toFixed(2); ctx.fillText(fStr, 24, y);
+      ctx.textAlign = 'left'; ctx.font = (isDisc ? 'bold 15px' : 'bold 13px') + ' Tahoma,Arial'; ctx.fillStyle = ret_ ? '#94a3b8' : (isDisc ? '#047857' : '#0f172a'); const fStr = fTot.toFixed(2); ctx.fillText(fStr, 24, y);
+      if (ret_) { const pw_ = ctx.measureText(fStr).width; ctx.save(); ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(24, y - 4); ctx.lineTo(24 + pw_, y - 4); ctx.stroke(); ctx.restore(); }
       if (isDisc) {
         const fw = ctx.measureText(fStr).width, oStr = oTot.toFixed(2), ox = 24 + fw + 10;
         ctx.font = '12px Tahoma,Arial'; ctx.fillStyle = '#64748b'; ctx.fillText(oStr, ox, y);
         const ow = ctx.measureText(oStr).width; ctx.save(); ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(ox, y - 4); ctx.lineTo(ox + ow, y - 4); ctx.stroke(); ctx.restore();
       }
+      const exm_ = String(it.note || '').match(/\[استبدال_بـ:([^|\]]+)\|([^\]]*)\]/);
+      if (exm_) { y += 20; ctx.textAlign = 'right'; ctx.font = 'bold 12px Tahoma,Arial'; ctx.fillStyle = '#b45309'; ctx.fillText('↔️ بدل: ' + String(exm_[2] || '').slice(0, 42) + ' (' + exm_[1] + ')', W - 24, y); }
       y += 38;
     });
     dash(y - 12); y += 16; ctx.textAlign = 'right';
-    if (hasGross) { ctx.font = '13px Tahoma,Arial'; ctx.fillStyle = '#475569'; ctx.fillText(`الإجمالي قبل الخصم: ${Number(inv.grossTotal).toFixed(2)} ج.م`, W - 24, y); y += 22; }
+    if (hasGross) { ctx.font = '13px Tahoma,Arial'; ctx.fillStyle = '#475569'; ctx.fillText(`الإجمالي قبل الخصم: ${grossUse_.toFixed(2)} ج.م`, W - 24, y); y += 22; }
     if (itDisc > 0.004) { ctx.font = '13px Tahoma,Arial'; ctx.fillStyle = '#475569'; if (!hasGross) { ctx.fillText(`الإجمالي قبل الخصم: ${itOrig.toFixed(2)} ج.م`, W - 24, y); y += 22; } ctx.fillStyle = '#047857'; ctx.fillText(`${inv.couponCode ? '🎟️ خصم كوبون (' + String(inv.couponCode) + ')' : '🎁 خصم'}: -${itDisc.toFixed(2)} ج.م`, W - 24, y); y += 22; }
-    ctx.fillStyle = '#0f172a'; ctx.font = 'bold 18px Tahoma,Arial'; ctx.fillText(`الصافي المطلوب: ${Number(inv.netPaid).toFixed(2)} ج.م`, W - 24, y); y += 24;
+    ctx.fillStyle = '#0f172a'; ctx.font = 'bold 18px Tahoma,Arial'; ctx.fillText(`${Number(inv.returned) > 0 ? 'صافي الفاتورة' : 'الصافي المطلوب'}: ${Number(inv.netPaid).toFixed(2)} ج.م`, W - 24, y); y += 24;
+    if (Number(inv.returned) > 0) { ctx.font = 'bold 13px Tahoma,Arial'; ctx.fillStyle = '#dc2626'; ctx.fillText(`↩️ مرتجع اترد للعميل: ${Number(inv.returned).toFixed(2)} ج.م`, W - 24, y); y += 22; }
+    if (exDiff_ !== null) { const dv_ = exDiff_, sfx_ = exD_ ? ` (بدل ${exD_[2]})` : ''; ctx.font = 'bold 14px Tahoma,Arial'; ctx.fillStyle = '#b45309'; ctx.fillText(dv_ >= 0 ? `↔️ فرق الاستبدال المطلوب: ${dv_.toFixed(2)} ج.م${sfx_}` : `↔️ المطلوب ردّه للعميل: ${Math.abs(dv_).toFixed(2)} ج.م${sfx_}`, W - 24, y); y += 24; }
     if (hasDiff) { ctx.font = 'bold 14px Tahoma,Arial'; ctx.fillStyle = '#1d4ed8'; ctx.fillText(`المدفوع نقداً: ${Number(inv.actualCashCollected).toFixed(2)} ج.م`, W - 24, y); y += 22; }
     if (hasPts) {
       ctx.font = 'bold 12px Tahoma,Arial'; ctx.fillStyle = Number(inv.newTotalPoints) < 0 ? '#dc2626' : '#1e3a8a';
@@ -911,9 +925,26 @@
     const dt = inv.dateFormatted || inv.date || '', tm = inv.timeFormatted || inv.time || '';
     if (dt) L.push('التاريخ: ' + dt + (tm ? ' ' + tm : ''));
     if (inv.customerName && inv.customerName !== 'عميل نقدي') L.push('العميل: ' + inv.customerName);
-    (STATE.currentReceiptItems || []).forEach(function (it) { const q = Number(it.qty) || 1; L.push('• ' + (it.name || '') + (q > 1 ? ' × ' + q : '') + ' = ' + f(Number(it.price) * q)); });
+    const rItems_ = STATE.currentReceiptItems || [];
+    rItems_.forEach(function (it) {
+      const q = Number(it.qty) || 1;
+      if (it.isReturned) {
+        L.push('↩️ ' + (it.name || '') + (q > 1 ? ' × ' + q : '') + ' — مرتجع (مش محسوب في الإجمالي)');
+        const exm_ = String(it.note || '').match(/\[استبدال_بـ:([^|\]]+)\|([^\]]*)\]/);
+        if (exm_) L.push('   ↔️ بدل: ' + String(exm_[2] || '').trim() + ' (' + exm_[1] + ')');
+        return;
+      }
+      const fu_ = it.finalUnitPrice !== undefined ? it.finalUnitPrice : (Number(it.price) - Number(it.discount || 0));
+      L.push('• ' + (it.name || '') + (q > 1 ? ' × ' + q : '') + ' = ' + f(fu_ * q));
+    });
     if (Number(inv.discount) > 0) L.push('الخصم: ' + f(inv.discount));
-    L.push('الإجمالي: ' + f(inv.netPaid) + ' ج.م');
+    L.push((Number(inv.returned) > 0 ? 'صافي الفاتورة: ' : 'الإجمالي: ') + f(inv.netPaid) + ' ج.م');
+    if (Number(inv.returned) > 0) L.push('↩️ مرتجع اترد للعميل: ' + f(inv.returned) + ' ج.م');
+    { const exD_ = rItems_.map(it => String(it.note || '').match(/\[فرق_استبدال:(-?[0-9.]+)\|([A-Z0-9-]+)\]/)).find(Boolean) || null;
+      const isExch_ = !!exD_ || (Number(inv.returned) > 0 && rItems_.some(it => !it.isReturned && /\[تعديل #/.test(String(it.note || ''))));
+      const dv_ = exD_ ? Number(exD_[1]) : (isExch_ ? Number((Number(inv.netPaid) - Number(inv.returned)).toFixed(2)) : null);
+      if (dv_ !== null) L.push(dv_ >= 0 ? '↔️ فرق الاستبدال المطلوب: ' + f(dv_) + ' ج.م' + (exD_ ? ' (بدل ' + exD_[2] + ')' : '') : '↔️ المطلوب ردّه للعميل: ' + f(Math.abs(dv_)) + ' ج.م' + (exD_ ? ' (بدل ' + exD_[2] + ')' : ''));
+    }
     if (inv.newTotalPoints != null) L.push('نقاطك: ' + inv.newTotalPoints);
     L.push('شكراً لزيارتك ' + (st.storeName || ''));
     return L.join('\n');
@@ -1232,20 +1263,27 @@
     window.__ovCb = cb;
   }
   async function ovGo_() { const r = ($('ovReason').value || '').trim(), p = $('ovPass').value || ''; if (r.length < 3) return toast('اكتب سبب مكتوب', true); if (!p) return toast('اكتب باسورد المدير', true); const cb = window.__ovCb; window.__ovCb = null; closeModal(); if (cb) cb(p, r); }
-  async function doRefund(idx, op, rs) {
-    if (!op && !confirm('تأكيد إرجاع الصنف ورد قيمته من الدرج؟')) return;
-    showLoader('جاري تسجيل المرتجع...'); const r = await runServer('refundSale', idx, op || STATE.password || '');
+  async function doRefund(idx, op, rs, cond) {
+    if (!cond) return openRefundCond_(idx);
+    showLoader('جاري تسجيل المرتجع...'); const r = await runServer('refundSale', idx, op || STATE.password || '', { condition: cond });
     STATE._invCache = {}; hideLoader();
-    if (r && r.needOverride) return askOverride_((a, b) => doRefund(idx, a, b));
+    if (r && r.needOverride) return askOverride_((a, b) => doRefund(idx, a, b, cond));
     toast(r.message, !r.success);
     if (r.success) { STATE.allSalesCache = null; loadSalesData(true); loadProducts(); loadCustomers(); vch(r); }
   }
+  function openRefundCond_(idx) {
+    openModal('↩️ مرتجع صنف', `<div style="font-size:13px;margin-bottom:10px;">الصنف رجع إيه؟ ده اللي بيحدد يروح فين في المخزن.</div>
+      <button class="btn btn-primary w-100" style="margin-bottom:8px;" onclick="refundCondGo_(${idx},'ok')">✅ سليم — يرجع للمتاح للبيع</button>
+      <button class="btn btn-danger w-100" onclick="refundCondGo_(${idx},'damaged')">🛠️ تالف / ضمان — يروح التوالف</button>
+      <div style="font-size:11px;color:var(--muted);margin-top:8px;">الاتنين بيرجعوا فلوس العميل من الدرج زي بعض. الفرق بس في مكان الصنف.</div>`);
+  }
+  function refundCondGo_(idx, cond) { closeModal(); doRefund(idx, '', null, cond); }
   function openExchangeModal(idx) {
     window.__exSel = null;
     const opts = (STATE.products || []).slice(0, 900).map(p => `<option value="${esc(p.code)}">${esc(p.name)} — ${p.retailPrice} ج</option>`).join('');
     openModal('🔄 استبدال صنف', `<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">بيتم أولاً إرجاع الصنف القديم (بنفس قواعد الضمان)، وبعدها الصنف البديل بيتحط في سلة البيع — كمّل البيع عادي والفرق بيتحسب لوحده.</div><div class="form-row"><label>الصنف البديل</label><input list="exProdList" id="exProd" placeholder="اكتب كود أو اسم الصنف" autocomplete="off"><datalist id="exProdList">${opts}</datalist></div><div class="form-row"><label>الكمية</label><input type="number" id="exQty" value="1" min="1"></div><button class="btn btn-gold w-100" onclick="confirmExchange(${idx})">تنفيذ الاستبدال</button>`);
   }
-  async function confirmExchange(idx, op, rs) {
+  async function confirmExchange(idx, op, rs, cond) {
     let sel = window.__exSel;
     if (!op) {
       const raw = ($('exProd') ? $('exProd').value : '').trim(); if (!raw) return toast('اختار الصنف البديل', true);
@@ -1257,14 +1295,46 @@
       window.__exSel = sel;
     }
     if (!sel) return toast('اختار الصنف البديل تاني', true);
-    showLoader('جاري تنفيذ الاستبدال...'); const r = await runServer('refundSale', idx, op || STATE.password || ''); hideLoader();
-    if (r && r.needOverride) { closeModal(); return askOverride_((a, b) => confirmExchange(idx, a, b)); }
+    if (!cond) {
+      return openModal('🔄 الاستبدال — حالة الصنف القديم', `<div style="font-size:13px;margin-bottom:10px;">الصنف القديم رجع إيه؟ (البديل: ${esc(sel.name)} × ${sel.qty})</div>
+        <button class="btn btn-primary w-100" style="margin-bottom:8px;" onclick="exCondGo_(${idx},'ok')">✅ سليم — يرجع للمتاح للبيع</button>
+        <button class="btn btn-danger w-100" onclick="exCondGo_(${idx},'damaged')">🛠️ تالف / ضمان — يروح التوالف</button>`);
+    }
+    const exInv_ = ((STATE.allSalesCache || []).find(s => s.rowIndex === idx) || {}).invoiceId || '';
+    showLoader('جاري تنفيذ الاستبدال...'); const r = await runServer('refundSale', idx, op || STATE.password || '', { condition: cond }); hideLoader();
+    if (r && r.needOverride) { closeModal(); return askOverride_((a, b) => confirmExchange(idx, a, b, cond)); }
     if (!r.success) return toast(r.message, true);
-    closeModal(); switchTab('pos');
+    closeModal(); switchTab('pos'); STATE._exFrom = exInv_ || '';
     for (let k = 0; k < sel.qty; k++) addToCart(sel.code);
     window.__exSel = null;
     STATE._invCache = {}; STATE.allSalesCache = null; loadProducts(); loadSalesData(true);
     toast('تم إرجاع الصنف القديم ✅ والبديل (' + sel.name + ' × ' + sel.qty + ') في السلة — كمّل البيع', false);
+  }
+
+  function exCondGo_(idx, cond) { closeModal(); confirmExchange(idx, '', null, cond); }
+
+  async function loadDamagedTab() {
+    const body = $('damagedTableBody'); if (!body) return;
+    body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">جاري التحميل...</td></tr>';
+    let r = null; try { r = await runServer('getDamagedData'); } catch (_) {}
+    if (!r || !r.success) { body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--danger);">' + esc((r && r.message) || 'تعذر التحميل') + '</td></tr>'; return; }
+    const items = r.items || [];
+    if ($('dmgCount')) $('dmgCount').innerText = items.length + ' صنف';
+    if (!items.length) { body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">مفيش توالف دلوقتي ✅</td></tr>'; return; }
+    body.innerHTML = items.map(p => `<tr><td><b>${esc(fmtSku(p.code))}</b></td><td>${esc(p.name)}</td><td>${esc(p.cat)}</td><td><span class="badge badge-err">${p.qty}</span></td><td>${p.available}</td><td class="flex-gap"><button class="btn btn-sm btn-gold" onclick="openDamagedMove_('${jsAttr(p.code)}','${jsAttr(p.name)}',${p.qty})">نقل للمتاح</button></td></tr>`).join('');
+  }
+  function openDamagedMove_(code, name, bal) {
+    openModal('↔️ نقل من التوالف للمتاح', `<div style="font-size:13px;margin-bottom:8px;">${esc(name)} — رصيد التوالف: <b>${bal}</b></div>
+      <div class="form-row"><label>الكمية</label><input type="number" id="dmQty" value="1" min="1" max="${bal}"></div>
+      <div class="form-row"><label>السبب</label><input type="text" id="dmReason" placeholder="مثال: اتصلح / اترجع سليم"></div>
+      <div class="form-row"><label>باسورد المدير</label><input type="password" id="dmPass" autocomplete="off"></div>
+      <button class="btn btn-gold w-100" onclick="moveDamagedGo_('${jsAttr(code)}')">تحويل للمتاح</button>`);
+  }
+  async function moveDamagedGo_(code) {
+    const q = Math.max(1, parseInt((($('dmQty') || {}).value), 10) || 1), rs = (($('dmReason') || {}).value) || '', ps = (($('dmPass') || {}).value) || '';
+    showLoader('جاري النقل...'); let r = null; try { r = await runServer('moveDamagedData', code, q, 'toSale', rs, ps, STATE.user); } catch (_) {} hideLoader();
+    toast((r && r.message) || (r && r.success ? 'تم النقل ✅' : 'تعذر النقل'), !(r && r.success));
+    if (r && r.success) { closeModal(); loadDamagedTab(); loadProducts(); }
   }
 
   function renderInventoryTable() {

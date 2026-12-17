@@ -148,6 +148,7 @@
   <button class="nav-btn active" onclick="switchTab('pos',this)">🛒 نقطة البيع</button>
   <button class="nav-btn" onclick="switchTab('sales',this)">📊 المبيعات والفواتير</button>
   <button class="nav-btn" onclick="switchTab('inventory',this)">📦 المخزن</button>
+  <button class="nav-btn" onclick="switchTab('damaged',this)">🛠️ التوالف</button>
   <button class="nav-btn admin-only" onclick="switchTab('purchases',this)">📥 المشتريات</button>
   <button class="nav-btn" onclick="switchTab('cash',this)">💳 الكاش وفوري</button>
   <button class="nav-btn" onclick="switchTab('customers',this)">👥 العملاء</button>
@@ -425,6 +426,14 @@
     <div class="card">
       <div class="card-header"><span class="card-title">إدارة الموردين والديون</span><div class="flex-gap"><select id="supSort" onchange="renderSuppliersTable()" style="width:auto;"><option value="">ترتيب: افتراضي</option><option value="desc">المتبقي: من الأعلى للأقل</option><option value="asc">المتبقي: من الأقل للأعلى</option></select><button class="btn btn-sm btn-gold" onclick="openSupplierModal()">+ مورد جديد</button></div></div>
       <div class="table-wrap"><table id="suppliersTable"><thead><tr><th>المورد</th><th>الهاتف</th><th>إجمالي الديون</th><th>المسدد</th><th>المتبقي</th><th>إجراءات</th></tr></thead><tbody id="suppliersTableBody"></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="tab-damaged" class="tab-pane">
+    <div class="card">
+      <div class="card-header"><span class="card-title">🛠️ التوالف (مرتجع تالف / ضمان)</span><div class="flex-gap"><span id="dmgCount" style="font-size:12px;color:var(--muted);"></span><button class="btn btn-sm btn-primary" onclick="loadDamagedTab()">تحديث</button></div></div>
+      <div style="font-size:12px;color:var(--muted);margin:0 0 8px;">أصناف مش للبيع، وبره رأس المال. النقل من التوالف للمتاح بباسورد مدير.</div>
+      <div class="table-wrap"><table><thead><tr><th>الكود</th><th>الصنف</th><th>القسم</th><th>رصيد التوالف</th><th>المتاح للبيع</th><th>إجراء</th></tr></thead><tbody id="damagedTableBody"></tbody></table></div>
     </div>
   </section>
 
