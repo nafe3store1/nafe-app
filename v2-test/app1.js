@@ -780,6 +780,7 @@
     const op = cur._opId;
     Object.assign(cur, res, { _pending: false, _opId: op });
     if (items && items.length) STATE.currentReceiptItems = items;
+    try { warrSave_(res.invoiceId, items && items.length ? items : STATE.currentReceiptItems); } catch (e) {}
     const t = document.getElementById('modalTitle'); if (t) t.innerText = '🧾 إيصال حراري PNG (' + res.invoiceId + ')';
     rcptStatus_('✅ <b>الفاتورة اتحفظت</b> — رقم ' + esc(res.invoiceId), '#047857', 'rgba(4,120,87,.12)');
     try { renderReceiptCanvas(); } catch (e) {}
@@ -815,6 +816,12 @@
 
   function giftGet_(id) { try { return (STATE.gifts && STATE.gifts[id]) || (JSON.parse(localStorage.getItem('nafe_gifts_v1') || '{}')[id]) || null; } catch (e) { return null; } }
   function giftSet_(id, g) { try { STATE.gifts = STATE.gifts || {}; STATE.gifts[id] = g; const m = JSON.parse(localStorage.getItem('nafe_gifts_v1') || '{}'); m[id] = g; const ks = Object.keys(m); if (ks.length > 40) delete m[ks[0]]; localStorage.setItem('nafe_gifts_v1', JSON.stringify(m)); } catch (e) {} }
+  /* ضمان الفاتورة: الأيام بتتحط على بنود البيع في السلة (wDays)، وهنا بنحفظها على الجهاز
+     وبنرجّعها للبنود اللي جاية من السيرفر عشان تطلع في نص الفاتورة وصورتها بعد كده. */
+  function warrMap_() { try { return JSON.parse(localStorage.getItem('nafe_warranty_v1') || '{}') || {}; } catch (e) { return {}; } }
+  function warrSave_(invId, items) { try { if (!invId) return; const L = (items || []).filter(x => Number(x && x.wDays) > 0).map(x => ({ k: String(x.code || x.name || ''), d: Number(x.wDays) })); if (!L.length) return; const m = warrMap_(); m[invId] = L; const ks = Object.keys(m); if (ks.length > 60) delete m[ks[0]]; localStorage.setItem('nafe_warranty_v1', JSON.stringify(m)); } catch (e) {} }
+  function mergeWarranty_(items, inv) { try { if (!items || !items.length) return items || []; const id = inv && inv.invoiceId, m = id ? warrMap_() : {}, map = {}; (m[id] || []).forEach(x => { map[String(x.k)] = Number(x.d) || 0; }); if (STATE.currentReceiptData && STATE.currentReceiptData.invoiceId === id) (STATE.currentReceiptItems || []).forEach(x => { if (Number(x.wDays) > 0) map[String(x.code || x.name || '')] = Number(x.wDays); }); if (!Object.keys(map).length) return items; return items.map(x => (Number(x.wDays) > 0 || !map[String(x.code || x.name || '')]) ? x : Object.assign({}, x, { wDays: map[String(x.code || x.name || '')] })); } catch (e) { return items || []; } }
+  function warrEnd_(inv, days) { try { const n = Number(days) || 0; if (!(n > 0)) return ''; const src = String((inv && (inv.date || inv.dateFormatted)) || ''), m = src.match(/(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/); if (!m) return ''; const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); d.setUTCDate(d.getUTCDate() + n); const p = x => String(x).padStart(2, '0'); return p(d.getUTCDate()) + '-' + p(d.getUTCMonth() + 1) + '-' + d.getUTCFullYear(); } catch (e) { return ''; } }
   function buildReceiptCanvasElement(ov) {
     const cv = buildReceiptBase_(ov); if (!cv) return cv; const inv = ov ? ov.inv : STATE.currentReceiptData, g = inv && inv.invoiceId ? giftGet_(inv.invoiceId) : null; if (!g) return cv;
     try { const gc = buildCouponCanvas({ code: g.code, pct: g.pct || 0, cap: g.cap || 0, amt: g.cap ? 0 : g.amt, use: g.use || 0, expiry: g.expiry, store: g.store || '', owner: g.owner || '', nx: !!g.nx, inv: g.inv === undefined ? 0 : g.inv, invLeft: g.invLeft === undefined ? '' : g.invLeft }), GAP = 36, out = document.createElement('canvas'); out.width = Math.max(cv.width, gc.width); out.height = cv.height + GAP + gc.height; const x = out.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, out.width, out.height); x.drawImage(cv, (out.width - cv.width) / 2, 0); x.strokeStyle = '#000'; x.lineWidth = 1.5; x.setLineDash([8, 6]); x.beginPath(); x.moveTo(14, cv.height + GAP / 2); x.lineTo(out.width - 14, cv.height + GAP / 2); x.stroke(); x.setLineDash([]); x.fillStyle = '#000'; x.font = '13px Tahoma,Arial'; x.textAlign = 'center'; x.fillStyle = '#fff'; x.fillRect(out.width / 2 - 52, cv.height + GAP / 2 - 9, 104, 18); x.fillStyle = '#000'; x.fillText('✂ قص هنا', out.width / 2, cv.height + GAP / 2 + 5); x.drawImage(gc, (out.width - gc.width) / 2, cv.height + GAP); cv.width = cv.height = 0; gc.width = gc.height = 0; return out; } catch (e) { return cv; }
@@ -842,14 +849,16 @@
     _rcptTplFoot = { key: key, cv: cv }; return cv;
   }
   function buildReceiptBase_(ov) {
-    const inv = ov ? ov.inv : STATE.currentReceiptData, items = ov ? ov.items : (STATE.currentReceiptItems || []); if (!inv) return null;
+    const inv = ov ? ov.inv : STATE.currentReceiptData, items = mergeWarranty_(ov ? ov.items : (STATE.currentReceiptItems || []), inv); if (!inv) return null;
     let nice = ov ? (ov.nice || '') : ($('rcptCustomNiceNote')?.value || '').trim(); const s = ov ? ov.s : (inv.storeSettings || STATE.settings); if (!ov && inv.cpn && inv.cpn.code) nice = (nice ? nice + ' • ' : '') + '🎁 كوبون خصم ' + inv.cpn.pct + '% على الزيارة الجاية: ' + inv.cpn.code + ' (لحد ' + inv.cpn.expiry + ')';
     const sPh = formatPhoneClient(s.storePhone || '01050805027'), cPh = formatPhoneClient(inv.customerPhone || '-'), vDays = Number(s.pointsValidityDays || 0);
     const W = 440, maxW = W - 48, tc = document.createElement('canvas').getContext('2d');
     tc.font = 'bold 13px Tahoma,Arial'; const niceL = nice ? wrapArabicText(tc, nice, maxW) : [];
     tc.font = '12px Tahoma,Arial'; const footL = wrapArabicText(tc, s.receiptFooter || 'شكراً لزيارتكم!', maxW), accL = inv.accountingNote ? wrapArabicText(tc, inv.accountingNote, maxW) : [];
+    tc.font = 'bold 12px Tahoma,Arial'; const warrL = [];
+    items.forEach(function (it) { const wd = Number(it.wDays) || 0; if (wd <= 0) return; const we = warrEnd_(inv, wd); wrapArabicText(tc, '🛡️ لك ضمان لمدة ' + wd + ' يوم على ' + (it.name || '') + (we ? ' (لحد ' + we + ')' : ''), maxW).forEach(l => warrL.push(l)); });
     const hasPts = !inv.isGuestCustomer && cPh !== '-', hasGross = inv.grossTotal && Number(inv.grossTotal) > Number(inv.netPaid), hasDiff = inv.actualCashCollected !== undefined && Number(inv.actualCashCollected) !== Number(inv.netPaid);
-    const exQr = s.receiptQrMode === 'custom' ? String(s.receiptExtraQr || '').trim() : '', itOrig = items.reduce((a, it) => a + (it.price > 0 ? Number((it.price * (it.qty || 1)).toFixed(2)) : 0), 0), itFin = items.reduce((a, it) => { const q = it.qty || 1, fu = it.finalUnitPrice !== undefined ? it.finalUnitPrice : (it.price - (it.discount || 0)); return a + (it.price > 0 ? Number((fu * q).toFixed(2)) : 0); }, 0), itDisc = Number((itOrig - itFin).toFixed(2)), itRows = itDisc > 0.004 ? (hasGross ? 1 : 2) : 0, H = 660 + (items.length * 38) + (itRows * 22) + (hasGross ? 24 : 0) + (hasDiff ? 24 : 0) + (hasPts ? (vDays > 0 ? 54 : 34) : 0) + (accL.length * 20) + (niceL.length * 22) + (footL.length * 20);
+    const exQr = s.receiptQrMode === 'custom' ? String(s.receiptExtraQr || '').trim() : '', itOrig = items.reduce((a, it) => a + (it.price > 0 ? Number((it.price * (it.qty || 1)).toFixed(2)) : 0), 0), itFin = items.reduce((a, it) => { const q = it.qty || 1, fu = it.finalUnitPrice !== undefined ? it.finalUnitPrice : (it.price - (it.discount || 0)); return a + (it.price > 0 ? Number((fu * q).toFixed(2)) : 0); }, 0), itDisc = Number((itOrig - itFin).toFixed(2)), itRows = itDisc > 0.004 ? (hasGross ? 1 : 2) : 0, H = 660 + (items.length * 38) + (itRows * 22) + (hasGross ? 24 : 0) + (hasDiff ? 24 : 0) + (hasPts ? (vDays > 0 ? 54 : 34) : 0) + (accL.length * 20) + (niceL.length * 22) + (footL.length * 20) + (warrL.length ? warrL.length * 18 + 10 : 0);
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const ctx = cv.getContext('2d'); ctx.direction = 'rtl'; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
     const dash = y => { ctx.save(); ctx.strokeStyle = '#94a3b8'; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(22, y); ctx.lineTo(W - 22, y); ctx.stroke(); ctx.restore(); };
@@ -873,6 +882,7 @@
       }
       y += 38;
     });
+    if (warrL.length) { dash(y - 8); y += 18; ctx.textAlign = 'center'; ctx.font = 'bold 12px Tahoma,Arial'; ctx.fillStyle = '#0f172a'; warrL.forEach(l => { ctx.fillText(l, W / 2, y); y += 18; }); y += 2; }
     dash(y - 12); y += 16; ctx.textAlign = 'right';
     if (hasGross) { ctx.font = '13px Tahoma,Arial'; ctx.fillStyle = '#475569'; ctx.fillText(`الإجمالي قبل الخصم: ${Number(inv.grossTotal).toFixed(2)} ج.م`, W - 24, y); y += 22; }
     if (itDisc > 0.004) { ctx.font = '13px Tahoma,Arial'; ctx.fillStyle = '#475569'; if (!hasGross) { ctx.fillText(`الإجمالي قبل الخصم: ${itOrig.toFixed(2)} ج.م`, W - 24, y); y += 22; } ctx.fillStyle = '#047857'; ctx.fillText(`${inv.couponCode ? '🎟️ خصم كوبون (' + String(inv.couponCode) + ')' : '🎁 خصم'}: -${itDisc.toFixed(2)} ج.م`, W - 24, y); y += 22; }
@@ -919,7 +929,9 @@
     const dt = inv.dateFormatted || inv.date || '', tm = inv.timeFormatted || inv.time || '';
     if (dt) L.push('التاريخ: ' + dt + (tm ? ' ' + tm : ''));
     if (inv.customerName && inv.customerName !== 'عميل نقدي') L.push('العميل: ' + inv.customerName);
-    (STATE.currentReceiptItems || []).forEach(function (it) { const q = Number(it.qty) || 1; L.push('• ' + (it.name || '') + (q > 1 ? ' × ' + q : '') + ' = ' + f(Number(it.price) * q)); });
+    const wrItems_ = mergeWarranty_(STATE.currentReceiptItems || [], inv);
+    wrItems_.forEach(function (it) { const q = Number(it.qty) || 1; L.push('• ' + (it.name || '') + (q > 1 ? ' × ' + q : '') + ' = ' + f(Number(it.price) * q)); });
+    wrItems_.forEach(function (it) { const wd = Number(it.wDays) || 0; if (wd <= 0) return; const we = warrEnd_(inv, wd); L.push('🛡️ لك ضمان لمدة ' + wd + ' يوم على ' + (it.name || '') + (we ? ' (لحد ' + we + ')' : '')); });
     if (Number(inv.discount) > 0) L.push('الخصم: ' + f(inv.discount));
     L.push('الإجمالي: ' + f(inv.netPaid) + ' ج.م');
     if (inv.newTotalPoints != null) L.push('نقاطك: ' + inv.newTotalPoints);
