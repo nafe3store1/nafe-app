@@ -804,6 +804,7 @@
       <div class="flex-gap" style="margin-bottom:12px;"><button class="btn btn-primary" style="flex:1;padding:11px;" onclick="downloadReceiptPng()">💾 حفظ</button><button class="btn btn-success" style="flex:1;padding:11px;" onclick="shareInvoiceImage()">📤 مشاركة الصورة</button></div>
       <div class="form-row"><label>نص الفاتورة جاهز للنسخ</label><div class="flex-gap" style="align-items:flex-start;"><textarea id="rcptTextPreview" readonly rows="8" style="flex:1;direction:rtl;font-size:13px;line-height:1.7;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);resize:vertical;"></textarea><button class="btn btn-primary" style="padding:11px 14px;" onclick="copyInvoiceText()">📋 نسخ</button></div></div>
       <div class="flex-gap" style="margin-top:10px;"><button class="btn btn-success" style="flex:1;" onclick="shareReceiptWhatsApp()">📲 إرسال واتساب</button><button class="btn" style="flex:1;" onclick="nxtFromReceipt()">🎁 كوبون الزيارة الجاية</button></div>
+      <div class="flex-gap" style="margin-top:8px;"><button class="btn" style="flex:1;" onclick="warrDlgOpen_()">🛡️ ضمان على الفاتورة دي</button></div>
     `);
     renderReceiptCanvas(); rcptTextFill_();
     if (!inv._pending) {
@@ -819,8 +820,34 @@
   /* ضمان الفاتورة: الأيام بتتحط على بنود البيع في السلة (wDays)، وهنا بنحفظها على الجهاز
      وبنرجّعها للبنود اللي جاية من السيرفر عشان تطلع في نص الفاتورة وصورتها بعد كده. */
   function warrMap_() { try { return JSON.parse(localStorage.getItem('nafe_warranty_v1') || '{}') || {}; } catch (e) { return {}; } }
-  function warrSave_(invId, items) { try { if (!invId) return; const L = (items || []).filter(x => Number(x && x.wDays) > 0).map(x => ({ k: String(x.code || x.name || ''), d: Number(x.wDays) })); if (!L.length) return; const m = warrMap_(); m[invId] = L; const ks = Object.keys(m); if (ks.length > 60) delete m[ks[0]]; localStorage.setItem('nafe_warranty_v1', JSON.stringify(m)); } catch (e) {} }
-  function mergeWarranty_(items, inv) { try { if (!items || !items.length) return items || []; const id = inv && inv.invoiceId, m = id ? warrMap_() : {}, map = {}; (m[id] || []).forEach(x => { map[String(x.k)] = Number(x.d) || 0; }); if (STATE.currentReceiptData && STATE.currentReceiptData.invoiceId === id) (STATE.currentReceiptItems || []).forEach(x => { if (Number(x.wDays) > 0) map[String(x.code || x.name || '')] = Number(x.wDays); }); if (!Object.keys(map).length) return items; return items.map(x => (Number(x.wDays) > 0 || !map[String(x.code || x.name || '')]) ? x : Object.assign({}, x, { wDays: map[String(x.code || x.name || '')] })); } catch (e) { return items || []; } }
+  function warrSave_(invId, items) { try { if (!invId) return; const L = (items || []).filter(x => Number(x && x.wDays) > 0).map(x => ({ k: String(x.code || x.name || ''), d: Number(x.wDays) })); if (!L.length) return; warrSaveObj_(invId, '', L); } catch (e) {} }
+  function warrEntry_(id) { try { const m = warrMap_(), e = m[id]; if (!e) return { row: '', items: [] }; if (Array.isArray(e)) return { row: '', items: e }; return { row: e.row || '', items: e.items || [] }; } catch (x) { return { row: '', items: [] }; } }
+  function warrSaveObj_(invId, row, items) { try { if (!invId) return; const m = warrMap_(); m[invId] = { row: row || '', items: (items || []).filter(x => Number(x.d) > 0).map(x => ({ k: String(x.k), d: Number(x.d) })) }; const ks = Object.keys(m); if (ks.length > 80) delete m[ks[0]]; localStorage.setItem('nafe_warranty_v1', JSON.stringify(m)); } catch (e) {} }
+  function mergeWarranty_(items, inv) { try { if (!items || !items.length) return items || []; const id = inv && inv.invoiceId, map = {}; (id ? warrEntry_(id).items : []).forEach(x => { map[String(x.k)] = Number(x.d) || 0; }); if (STATE.currentReceiptData && STATE.currentReceiptData.invoiceId === id) (STATE.currentReceiptItems || []).forEach(x => { if (Number(x.wDays) > 0) map[String(x.code || x.name || '')] = Number(x.wDays); }); if (!Object.keys(map).length) return items; return items.map(x => (Number(x.wDays) > 0 || !map[String(x.code || x.name || '')]) ? x : Object.assign({}, x, { wDays: map[String(x.code || x.name || '')] })); } catch (e) { return items || []; } }
+  function warrDlgDays_() { try { const n = Number(($('warrDlgN') || {}).value) || 0, u = (($('warrDlgU') || {}).value === 'm') ? 30 : 1; return Math.max(0, Math.min(3650, Math.round(n * u))); } catch (e) { return 0; } }
+  function warrDlgPreview_() { try { const inv = STATE.currentReceiptData || {}, d = warrDlgDays_(), box = $('warrDlgHint'); if (!box) return; if (!(d > 0)) { box.innerHTML = 'اكتب المدة الأول'; return; } const st = String(inv.date || inv.dateFormatted || ''), en = warrEnd_(inv, d); box.innerHTML = 'الضمان بيبدأ من تاريخ البيع <b>' + esc(st) + '</b> وينتهي <b>' + esc(en || '—') + '</b> (' + d + ' يوم)'; } catch (e) {} }
+  function warrDlgOpen_() {
+    const inv = STATE.currentReceiptData; if (!inv || !inv.invoiceId) return toast('افتح فاتورة الأول', true);
+    const items = mergeWarranty_(STATE.currentReceiptItems || [], inv); if (!items.length) return toast('الفاتورة دي مفيهاش أصناف', true);
+    const e = warrEntry_(inv.invoiceId), cur = {}; (e.items || []).forEach(x => { cur[String(x.k)] = Number(x.d) || 0; });
+    const rows = items.map(it => { const k = String(it.code || it.name || ''), d = cur[k] || Number(it.wDays) || 0; return '<label style="display:flex;gap:6px;align-items:center;cursor:pointer;margin:5px 0;"><input type="checkbox" class="warrChk" style="width:auto;" data-wk="' + esc(k) + '" ' + (d > 0 ? 'checked' : '') + '><span>' + esc(it.name) + (Number(it.qty) > 1 ? ' ×' + it.qty : '') + '</span></label>'; }).join('');
+    const defD = (Object.keys(cur).map(k => cur[k]).filter(x => x > 0)[0]) || 30;
+    openModal('🛡️ ضمان على الفاتورة دي', '<div style="font-size:12px;color:var(--muted);margin-bottom:8px;">الضمان بيبدأ من تاريخ البيع الأصلي (<b>' + esc(String(inv.date || inv.dateFormatted || '')) + '</b>) وبيتطبع في نص الفاتورة وصورتها. محفوظ على الجهاز ده بس — لو الفاتورة اتبعتت من جهاز تاني الضمان مش هيبان.</div>' + rows + '<div class="form-row"><label>المدة</label><div class="flex-gap"><input type="number" id="warrDlgN" min="1" max="120" value="' + defD + '" style="flex:1;" oninput="warrDlgPreview_()"><select id="warrDlgU" style="width:110px;" onchange="warrDlgPreview_()"><option value="d">يوم</option><option value="m">شهر</option></select></div></div><div id="warrDlgHint" style="font-size:12px;margin:6px 0;"></div><button class="btn btn-gold w-100" onclick="warrDlgSave_()">حفظ الضمان</button>');
+    warrDlgPreview_();
+  }
+  function warrDlgSave_() {
+    const inv = STATE.currentReceiptData, items = STATE.currentReceiptItems || []; if (!inv || !inv.invoiceId) return;
+    const d = warrDlgDays_(); if (!(d > 0)) return toast('اكتب مدة الضمان', true);
+    const e = warrEntry_(inv.invoiceId), map = {}; (e.items || []).forEach(x => { map[String(x.k)] = Number(x.d) || 0; });
+    let n = 0;
+    Array.prototype.forEach.call(document.querySelectorAll('.warrChk'), c => { const k = c.getAttribute('data-wk'); if (!k) return; if (c.checked) { map[k] = d; n++; } else delete map[k]; });
+    const L = Object.keys(map).filter(k => map[k] > 0).map(k => ({ k: k, d: map[k] }));
+    if (!n && !L.length) return toast('اختار صنف واحد على الأقل', true);
+    warrSaveObj_(inv.invoiceId, inv._row || e.row || '', L);
+    try { closeModal(); } catch (x) {}
+    showThermalPngModal(inv, items);
+    toast(n ? ('اتحفظ الضمان ' + d + ' يوم على ' + n + ' صنف ✅') : 'اتشال الضمان من الفاتورة');
+  }
   function warrEnd_(inv, days) { try { const n = Number(days) || 0; if (!(n > 0)) return ''; const src = String((inv && (inv.date || inv.dateFormatted)) || ''), m = src.match(/(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/); if (!m) return ''; const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); d.setUTCDate(d.getUTCDate() + n); const p = x => String(x).padStart(2, '0'); return p(d.getUTCDate()) + '-' + p(d.getUTCMonth() + 1) + '-' + d.getUTCFullYear(); } catch (e) { return ''; } }
   function buildReceiptCanvasElement(ov) {
     const cv = buildReceiptBase_(ov); if (!cv) return cv; const inv = ov ? ov.inv : STATE.currentReceiptData, g = inv && inv.invoiceId ? giftGet_(inv.invoiceId) : null; if (!g) return cv;
@@ -1153,7 +1180,7 @@
     if (!c) {
       const r = await runServer(STATE.incArch === true ? 'getInvoicesArchive' : 'getInvoicesArchiveMain', 'all', '', id), l = null;
       const inv = ((r && r.invoices) || []).find(x => x.invoiceId === id);
-      if (inv) { if (l && l.success) inv._qrUrl = l.url; c = STATE._invCache[id] = { t: Date.now(), inv: inv }; }
+      if (inv) { if (l && l.success) inv._qrUrl = l.url; const s_ = (STATE.salesList || []).find(x => x.invoiceId === id); if (s_ && s_.rowIndex != null) inv._row = s_.rowIndex; c = STATE._invCache[id] = { t: Date.now(), inv: inv }; }
     }
     hideLoader();
     if (!c) return openVoucher(id);
