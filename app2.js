@@ -727,7 +727,6 @@
     if (STATE.couponUsed && !STATE.cart.some(x => x.isGift && !x.giftOffer && x.giftCpn)) return toast('فيه عرض متطبق على الفاتورة دي (' + STATE.couponUsed + '). عرض واحد بس للفاتورة. فضّي السلة لو عايز تغيّره', true);
     let ph = formatPhoneClient($('posCustPhone').value.trim()); if (ph && ph.replace(/\D/g, '').length < 10) ph = '';
     const lines = STATE.cart.map(it => ({ code: it.code, qty: it.qty, price: it.price, discount: it.discount || 0, isCustom: !!it.isCustom, isGift: !!it.isGift, giftOffer: it.giftOffer || '' })), pl = await runServer('applyCodeFast', v, ph, lines, cartPreTotal_(), STATE.password);
-    if (fromScan && pl && pl.found === false) return scanUnknown_(String(raw));
     if (fromScan && pl && pl.found) { $('posSearch').value = ''; renderPosProducts(); }
     if (pl && pl.phone && !ph) { const g = $('posGuestCheck'); if (g && g.checked) { g.checked = false; try { toggleGuestFields(); } catch (e) {} } $('posCustPhone').value = formatPhoneClient(pl.phone); ph = formatPhoneClient(pl.phone); if ($('posCustName') && !$('posCustName').value.trim() && pl.name) $('posCustName').value = pl.name; try { custHintSoon(); } catch (e) {} }
     if (pl && pl.code) { v = pl.code; if (box) box.value = v; }
@@ -1274,5 +1273,5 @@
     rd.readAsText(f);
   }
 
-  function openModal(title, html) { $('modalTitle').innerText = title; $('modalBody').innerHTML = html; $('modalBackdrop').style.display = 'flex'; }
-  function closeModal() { stopBarcodeScanner(); STATE.currentReceiptData = null; STATE.currentReceiptItems = []; $('modalBody').innerHTML = ''; $('modalBackdrop').style.display = 'none'; }
+  function openModal(title, html) { POS_SCAN.clearModal(); $('modalTitle').innerText = title; $('modalBody').innerHTML = html; $('modalBackdrop').style.display = 'flex'; }
+  function closeModal() { POS_SCAN.clearModal(); STATE.currentReceiptData = null; STATE.currentReceiptItems = []; $('modalBody').innerHTML = ''; $('modalBackdrop').style.display = 'none'; }

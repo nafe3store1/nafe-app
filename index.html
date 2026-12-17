@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>نافع ستور - NAFE3.STORE</title>
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+
   <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" defer></script>
@@ -13,6 +13,7 @@
     * { box-sizing:border-box; margin:0; padding:0; font-family:'Segoe UI',Tahoma,Arial,sans-serif; }
     html,body { width:100%; max-width:100vw; overflow-x:hidden; background:var(--bg); color:var(--text); min-height:100vh; display:flex; flex-direction:column; }
     ::-webkit-scrollbar { width:5px; height:5px; } ::-webkit-scrollbar-track { background:var(--bg); } ::-webkit-scrollbar-thumb { background:var(--border); border-radius:4px; }
+    #posScanPane [hidden], #posScanPane[hidden], #posScanCancel[hidden], #posScanRetry[hidden] { display:none; }
     body.saving .modal-box button { pointer-events:none; opacity:.6; }
     #loader { position:fixed; inset:0; background:rgba(11,17,32,.85); z-index:9999; display:none; align-items:center; justify-content:center; flex-direction:column; gap:10px; }
     .spinner { width:36px; height:36px; border:4px solid var(--border); border-top-color:var(--gold); border-radius:50%; animation:spin .65s linear infinite; }
@@ -169,9 +170,31 @@
           <span class="card-title">الأصناف والباركود</span>
           <div class="flex-gap">
             <button class="btn btn-sm" id="posProdTgl" onclick="posProdToggle()">🔼 إخفاء المنتجات</button><button class="btn btn-sm" id="posScoreSort" onclick="posScoreSortToggle()" style="display:none;">⭐ ترتيب بالدرجة</button>
-            <button class="btn btn-sm btn-gold" onclick="openQrNafe()">📷 مسح باركود</button>
             <button class="btn btn-sm btn-primary" onclick="openCustomItemModal()">+ صنف حر</button>
             <button class="btn btn-sm btn-danger" onclick="openExpenseModal()">- صادر</button>
+          </div>
+        </div>
+        <div style="margin-bottom:12px;">
+          <label for="posScanCode">كود الصنف / الباركود</label>
+          <div class="flex-gap" style="margin-top:4px; flex-wrap:wrap;">
+            <input type="text" id="posScanCode" placeholder="اكتب أو امسح الكود" dir="ltr" maxlength="180" autocapitalize="off" autocomplete="off" spellcheck="false" style="flex:1;min-width:105px;" onkeydown="if(event.key==='Enter'){event.preventDefault();POS_SCAN.submit()}" oninput="POS_SCAN.cancel()">
+            <button type="button" class="btn btn-sm" onclick="POS_SCAN.submit()">إضافة</button>
+            <button type="button" class="btn btn-sm btn-gold" onclick="POS_SCAN.scan()" aria-controls="posScanPane">📷 امسح</button>
+          </div>
+          <div id="posScanStatus" role="status" aria-live="polite" style="color:var(--muted);font-size:13px;margin-top:6px;"></div>
+          <button type="button" id="posScanCancel" class="btn btn-sm btn-danger" onclick="POS_SCAN.cancel()" hidden>إلغاء البحث</button>
+          <button type="button" id="posScanRetry" class="btn btn-sm" onclick="POS_SCAN.redo()" hidden>ابحث على السيرفر</button>
+          <div id="posScanHome" data-scan-host>
+            <div id="posScanPane" hidden style="margin-top:8px; width:100%;">
+              <video id="posScanVideo" autoplay muted playsinline hidden style="width:100%;height:clamp(160px,32vh,280px);object-fit:contain;border-radius:8px;background:#000;"></video>
+              <div id="posCamStatus" role="status" aria-live="polite" style="font-size:13px;color:var(--text);margin-top:6px;"></div>
+              <div class="flex-gap" style="flex-wrap:wrap;margin-top:6px;">
+                <button type="button" class="btn btn-sm btn-danger" onclick="POS_SCAN.close()">إغلاق الكاميرا</button>
+                <button type="button" class="btn btn-sm" id="posCamTorch" onclick="POS_SCAN.torch()" hidden>شغّل الفلاش</button>
+                <label class="btn btn-sm">اختار صورة للكود<input id="posCamPhoto" type="file" accept="image/*" onchange="POS_SCAN.choosePhoto(this)" hidden></label>
+                <button type="button" class="btn btn-sm" id="posCamSettings" onclick="window.NafeApp?.openSettings?.()" hidden>إعدادات التطبيق</button>
+              </div>
+            </div>
           </div>
         </div>
         <div id="posProdBody">
@@ -188,10 +211,10 @@
         <div class="flex-gap" style="margin-bottom:8px;">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--gold);"><input type="checkbox" id="posGuestCheck" checked onchange="toggleGuestFields()" style="width:auto;">بيع نقدي سريع (بدون بيانات عميل)</label>
         </div>
-        <div id="posCustomerBox" style="display:none;background:var(--surface-2);padding:10px;border-radius:8px;margin-bottom:10px;">
+        <div id="posCustomerBox" data-scan-host style="display:none;background:var(--surface-2);padding:10px;border-radius:8px;margin-bottom:10px;">
           <input type="hidden" id="posCustSearch"><div id="posCustSuggestions" style="display:none;"></div>
           <input type="text" id="posCustQ" onkeydown="posCustEnter(event)" oninput="custQInput(this.value)" autocomplete="off" placeholder="🔎 اسم العميل أو رقمه" style="width:100%;margin-bottom:6px;"><div class="ac-wrap" style="width:100%;"><div class="ac-list" id="posCustSug2"></div></div><div class="flex-gap" id="posCustFields" style="margin-bottom:6px;display:none;"><input type="text" id="posCustPhone" onkeydown="posCustEnter(event)" oninput="custPhoneIn_()" autocomplete="off" placeholder="رقم الهاتف (إجباري) 01xxxxxxxxx" style="flex:1;"><input type="text" id="posCustName" placeholder="اسم العميل الجديد" autocomplete="off" style="flex:1.2;"></div><div id="posCustCard"></div><div style="margin-bottom:6px;"><input type="text" id="posCustNote" placeholder="🗒️ ملاحظة عميل (داخلية، للنظام بس، مش بتظهر له)" maxlength="500" style="width:100%;"><div id="posCustFile" style="font-size:12px;line-height:1.8;"></div><div id="posCustNotes"></div></div>
-          <div id="posCpnSug"></div><div class="flex-gap" style="margin-bottom:6px;align-items:flex-end;"><div style="flex:1;"><label>🎟️ كود كوبون / عرض (عرض واحد بس للفاتورة)</label><input type="text" id="posCouponCode" placeholder="اكتب الكود أو امسحه" autocapitalize="characters" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();applyCouponCode_($('posCouponCode').value)}"></div><button type="button" class="btn btn-sm btn-gold" onclick="applyCouponCode_($('posCouponCode').value)">تطبيق</button><button type="button" class="btn btn-sm" onclick="openBarcodeScanner('pos')">📷</button></div>
+          <div id="posCpnSug"></div><div class="flex-gap" style="margin-bottom:6px;align-items:flex-end;"><div style="flex:1;"><label>🎟️ كود كوبون / عرض (عرض واحد بس للفاتورة)</label><input type="text" id="posCouponCode" placeholder="اكتب الكود أو امسحه" autocapitalize="characters" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();applyCouponCode_($('posCouponCode').value)}"></div><button type="button" class="btn btn-sm btn-gold" onclick="applyCouponCode_($('posCouponCode').value)">تطبيق</button><button type="button" class="btn btn-sm" onclick="POS_SCAN.scan('coupon',this)">📷</button></div>
           <div class="flex-gap" style="margin-bottom:6px;">
             <div style="flex:1;"><label>خصم نقاط (لو أكبر من رصيده يُسجل بالسالب)</label><input type="text" id="posRedeemPts" placeholder="0" inputmode="decimal" autocapitalize="characters" autocomplete="off" value="0" onfocus="if(this.value==='0')this.value=''" onblur="if(this.value==='')this.value='0'" oninput="redeemInputCheck()"></div>
             <div style="flex:1;"><label>المدفوع فعلياً (ج.م) - لباقي الحساب أو الآجل</label><input type="number" id="posAmountPaid" placeholder="اتركه فارغاً للدفع الكامل" step="0.5" oninput="renderCart()"></div>
@@ -226,11 +249,11 @@
       <div class="stat-card"><div class="stat-label">رصيد الدرج الفعلي</div><div class="stat-val" style="color:var(--gold);" id="stDrawerCash">0 ج.م</div></div>
     </div>
     <div class="card">
-      <div class="card-header">
+      <div class="card-header" data-scan-host style="flex-wrap:wrap;">
         <span class="card-title">سجل المبيعات والفواتير والمرتجعات</span>
         <div class="flex-gap">
           <input type="text" id="salesFilterInput" placeholder="بحث شامل في كل الفواتير..." oninput="handleGlobalSalesSearch(this.value)" style="width:230px;"><label style="font-size:12px;cursor:pointer;white-space:nowrap;color:#e2e8f0;display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" class="incArchCb" onchange="setIncArch(this.checked)"> 🗄️ تضمين الأرشيف</label>
-          <button class="btn btn-sm btn-gold" onclick="openBarcodeScanner('sales')">📷 باركود الفاتورة</button>
+          <button class="btn btn-sm btn-gold" onclick="POS_SCAN.scan('sales',this)">📷 باركود الفاتورة</button>
           <select id="salesPeriod" onchange="$('salesFilterInput').value='';loadSalesData(true);" style="width:auto;"><option value="today">اليوم</option><option value="month">هذا الشهر</option><option value="year">هذا العام</option><option value="all">الكل</option></select>
           <button class="btn btn-sm btn-primary" onclick="loadSalesData(true)">تحديث</button>
         </div>
@@ -241,9 +264,9 @@
 
   <section id="tab-inventory" class="tab-pane">
     <div class="card">
-      <div class="card-header">
+      <div class="card-header" data-scan-host style="flex-wrap:wrap;">
         <span class="card-title">إدارة الأصناف والمخزون</span>
-        <div class="flex-gap"><input type="text" id="invSearch" placeholder="بحث بالاسم أو الكود..." oninput="renderInventoryTable()" style="width:200px;"><select id="invSort" onchange="renderInventoryTable()" style="width:auto;"><option value="">ترتيب: افتراضي</option><option value="desc">السعر: من الأعلى للأقل</option><option value="asc">السعر: من الأقل للأعلى</option></select><button class="btn btn-sm btn-gold" onclick="openProductModal()">+ صنف جديد</button></div>
+        <div class="flex-gap"><button type="button" class="btn btn-sm" onclick="POS_SCAN.scan('inventory',this)">📷 امسح</button><input type="text" id="invSearch" placeholder="بحث بالاسم أو الكود..." oninput="renderInventoryTable()" style="width:200px;"><select id="invSort" onchange="renderInventoryTable()" style="width:auto;"><option value="">ترتيب: افتراضي</option><option value="desc">السعر: من الأعلى للأقل</option><option value="asc">السعر: من الأقل للأعلى</option></select><button class="btn btn-sm btn-gold" onclick="openProductModal()">+ صنف جديد</button></div>
       </div>
       <div class="table-wrap"><table><thead><tr><th>الكود</th><th>القسم</th><th>اسم الصنف</th><th class="admin-only">الشراء</th><th>البيع</th><th>المحل</th><th>المستودع</th><th>إجراءات</th></tr></thead><tbody id="inventoryTableBody"></tbody></table></div>
     </div>
@@ -269,17 +292,17 @@
   <section id="tab-purchases" class="tab-pane">
     <div class="grid-2">
       <div class="card">
-        <div class="card-header"><span class="card-title">تسجيل فاتورة مشتريات</span><button class="btn btn-sm btn-gold" onclick="openBarcodeScanner('purchase')">📷 مسح كود الصنف</button></div>
+        <div class="card-header"><span class="card-title">تسجيل فاتورة مشتريات</span></div>
         <div class="form-row"><label>المورد</label><div class="ac-wrap"><input type="text" id="purSupplierInput" value="مورد بضاعة نقدي" oninput="suggestSuppliers('purSupplierInput','purSupSuggestions')" autocomplete="off"><div class="ac-list" id="purSupSuggestions"></div></div></div>
         <div class="form-row"><label>طريقة الدفع</label><select id="purPayType" onchange="purPayChange()"><option value="cash">نقدي (مدفوعة بالكامل)</option><option value="credit">آجل على المورد (دين عليك)</option><option value="partial">جزئي (مدفوع جزء والباقي دين)</option></select></div>
         <div class="form-row" id="purPaidRow" style="display:none;"><label>المبلغ المدفوع الآن</label><input type="number" id="purPaidAmt" placeholder="المدفوع الآن" oninput="purPayChange()"></div>
         <div class="form-row" id="purSrcRow"><label>الدفع من</label><select id="purPaySrc"><option value="none">بدون خصم من الحسابات (تسجيل فقط)</option></select></div>
         <div id="purPayHint" style="font-size:12px;color:var(--gold);margin-bottom:8px;"></div>
         <div class="form-row"><label>وجهة البضاعة</label><select id="purDest"><option value="shop">المحل (الرف) 🏬</option><option value="warehouse">المستودع (المخزن) 📦</option></select></div>
-        <div class="form-row">
+        <div class="form-row" data-scan-host>
           <label>إضافة صنف للفاتورة</label>
           <div class="flex-gap" style="margin-bottom:6px;">
-            <input type="text" id="purItemCode" placeholder="الكود (أو امسح بالكاميرا)" style="flex:1;" oninput="suggestPurchaseProduct()" autocomplete="off">
+            <button type="button" class="btn btn-sm" onclick="POS_SCAN.scan('purchase',this)">📷 امسح</button><input type="text" id="purItemCode" placeholder="الكود (أو امسح بالكاميرا)" style="flex:1;" oninput="suggestPurchaseProduct()" autocomplete="off">
             <div class="ac-wrap" style="flex:2;"><input type="text" id="purItemName" placeholder="اسم الصنف (تخمين تلقائي)..." oninput="suggestPurchaseProduct()" autocomplete="off"><div class="ac-list" id="purProdSuggestions"></div></div>
           </div>
           <div class="flex-gap">
@@ -505,9 +528,21 @@
 
 <script src="config.js"></script>
 <script src="shim.js"></script>
+<script src="pos-scan.js"></script>
 <script src="app1.js"></script>
 <script src="app2.js"></script>
-<script src="qrov.js"></script>
-<script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
+<script>
+if ('serviceWorker' in navigator) window.addEventListener('load', async function () {
+  const mixed = typeof handleUnifiedScan_ !== 'function' || typeof POS_SCAN !== 'object' || typeof NafePosLookup !== 'function';
+  if (mixed) {
+    document.querySelectorAll('[onclick*="POS_SCAN"],#posScanCode').forEach(el => { el.disabled = true; });
+    document.getElementById('posScanStatus').textContent = 'الماسح بيتحدّث. حدّث الصفحة لو الرسالة فضلت.';
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (typeof STATE !== 'undefined' && STATE.cart.length === 0 && typeof bgIdle_ === 'function' && bgIdle_()) location.reload();
+    }, { once:true });
+  }
+  try { const reg = await navigator.serviceWorker.register('sw.js'); if (mixed) await reg.update(); } catch (_) {}
+});
+</script>
 </body>
 </html>
