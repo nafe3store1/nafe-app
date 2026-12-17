@@ -110,6 +110,7 @@
 
   function applyAuthSession(d) {
     STATE.user = d.userName; STATE.password = d.password; STATE.isMaster = d.isMaster;
+    POS_SCAN.start(STATE.user, STATE.isMaster);
     STATE.settings = d.storeSettings || {}; STATE.shift = d.shiftStatus || {};
     $('loginScreen').style.display = 'none';
     applyBrandingToUI(STATE.settings);
@@ -128,6 +129,7 @@
   }
 
   function doLogout() {
+    POS_SCAN.reset();
     runServer('endDeviceSession', getDeviceId()).catch(() => {});
     STATE.user = null; STATE.password = ''; STATE.cart = []; renderCart();
     $('loginPassInput').value = ''; $('loginScreen').style.display = 'flex'; toast('تم تسجيل الخروج بنجاح');
@@ -167,6 +169,7 @@
     return map[id]?.();
   }
   function switchTab(id, btn) {
+    if (id !== 'pos') POS_SCAN.leave();
     document.querySelectorAll('.tab-pane,.nav-btn').forEach(x => x.classList.remove('active'));
     $('tab-' + id).classList.add('active'); if (btn) btn.classList.add('active');
     tbTick(); tabLoad_(id); if (id === 'admin') loadEmp();
@@ -260,9 +263,9 @@
     if (STATE.scanLookupBusy) return toast('استنى البحث عن الكود يخلص'); STATE.scanLookupBusy = true;
     try { await applyCouponCode_(v, true); } finally { STATE.scanLookupBusy = false; }
   }
-  function posInvoiceEnter() { return posScanAny_($('posSearch').value); }
+  function posInvoiceEnter() { const code = $('posSearch').value.trim(); if (code && !/\s/.test(code) && /[0-9٠-٩۰-۹]/.test(code)) return POS_SCAN.submit(code); }
   function handleScannedBarcode(ctx, code) {
-    if (ctx === 'pos') return posScanProduct_(code);
+    if (ctx === 'pos') return POS_SCAN.submit(code);
     if (ctx === 'coupon') return applyCouponCode_(code, false);
     code = extractScanCode(code);
     if (/^INV-/i.test(code) && ctx === 'sales') { $('salesFilterInput').value = code; handleGlobalSalesSearch(code); return openSingleInvoicePng(code.toUpperCase()); }
@@ -290,11 +293,12 @@
   async function confirmCloseShift() { showLoader('جاري قفل اليومية...'); const r = await runServer('closeCurrentShift', $('shiftCloseCount').value, STATE.user, $('shiftCloseNotes').value); hideLoader(); toast(r.message, !r.success); if (r.success) { STATE.shift.isOpen = false; updateShiftBadge(); closeModal(); loadSalesData(true); } }
 
   async function loadProducts(pre, preHist) {
-    const res = pre || await runServer('getProductsData', STATE.password); if (!res.success) return;
-    STATE.products = res.products || [];
+    const user = STATE.user;
+    const res = pre || await runServer('getProductsData', STATE.password); if (!res.success || !user || STATE.user !== user) return;
+    STATE.products = (res.products || []).map(p => ({...p}));
     const cats = [...new Set(STATE.products.map(p => p.category))];
     $('posCatFilter').innerHTML = '<option value="all">كل الأقسام</option>' + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
-    sqStockAll_(); renderInventoryTable(); loadItemHistory(preHist); loadScores_();
+    sqStockAll_(); POS_SCAN.update(STATE.products, res.products); renderInventoryTable(); loadItemHistory(preHist); loadScores_();
   }
   async function loadItemHistory(pre) {
     try { const r = pre || await runServer('getItemHistoryData', STATE.password); STATE.hist = (r && r.success) ? r.items : []; STATE.histCats = (r && r.success) ? r.categories : []; } catch (e) { STATE.hist = []; STATE.histCats = []; }
@@ -350,13 +354,15 @@
   }
 
   function offerAddCart(code, disc) { const p = STATE.products.find(x => x.code === code); if (!p) return toast('الصنف مش موجود', true); const n0 = STATE.cart.length, ex0 = STATE.cart.find(c => c.code === code && !c.isCustom), q0 = ex0 ? ex0.qty : 0; addToCart(code); const it = STATE.cart.find(c => c.code === code && !c.isCustom); if (!it || (it.qty === q0 && STATE.cart.length === n0)) return; it.discount = Math.min(Number(disc) || 0, it.price); it.offer = 1; renderCart(); toast('اتضاف بسعر العرض 🔥'); }
-  function addToCart(code) {
-    const p = STATE.products.find(x => x.code === code); if (!p) return;
+  function addToCart(code, scanProduct) {
+    const p = STATE.products.find(x => String(x.code) === String(code)) || scanProduct; if (!p) return false;
+    code = p.code;
     if (p.stock <= 0) return toast(`⛔ لا يمكن بيع [${p.name}] لأن رصيده في المحل صفر!${p.warehouseStock > 0 ? ` (متوفر ${p.warehouseStock} بالمستودع، اسحبه أولاً)` : ''}`, true);
     const ex = STATE.cart.find(c => c.code === code && !c.isCustom && !c.isGift);
     if ((ex ? ex.qty : 0) + 1 > p.stock) return toast(`⛔ أقصى كمية متاحة في المحل من [${p.name}] هي (${p.stock}) قطعة فقط!`, true);
     if (ex) ex.qty += 1; else STATE.cart.push({ code: p.code, name: p.name, category: p.category, price: p.retailPrice, maxStock: p.stock, qty: 1, discount: 0, isCustom: false });
     renderCart();
+    return true;
   }
 
   function suggestCustItem() {
@@ -392,7 +398,7 @@
     const pc = Number(STATE.cpnPct) || 0, sg = cpnSig_(), cap = Number(STATE.cpnCap) || 0, mn = Number(STATE.cpnMin) || 0;
     const base = STATE.cart.map(it => Math.max(0, (it.discount || 0) - (it.cpnD || 0)));
     const gross = STATE.cart.reduce((a, it, k) => a + (it.isCustom || !(it.price > 0) ? 0 : Math.max(0, it.price - base[k]) * it.qty), 0);
-    const ds = STATE.cart.map((it, k) => { if (it.isCustom || !(it.price > 0)) return base[k]; const p = STATE.products.find(x => x.code === it.code), floor = p ? (Number(p.floor) || Number(p.minOfferPrice) || 0) : 0, d = Math.round(Math.min(Math.round(it.price * pc) / 100, Math.max(0, it.price - floor)) * 100) / 100; return Math.max(base[k], d); });
+    const ds = STATE.cart.map((it, k) => { if (it.isCustom || !(it.price > 0)) return base[k]; const p = STATE.products.find(x => x.code === it.code) || POS_SCAN.product(it.code), floor = p ? (Number(p.floor) || Number(p.minOfferPrice) || 0) : it.price, d = Math.round(Math.min(Math.round(it.price * pc) / 100, Math.max(0, it.price - floor)) * 100) / 100; return Math.max(base[k], d); });
     let tot = STATE.cart.reduce((a, it, k) => a + (it.isCustom || !(it.price > 0) ? 0 : (ds[k] - base[k]) * it.qty), 0);
     if (mn > 0 && !(gross > mn)) { tot = 0; ds.forEach((d, k) => { ds[k] = base[k]; }); }
     else if (cap > 0 && tot > cap) { const f = cap / tot; ds.forEach((d, k) => { ds[k] = Math.round((base[k] + Math.floor((d - base[k]) * f * 100) / 100) * 100) / 100; }); }
@@ -565,7 +571,7 @@
   const SQ = { items: [], busy: false, open: false, key: 'nafe_sq_v1' };
   function sqLoad() { try { SQ.items = JSON.parse(localStorage.getItem(SQ.key) || '[]'); } catch (e) { SQ.items = []; } SQ.items.forEach(x => { if (x.st === 'sending' || x.st === 'canceling') x.st = 'queued'; x.cancelReq = false; }); sqRender(); }
   function sqSave() { try { localStorage.setItem(SQ.key, JSON.stringify(SQ.items.filter(x => x.st !== 'done').map(x => ({ id: x.id, fn: x.fn, args: x.args, label: x.label, st: x.st, msg: x.msg, tries: x.tries, meta: x.meta, ts: x.ts, shiftClosed: x.shiftClosed })))); } catch (e) {} }
-  function sqStock_(it) { try { ((it.meta && it.meta.sold) || []).forEach(l => { if (l.isCustom) return; const p = STATE.products.find(x => x.code === l.code); if (p && typeof p.stock === 'number') p.stock = Math.max(0, p.stock - Math.max(1, parseInt(l.qty, 10) || 1)); }); } catch (e) {} }
+  function sqStock_(it) { try { ((it.meta && it.meta.sold) || []).forEach(l => { if (l.isCustom) return; const p = STATE.products.find(x => x.code === l.code) || POS_SCAN.product(l.code); if (p && typeof p.stock === 'number') p.stock = Math.max(0, p.stock - Math.max(1, parseInt(l.qty, 10) || 1)); }); } catch (e) {} }
   function sqStockAll_() { SQ.items.forEach(it => { if (it.st !== 'done') sqStock_(it); }); try { renderPosProducts(); } catch (e) {} }
   function sqOffline_() { return !!window.NAFE_OFFLINE || navigator.onLine === false; }
   function sqAdd(fn, args, label, meta) { SQ.items.push({ id: meta.opId, fn: fn, args: args, label: label, st: 'queued', msg: '', tries: 0, meta: meta, ts: Date.now() }); sqStock_(SQ.items[SQ.items.length - 1]); try { renderPosProducts(); } catch (e) {} sqSave(); sqRender(); if (sqOffline_()) toast('📴 اتحفظت الفاتورة على الجهاز وهتتبعت لما النت يرجع'); sqPump(); }
@@ -577,7 +583,7 @@
   function sqFind_(id) { return SQ.items.find(x => x && x.id === id) || null; }
   function sqShiftClosed_(msg) { if (/وردي|مقفول|shift/i.test(String(msg || ''))) return true; return !!(STATE.shift && STATE.shift.isOpen === false); }
   function sqCanOpenShift_() { return STATE.isMaster || (STATE.myPerms || {})['shift.open'] !== 'لا'; }
-  function sqRestock_(it) { try { ((it.meta && it.meta.sold) || []).forEach(l => { if (l.isCustom) return; const p = STATE.products.find(x => x.code === l.code); if (p && typeof p.stock === 'number') p.stock += Math.max(1, parseInt(l.qty, 10) || 1); }); renderPosProducts(); } catch (e) {} }
+  function sqRestock_(it) { try { ((it.meta && it.meta.sold) || []).forEach(l => { if (l.isCustom) return; const p = STATE.products.find(x => x.code === l.code) || POS_SCAN.product(l.code); if (p && typeof p.stock === 'number') p.stock += Math.max(1, parseInt(l.qty, 10) || 1); }); renderPosProducts(); } catch (e) {} }
   function sqRemove_(it) { const k = SQ.items.indexOf(it); if (k >= 0) SQ.items.splice(k, 1); sqSave(); sqRender(); }
   function sqRowBtns_(x, k) {
     const t = '<div style="opacity:.7">' + new Date(x.ts).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) + '</div>';

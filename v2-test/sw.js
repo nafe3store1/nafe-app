@@ -1,5 +1,5 @@
-var C = 'nafe-shell-v10';
-var FILES = ['index.html','app1.js','app2.js','config.js','shim.js','qrov.js','manifest.webmanifest'];
+var C = 'nafe-v2-test-shell-v11';
+var FILES = ['index.html','app1.js','app2.js','config.js','shim.js','qrov.js','manifest.webmanifest','pos-scan.js','pos-scan-worker.js','zxing.min.js'];
 var CDN = ['https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js','https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js','https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js','https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'];
 
 self.addEventListener('install', function (e) {
@@ -15,11 +15,11 @@ self.addEventListener('install', function (e) {
 
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
-    return Promise.all(ks.filter(function (x) { return x !== C; }).map(function (x) { return caches.delete(x); }));
+    return Promise.all(ks.filter(function (x) { return x.startsWith('nafe-v2-test-shell-') && x !== C; }).map(function (x) { return caches.delete(x); }));
   }).then(function () { return self.clients.claim(); }));
 });
 
-function fromCache(key) { return caches.match(key, { ignoreSearch: true }); }
+function fromCache(key) { return caches.open(C).then(function (k) { return k.match(key, { ignoreSearch: true }); }); }
 
 function networkFirst(req, key) {
   return new Promise(function (res) {
@@ -51,6 +51,6 @@ self.addEventListener('fetch', function (e) {
   var cdn = /(^|\.)(jsdelivr\.net|unpkg\.com)$/.test(u.hostname);
   if (!same && !cdn) return;
   if (r.mode === 'navigate') { e.respondWith(networkFirst(r, 'index.html')); return; }
-  if (cdn) { e.respondWith(caches.match(r).then(function (c) { return c || fetch(r).then(function (x) { var y = x.clone(); caches.open(C).then(function (k) { k.put(r, y); }); return x; }); })); return; }
+  if (cdn) { e.respondWith(fromCache(r).then(function (c) { return c || fetch(r).then(function (x) { var y = x.clone(); caches.open(C).then(function (k) { k.put(r, y); }); return x; }); })); return; }
   e.respondWith(cacheFirst(r, u.pathname.split('/').pop()));
 });

@@ -59,6 +59,15 @@
         run(String(name), args).then(function(r){ if (ok) ok(r); }, function(e){ if (bad) bad(e); else console.error(e); }); };
     }});
   }
+  // Cancellable lookup for the dedicated checkout field. No global loader/retry.
+  window.NafePosLookup = async function(code, signal) {
+    var s = sess();
+    if (!s || !s.token) return { success:false, code:'AUTH' };
+    var r = await fetch(API, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, signal:signal,
+      body:JSON.stringify({api:'nafe', fn:'products', token:s.token, device:dev(), bc:code}) });
+    if (!r.ok) throw new Error('تعذر البحث');
+    return r.json();
+  };
   window.google = { script: { run: mk(null, null), host: { close: function(){}, setHeight: function(){}, setWidth: function(){} } } };
   try { var q = new URLSearchParams(location.search); var qr = q.get('qr'), st = q.get('st'); if (qr) window.__QR = qr; if (st) window.__ST = st; if (qr || st) history.replaceState(null, '', location.pathname); } catch(_) {}
 })();
