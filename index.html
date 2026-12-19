@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>نافع ستور - NAFE3.STORE</title>
 
+  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" defer></script>
   <style>
@@ -12,7 +13,8 @@
     * { box-sizing:border-box; margin:0; padding:0; font-family:'Segoe UI',Tahoma,Arial,sans-serif; }
     html,body { width:100%; max-width:100vw; overflow-x:hidden; background:var(--bg); color:var(--text); min-height:100vh; display:flex; flex-direction:column; }
     ::-webkit-scrollbar { width:5px; height:5px; } ::-webkit-scrollbar-track { background:var(--bg); } ::-webkit-scrollbar-thumb { background:var(--border); border-radius:4px; }
-    #posScanPane [hidden], #posScanPane[hidden], #posScanCancel[hidden], #posScanRetry[hidden] { display:none; }
+    #posScanPane [hidden], #posScanPane[hidden], #posScanCancel[hidden], #posScanRetry[hidden], #posScanAdd[hidden] { display:none; }
+    #posScanVideo:not([hidden]) { display:block; }
     body.saving .modal-box button { pointer-events:none; opacity:.6; }
     #loader { position:fixed; inset:0; background:rgba(11,17,32,.85); z-index:9999; display:none; align-items:center; justify-content:center; flex-direction:column; gap:10px; }
     .spinner { width:36px; height:36px; border:4px solid var(--border); border-top-color:var(--gold); border-radius:50%; animation:spin .65s linear infinite; }
@@ -128,6 +130,8 @@
     <div class="form-row" style="text-align:right;"><label>اسم الموظف / الكاشير</label><div id="loginLoadHint" style="display:none;font-size:12px;color:var(--muted);margin-bottom:4px;">جاري تحميل قائمة الموظفين...</div><select id="loginUserSelect"><option value="المدير العام">المدير العام</option></select></div>
     <div class="form-row" style="text-align:right;"><label>كلمة المرور</label><input type="password" id="loginPassInput" placeholder="••••" onkeydown="if(event.key==='Enter') doLogin()"></div>
     <button class="btn btn-gold w-100" onclick="doLogin()">تسجيل الدخول 🚀</button>
+    <button type="button" id="bioLoginBtn" class="btn" style="margin-top:8px;" onclick="try{NafeApp.bioLogin()}catch(e){}">🔒 دخول بالبصمة</button>
+    <script>try{if(!(window.NafeApp&&NafeApp.bioReady&&NafeApp.bioReady()))document.getElementById('bioLoginBtn').style.display='none';}catch(e){document.getElementById('bioLoginBtn').style.display='none';}</script>
   </div>
 </div>
 
@@ -182,10 +186,11 @@
           </div>
           <div id="posScanStatus" role="status" aria-live="polite" style="color:var(--muted);font-size:13px;margin-top:6px;"></div>
           <button type="button" id="posScanCancel" class="btn btn-sm btn-danger" onclick="POS_SCAN.cancel()" hidden>إلغاء البحث</button>
+          <button type="button" id="posScanAdd" class="btn btn-sm btn-gold" onclick="POS_SCAN.addNow()" hidden>أضف الصنف</button>
           <button type="button" id="posScanRetry" class="btn btn-sm" onclick="POS_SCAN.redo()" hidden>ابحث على السيرفر</button>
           <div id="posScanHome" data-scan-host>
             <div id="posScanPane" hidden style="margin-top:8px; width:100%;">
-              <video id="posScanVideo" autoplay muted playsinline hidden style="width:100%;height:clamp(160px,32vh,280px);object-fit:contain;border-radius:8px;background:#000;"></video>
+              <video id="posScanVideo" autoplay muted playsinline hidden style="width:100%;height:auto;aspect-ratio:16/9;max-height:44vh;object-fit:cover;object-position:center;border-radius:8px;background:#000;"></video>
               <div id="posCamStatus" role="status" aria-live="polite" style="font-size:13px;color:var(--text);margin-top:6px;"></div>
               <div class="flex-gap" style="flex-wrap:wrap;margin-top:6px;">
                 <button type="button" class="btn btn-sm btn-danger" onclick="POS_SCAN.close()">إغلاق الكاميرا</button>
@@ -206,7 +211,7 @@
       </div>
 
       <div class="card">
-        <div class="card-header"><span class="card-title">فاتورة البيع</span><span><button class="btn btn-sm" onclick="openMyReqs()">📝 طلباتي</button> <button class="btn btn-sm btn-danger" onclick="clearCart()">تفريغ</button></span></div>
+        <div class="card-header"><span class="card-title">فاتورة البيع <small id="cartInvNo" style="font-size:11px;opacity:.75;font-weight:400;"></small></span><span><button class="btn btn-sm" onclick="openMyReqs()">📝 طلباتي</button> <button class="btn btn-sm btn-danger" onclick="clearCart()">تفريغ</button></span></div>
         <div class="flex-gap" style="margin-bottom:8px;">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--gold);"><input type="checkbox" id="posGuestCheck" checked onchange="toggleGuestFields()" style="width:auto;">بيع نقدي سريع (بدون بيانات عميل)</label>
         </div>
@@ -221,19 +226,24 @@
           <div id="posCustPtsHint" style="font-size:11px;color:var(--gold);"></div>
           <div id="posPaymentCalcHint" style="font-size:11px;color:var(--success);margin-top:3px;"></div>
         </div>
+        <div id="invEditBanner" style="display:none;background:rgba(217,119,6,.14);border:1px solid rgba(217,119,6,.5);color:#f59e0b;padding:8px 10px;border-radius:8px;margin-bottom:8px;font-size:13px;line-height:1.7;"></div>
         <div class="table-wrap" style="max-height:230px;overflow-y:auto;margin-bottom:10px;">
           <table><thead><tr><th>الصنف</th><th>السعر</th><th>كمية</th><th>خصم</th><th>الإجمالي</th><th></th></tr></thead><tbody id="cartTableBody"></tbody></table>
         </div>
         <div id="posWarrantyBox" style="background:var(--surface-2);padding:8px 10px;border-radius:8px;margin-bottom:8px;">
           <div class="flex-gap" style="align-items:flex-end;gap:6px;">
             <div style="flex:1;"><label style="font-size:12px;">🛡️ ضمان على الفاتورة (بالأيام) — اختياري</label><input type="number" id="posWarrantyDays" min="0" max="3650" step="1" placeholder="0 = بدون ضمان" oninput="warrantyRender_()"></div>
+          </div>
+          <div id="posWarrantyItems" style="margin-top:6px;max-height:150px;overflow:auto;"></div>
+          <div id="posWarrantyHint" style="font-size:11px;color:var(--muted);margin-top:4px;line-height:1.7;"></div>
+        </div>
         <div class="form-row"><input type="text" id="posNotes" placeholder="ملاحظة لطيفة أو ضمان (مثلاً: ضمان شهر)..."></div>
         <div class="form-row" id="posGiftRow" style="display:none;"><label style="display:flex;gap:8px;align-items:center;cursor:pointer;margin:0;"><input type="checkbox" id="posGift" style="width:auto;"><span id="posGiftLbl">🎁 إضافة كوبون هدية</span></label><div id="posGiftPctBox" style="display:none;margin-top:6px;"><label style="font-size:12px;">نسبة الكوبون %</label><select id="posGiftPct" onchange="giftRowUpd_()"></select></div><label style="display:flex;gap:8px;align-items:center;cursor:pointer;margin:6px 0 0;font-size:12px;"><input type="checkbox" id="posGiftOpen" style="width:auto;"><span>بدون ربط بالعميل (يشتغل لأي حد)</span></label></div>
         <div id="cartDiscBox" style="display:none;background:var(--bg);padding:6px 14px;border-radius:8px;margin-bottom:6px;"></div>
         <div style="background:var(--bg);padding:10px 14px;border-radius:8px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;">
           <span style="color:var(--muted);">الصافي المطلوب:</span><span style="font-size:20px;font-weight:800;color:var(--gold);" id="cartNetTotal">0.00 ج.م</span>
         </div>
-        <button class="btn btn-success w-100" style="padding:13px;font-size:15px;" onclick="submitInvoice()">إتمام وعرض الإيصال الحراري PNG ✅</button>
+        <button id="posSubmitBtn" class="btn btn-success w-100" style="padding:13px;font-size:15px;" onclick="submitInvoice()">إتمام وعرض الإيصال الحراري PNG ✅</button>
         <div id="oaPayBanner" style="display:none;background:#7c2d12;color:#fff;padding:6px 10px;border-radius:8px;margin-top:8px;font-size:13px;"></div>
         <div class="flex-gap" style="margin-top:8px;"><button class="btn btn-sm btn-gold" style="flex:1;" onclick="oaCreate()">📝 استلام على الحساب (بدون دفع)</button><button class="btn btn-sm" style="flex:1;" onclick="oaOpen()">🧾 على الحساب</button></div>
       </div>
@@ -437,7 +447,7 @@
       <div id="moneySecBox" style="padding:10px 10px 0;"></div><div id="sellersBox" style="padding:0 10px;"></div><div id="profitsBox" style="padding:10px;">اختر الشهر ثم اضغط عرض.</div><div id="itemStatsBox" style="padding:0 10px 10px;"></div>
     </div>
     <div class="card" style="margin-top:14px;">
-      <div class="card-header"><span class="card-title">🧩 الأصناف الحرة وتكلفتها (للمدير فقط)</span><div class="flex-gap"><input type="text" id="frSearch" placeholder="بحث بالاسم..." oninput="renderFreeItems()" style="width:160px;"><label style="font-size:12px;cursor:pointer;color:#e2e8f0;display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="frNoCost" onchange="renderFreeItems()"> بدون تكلفة فقط</label><button class="btn btn-sm btn-gold" onclick="loadFreeItems()">تحديث</button></div></div>
+      <div class="card-header"><span class="card-title">🧩 الأصناف الحرة وتكلفتها (للمدير فقط)</span><div class="flex-gap"><button class="btn btn-sm" id="frNoCostN" style="display:none;" onclick="document.getElementById('frNoCost').checked=true;renderFreeItems();this.scrollIntoView({block:'center'})">أصناف بدون تكلفة: 0</button><button class="btn btn-sm btn-gold" onclick="openLinkCost_()">🔗 ربط التكلفة / نفس الكود</button><button class="btn btn-sm" onclick="openSkuGroups_()">🔢 مجموعات SKU</button><input type="text" id="frSearch" placeholder="بحث بالاسم..." oninput="renderFreeItems()" style="width:160px;"><label style="font-size:12px;cursor:pointer;color:#e2e8f0;display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="frNoCost" onchange="renderFreeItems()"> بدون تكلفة فقط</label><button class="btn btn-sm btn-gold" onclick="loadFreeItems()">تحديث</button></div></div>
       <div style="font-size:.8em;opacity:.85;padding:6px 10px;">اكتب تكلفة الوحدة لكل صنف واضغط حفظ. لو نفس الصنف مكتوب بأكتر من اسم، اضغط "ربط التكلفة" على الاقتراح: يعني الاسمين يستخدموا نفس التكلفة (سعر الجملة) في حساب الربح فقط. لا يغير المخزن ولا المبيعات ولا الأسماء ولا التقارير، ولا يتم تلقائياً، ويمكن فك الربط.</div>
       <div style="padding:10px 10px 0;"><button class="btn btn-sm btn-gold" id="skuGenBtn" onclick="assignFreeSkus()">🔢 توليد SKU</button></div>
       <div id="freeItemsBox" style="padding:10px;">...</div>
@@ -528,20 +538,9 @@
 <script src="config.js"></script>
 <script src="shim.js"></script>
 <script src="pos-scan.js"></script>
+<script src="receipt-lines-safe.js"></script>
 <script src="app1.js"></script>
 <script src="app2.js"></script>
-<script>
-if ('serviceWorker' in navigator) window.addEventListener('load', async function () {
-  const mixed = typeof handleUnifiedScan_ !== 'function' || typeof POS_SCAN !== 'object' || typeof NafePosLookup !== 'function';
-  if (mixed) {
-    document.querySelectorAll('[onclick*="POS_SCAN"],#posScanCode').forEach(el => { el.disabled = true; });
-    document.getElementById('posScanStatus').textContent = 'الماسح بيتحدّث. حدّث الصفحة لو الرسالة فضلت.';
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (typeof STATE !== 'undefined' && STATE.cart.length === 0 && typeof bgIdle_ === 'function' && bgIdle_()) location.reload();
-    }, { once:true });
-  }
-  try { const reg = await navigator.serviceWorker.register('sw.js'); if (mixed) await reg.update(); } catch (_) {}
-});
-</script>
+<script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
 </body>
 </html>
