@@ -6,7 +6,7 @@ const POS_SCAN = (() => {
   const $s = id => document.getElementById(id);
   let db, owner = '', generation = 0, revision = 0, snapshot = false, source = 'none';
   const cryptoKeys = new Map();
-  let keys = new Map(), byCode = new Map(), req, camera, nextServerCode;
+  let keys = new Map(), byCode = new Map(), req, camera, nextServerCode, nextAddCode;
 
   function localDb() {
     if (!db) db = new Promise((resolve, reject) => {
@@ -92,17 +92,29 @@ const POS_SCAN = (() => {
     const items = (rawRows || rows).map(p => safe(p)).filter(Boolean);
     saveRows(owner, items, ++revision).catch(() => {});
   }
-  function message(text, again = null) {
+
+  function message(text, again = null, addCode = null) {
+    
     nextServerCode = again;
+    nextAddCode = addCode || null;
     $s('posScanStatus').textContent = text;
     $s('posScanRetry').hidden = !again;
+    const ab = $s('posScanAdd'); if (ab) ab.hidden = !addCode;
     $s('posScanCancel').hidden = !req;
   }
+  function done(text) {
+    nextServerCode = null; nextAddCode = null;
+    const ab = $s('posScanAdd'); if (ab) ab.hidden = true;
+    $s('posScanRetry').hidden = true;
+    $s('posScanCode').value = '';
+    if (text) $s('posScanStatus').textContent = text;
+  }
+  function addNow() { const c = nextAddCode; if (!c) return; if (typeof window.NafeAddFromScan === 'function') window.NafeAddFromScan(c); else message('الإضافة مش متاحة هنا'); }
   function cancelRequest(announce) {
     if (!req) return;
     const { ctrl, timer } = req;
     req = null; clearTimeout(timer); ctrl.abort();
-    if (announce) message('اتلغى البحث');
+    if (announce) message('خرجت من البحث');
   }
   function add(p) {
     const fallback = source === 'live' ? safe(p) : p;
@@ -111,7 +123,7 @@ const POS_SCAN = (() => {
     if (addToCart(fallback.code, fallback)) {
       $s('posScanCode').value = '';
       message('اتضاف للفاتورة: ' + fallback.name);
-    } else message('الصنف ماتضافش. راجع الكمية المتاحة.');
+    } else message('الصنف ماتضافش. الكمية اللي في الفاتورة وصلت آخر المتاح.');
   }
   function submit(raw = $s('posScanCode').value, forceServer = false) {
     if (camera) closeCam();
@@ -122,33 +134,35 @@ const POS_SCAN = (() => {
     const matches = keys.get(key(code));
     if (matches && matches.size === 1) return add(matches.values().next().value);
     if (matches && matches.size > 1) return message('الكود مرتبط بأكتر من صنف. اختار الصنف من البحث بالاسم أو استخدم كود المحل.');
-    if (!navigator.onLine) return message(snapshot ? 'الكود مش موجود في الأصناف المحفوظة على الجهاز' : 'مفيش أصناف محفوظة لسه. جرّب البحث بالاسم أو وصل النت.');
-    if (snapshot && !forceServer) return message('الكود مش موجود في الأصناف المحفوظة', code);
-    if (!window.NafePosLookup) return message('البحث على السيرفر مش متاح هنا. جرّب البحث بالاسم.');
-    const ctrl = new AbortController(), r = req = { ctrl, timer:null };
-    r.timer = setTimeout(() => { if (req === r) { cancelRequest(false); message('الشبكة بطيئة، جرّب تاني', code); } }, LOOKUP_MS);
-    message('جاري البحث عن الكود...');
-    Promise.resolve().then(() => window.NafePosLookup(code, ctrl.signal)).then(res => {
-      if (req !== r) return;
-      cancelRequest(false);
-      if (!res?.success) return message(res?.code === 'AUTH' ? 'سجّل دخول من جديد للبحث على السيرفر' : 'تعذر البحث. جرّب تاني.', code);
-      const list = Array.isArray(res.list) ? res.list : [];
-      if (list.length > 1) return message('الكود مرتبط بأكتر من صنف. استخدم البحث بالاسم.');
-      if (!list.length) return message('الكود مش موجود');
-      const p = safe(list[0], true);
-      if (!p) return message('بيانات الصنف ناقصة. جرّب البحث بالاسم.');
-      add(p);
-    }).catch(() => { if (req === r) { cancelRequest(false); message('تعذر الاتصال. جرّب تاني.', code); } });
+    /* Local only: the scan path never waits on the network. */
+    if (snapshot) return message('الكود مش موجود في الأصناف المحفوظة', null, code);
+    return message('لسه مفيش أصناف محفوظة على الجهاز. أضف الصنف أو استنى أول تحديث', null, code);
   }
   const host = () => $s('posScanHome');
   let pane;
   function cameraMsg(text) { $s('posCamStatus').textContent = text; }
   function stopStream(stream) { stream?.getTracks().forEach(t => t.stop()); }
+  function torchState(t) {
+    try { const value = t?.getSettings?.().torch; return typeof value === 'boolean' ? value : null; } catch (_) { return null; }
+  }
+  function torchAvailable(t) {
+    try { const cap = t?.getCapabilities?.().torch; return cap === true || (Array.isArray(cap) && cap.includes(true)); } catch (_) { return false; }
+  }
+  function stopCapture(c) {
+    if (!c) return;
+    const track = c.videoTrack, stream = c.stream;
+    c.videoTrack = null; c.stream = null;
+    if (track && track.readyState === 'live' && (torchState(track) === true || c.torchIntent || c.changingTorch)) {
+      // Best effort device hint, followed immediately by actually releasing the camera.
+      try { Promise.resolve(track.applyConstraints({ advanced:[{ torch:false }] })).catch(() => {}); } catch (_) {}
+    }
+    stopStream(stream);
+  }
   function closeCam() {
     const c = camera; camera = null;
     if (c) {
       clearTimeout(c.deadline); clearTimeout(c.frame); clearTimeout(c.previewDeadline);
-      c.worker?.terminate(); stopStream(c.stream);
+      c.worker?.terminate(); stopCapture(c);
     }
     const v = $s('posScanVideo');
     if (v) { v.pause(); v.srcObject = null; }
@@ -160,8 +174,8 @@ const POS_SCAN = (() => {
     const target = anchor?.closest('[data-scan-host]') || host();
     if (!target) return null;
     target.appendChild(pane); pane.hidden = false;
-    const c = camera = { mode, worker:null, stream:null, frame:null, deadline:null, previewDeadline:null };
-    $s('posCamTorch').hidden = true; $s('posCamTorch').textContent = 'شغّل الفلاش';
+    const c = camera = { mode, anchor, worker:null, stream:null, videoTrack:null, frame:null, deadline:null, previewDeadline:null, changingTorch:false, torchIntent:false };
+    $s('posCamTorch').hidden = true; $s('posCamTorch').disabled = false; $s('posCamTorch').textContent = 'شغّل الفلاش';
     $s('posCamSettings').hidden = true;
     $s('posCamPhoto').value = '';
     $s('posScanVideo').hidden = true;
@@ -170,7 +184,7 @@ const POS_SCAN = (() => {
   function previewError(c, text, denied = false) {
     if (camera !== c) return;
     clearTimeout(c.previewDeadline); clearTimeout(c.deadline); c.deadline = null; clearTimeout(c.frame);
-    c.worker?.terminate(); c.worker = null; stopStream(c.stream); c.stream = null;
+    c.worker?.terminate(); c.worker = null; stopCapture(c);
     const v = $s('posScanVideo'); v.pause(); v.srcObject = null; v.hidden = true;
     $s('posCamTorch').hidden = true;
     $s('posCamSettings').hidden = !(denied && window.NafeApp?.openSettings);
@@ -215,8 +229,13 @@ const POS_SCAN = (() => {
       if (camera !== c || !c.stream) return;
       try {
         if (!v.videoWidth || !v.videoHeight) { c.frame = setTimeout(frame, 120); return; }
-        const resizeWidth = Math.min(v.videoWidth, 720);
-        const img = await createImageBitmap(v, { resizeWidth, resizeHeight:Math.max(1, Math.round(v.videoHeight * resizeWidth / v.videoWidth)) });
+        // Read the same central strip shown by object-fit: cover. Cap bitmap work even on HD cameras.
+        const ratio = v.clientWidth && v.clientHeight ? v.clientWidth / v.clientHeight : 16 / 9;
+        const w = Math.max(1, Math.min(v.videoWidth, Math.round(v.videoHeight * ratio)));
+        const h = Math.max(1, Math.min(v.videoHeight, Math.round(v.videoWidth / ratio)));
+        const scale = Math.min(1, 960 / w, 540 / h);
+        const img = await createImageBitmap(v, Math.floor((v.videoWidth - w) / 2), Math.floor((v.videoHeight - h) / 2), w, h,
+          { resizeWidth:Math.max(1, Math.round(w * scale)), resizeHeight:Math.max(1, Math.round(h * scale)) });
         if (camera !== c || !c.stream) { img.close(); return; }
         c.worker.postMessage({ img }, [img]);
       } catch (_) { previewError(c, 'تعذرت قراءة صورة الكاميرا. اكتب الكود أو اختار صورة.'); }
@@ -224,7 +243,20 @@ const POS_SCAN = (() => {
     cameraMsg('الكاميرا شغالة. وجّهها ناحية الباركود أو QR. لو الصورة ضلمة، شغّل الفلاش إن كان متاح.');
     frame();
   }
-  async function scan(mode = 'pos', anchor = null) {
+  async function improveFocus(c, track) {
+    try {
+      const caps = track.getCapabilities?.() || {}, modes = Array.isArray(caps.focusMode) ? caps.focusMode : [];
+      const extras = {}, mode = modes.includes('continuous') ? 'continuous' : (modes.includes('single-shot') ? 'single-shot' : null);
+      if (mode) extras.focusMode = mode;
+      if (caps.zoom && caps.zoom.min <= 1 && caps.zoom.max >= 1) extras.zoom = 1;
+      if (Object.keys(extras).length && camera === c && track.readyState === 'live') {
+        const constraints = track.getConstraints?.() || {};
+        await track.applyConstraints({ ...constraints, advanced:[...(constraints.advanced || []), extras] });
+        if (camera === c) c.cameraExtras = extras;
+      }
+    } catch (_) {} // Optional focus and zoom must never stop ordinary scanning.
+  }
+  async function scan(mode = 'pos', anchor = null, reopenWithoutTorch = false) {
     cancelRequest(true);
     const c = attach(mode, anchor);
     if (!c) return;
@@ -232,13 +264,29 @@ const POS_SCAN = (() => {
     cameraMsg('جاري فتح الكاميرا...');
     c.deadline = setTimeout(() => previewError(c, 'وقت المسح خلص. اقفل الكاميرا وافتحها تاني أو اختار صورة.'), CAMERA_MS);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio:false, video:{ facingMode:{ ideal:'environment' }, width:{ ideal:640 }, height:{ ideal:480 } } });
+      const video = { facingMode:{ ideal:'environment' }, width:{ ideal:1280 }, height:{ ideal:720 }, aspectRatio:{ ideal:16/9 } };
+      if (navigator.mediaDevices.getSupportedConstraints?.()?.focusMode) video.advanced = [{ focusMode:'continuous' }];
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio:false, video }); }
+      catch (e) {
+        if (camera !== c || !c.deadline || c.photo || !/Overconstrained|ConstraintNotSatisfied/.test(e?.name || '')) throw e;
+        stream = await navigator.mediaDevices.getUserMedia({ audio:false, video:{ facingMode:{ ideal:'environment' }, width:{ ideal:640 }, height:{ ideal:480 } } });
+      }
       if (camera !== c || !c.deadline || c.photo) { stopStream(stream); return; }
       c.stream = stream;
       const track = stream.getVideoTracks()[0];
       if (track) {
         track.addEventListener('ended', () => { if (c.stream) previewError(c, 'الكاميرا اتقفلت. افتحها تاني أو اختار صورة.'); }, { once:true });
-        try { $s('posCamTorch').hidden = !track.getCapabilities?.()?.torch; } catch (_) {}
+        c.videoTrack = track;
+        if (reopenWithoutTorch && torchState(track) === true) {
+          await tryTorchConstraint(track, false);
+          if (camera !== c || !c.stream) return;
+          if (torchState(track) !== false) return previewError(c, 'الفلاش ما اتقفلش من إعدادات الكاميرا، فقفلنا الكاميرا نفسها. افتحها تاني أو اختار صورة.');
+        }
+        c.torchIntent = torchState(track) === true;
+        const torchButton = $s('posCamTorch'); torchButton.hidden = !torchAvailable(track);
+        torchButton.textContent = c.torchIntent ? 'اقفل الفلاش' : 'شغّل الفلاش';
+        c.focusPromise = improveFocus(c, track);
       }
       const v = $s('posScanVideo'); v.autoplay = v.muted = v.defaultMuted = v.playsInline = true;
       firstFrame(v, c);
@@ -249,7 +297,7 @@ const POS_SCAN = (() => {
     if (!c || !f) return;
     if (f.size > 12000000) return cameraMsg("الصورة كبيرة. اختار صورة أصغر للكود.");
     c.photo = true;
-    clearTimeout(c.frame); clearTimeout(c.previewDeadline); stopStream(c.stream); c.stream = null;
+    clearTimeout(c.frame); clearTimeout(c.previewDeadline); stopCapture(c);
     const v = $s('posScanVideo'); v.pause(); v.srcObject = null; v.hidden = true;
     $s('posCamTorch').hidden = true;
     cameraMsg('جاري قراءة الصورة...');
@@ -262,11 +310,48 @@ const POS_SCAN = (() => {
       c.worker.postMessage({ img }, [img]);
     } catch (_) { previewError(c, 'تعذر فتح الصورة. اختار صورة تانية أو اكتب الكود.'); }
   }
+  function within(work, ms) {
+    let timer;
+    return Promise.race([Promise.resolve().then(work), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('camera timeout')), ms); })]).finally(() => clearTimeout(timer));
+  }
+  function tryTorchConstraint(track, on, force = false) {
+    return within(() => {
+      const { torch:discard, advanced = [], ...base } = track.getConstraints?.() || {};
+      const clean = advanced.map(({ torch, ...group }) => group).filter(group => Object.keys(group).length);
+      // Conflicting advanced groups are silently skipped by some WebViews. Keep exactly one torch value.
+      return track.applyConstraints({ ...base, ...(force ? { torch:{ exact:on } } : {}), advanced:[...clean, { torch:on }] });
+    }, 1200);
+  }
   async function torch() {
-    const c = camera, track = c?.stream?.getVideoTracks()[0];
-    if (!track) return;
-    try { const next = !c.torch; await track.applyConstraints({ advanced:[{torch:next}] }); if (camera === c) { c.torch = next; $s('posCamTorch').textContent = next ? 'اقفل الفلاش' : 'شغّل الفلاش'; } }
-    catch (_) { if (camera === c) cameraMsg('الفلاش مش متاح. جرّب إضاءة أقوى.'); }
+    const c = camera, track = c?.videoTrack;
+    if (!track || track.readyState !== 'live' || c.changingTorch || !torchAvailable(track)) return;
+    const button = $s('posCamTorch');
+    const wasOn = torchState(track) ?? c.torchIntent, wantOn = !wasOn;
+    c.changingTorch = true; button.disabled = true;
+    const same = () => camera === c && c.videoTrack === track && track.readyState === 'live';
+    try {
+      try { await within(() => c.focusPromise, 400); } catch (_) {}
+      if (!same()) return;
+      let applied = false;
+      try { await tryTorchConstraint(track, wantOn); applied = true; } catch (_) {}
+      if (!same()) return;
+      let current = torchState(track);
+      if (!wantOn && current === true) {
+        try { await tryTorchConstraint(track, false, true); } catch (_) {}
+        if (!same()) return;
+        current = torchState(track);
+      }
+      if (!wantOn && current !== false) {
+        // Unknown is not off. End the old camera session and open a new one without asking for torch.
+        await scan(c.mode, c.anchor, true);
+        return;
+      }
+      c.torchIntent = current ?? (applied && wantOn);
+      button.textContent = c.torchIntent ? 'اقفل الفلاش' : 'شغّل الفلاش';
+      if (wantOn && !c.torchIntent) cameraMsg('الكاميرا ما شغّلتش الفلاش. جرّب إضاءة أقوى.');
+    } finally {
+      if (same()) { c.changingTorch = false; button.disabled = false; }
+    }
   }
   function match(raw) { const found = keys.get(key(raw)); return found?.size === 1 ? found.values().next().value : null; }
   function route(mode, code) { if (mode === 'pos') submit(code); else handleUnifiedScan_(mode, code, match(code)); }
@@ -277,5 +362,5 @@ const POS_SCAN = (() => {
   }
   window.addEventListener('pagehide', () => { closeCam(); cancelRequest(true); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && camera) closeCam(); });
-  return { start, update, reset, submit, scan, choosePhoto, torch, close:closeCam, clearModal, leave:() => { if (camera) closeCam(); if (req) cancelRequest(true); }, cancel:() => cancelRequest(true), redo:() => submit(nextServerCode, true), product:c => byCode.get(key(c)) };
+  return { start, update, reset, submit, scan, choosePhoto, torch, close:closeCam, clearModal, leave:() => { if (camera) closeCam(); if (req) cancelRequest(true); }, cancel:() => cancelRequest(true), redo:() => submit(nextServerCode, true), addNow, done, product:c => byCode.get(key(c)) };
 })();
