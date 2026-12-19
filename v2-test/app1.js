@@ -635,8 +635,8 @@
     const el = document.getElementById('nxtChip'); if (!el) return; const inv = el._inv, m = el._m || {}; nxtClose();
     const r = await runServer('issueNextCouponData', inv, '', '', STATE.password); if (srvFail_(r, 'خطأ')) return;
     giftSet_(inv, { nx: 1, code: r.code, pct: r.pct || 0, cap: r.cap || 0, amt: r.amt, use: r.use || 0, expiry: r.expiry, store: r.store || '', owner: r.owner || '' }); try { if (STATE.currentReceiptData && STATE.currentReceiptData.invoiceId === inv && $('rcptPreviewImg')) { renderReceiptCanvas(); try { rcptTextFill_(); } catch (e) {} } } catch (e) {}
-    const cv = buildCouponCanvas({ code: r.code, pct: r.pct || 0, cap: r.cap || 0, amt: r.amt || 0, use: r.use || 0, expiry: r.expiry, store: r.store || '', owner: r.owner || '' }), u = cv.toDataURL('image/png'); cv.width = cv.height = 0; STATE.nxtLast = { code: r.code, amt: r.cap || r.amt, expiry: r.expiry, url: u, ph: m.ph || '' };
-    const ivN_ = r.inv === undefined ? 5 : (Number(r.inv) || 0), ivT_ = ivN_ > 0 ? ' واعزم لحد ' + ivN_ + ' من أصحابك: كل واحد يدخل بكودك ياخد كوبون خصم ' + (r.pct > 0 ? r.pct + '%' : '') + ' كمان.' : '';
+    const cv = buildCouponCanvas({ nx: 1, code: r.code, pct: r.pct || 0, cap: r.cap || 0, amt: r.amt || 0, use: r.use || 0, expiry: r.expiry, store: r.store || '', owner: r.owner || '', inv: (r.inv === undefined ? 5 : (Number(r.inv) || 0)), invLeft: (r.invLeft === undefined || r.invLeft === null ? '' : r.invLeft) }), u = cv.toDataURL('image/png'); cv.width = cv.height = 0; STATE.nxtLast = { code: r.code, amt: r.cap || r.amt, expiry: r.expiry, url: u, ph: m.ph || '' };
+    const ivN_ = r.inv === undefined ? 5 : (Number(r.inv) || 0), ivT_ = ivN_ > 0 ? ' واعزم لحد ' + ivN_ + ' من أصحابك: كل واحد يدخل بكودك ياخد كوبون خصم ' + (r.pct > 0 ? r.pct + '%' : '') + ' كمان، وانت تاخد 2% نقاط من مشتريات كل واحد يدخل بكودك.' : '';
     const wa = m.ph && m.ph !== '-' ? waLink_(m.ph, (r.cap > 0 ? '🎁 كوبون خصم ' + r.pct + '% يصل إلى ' + r.cap + ' جنيه على فاتورتك الجاية. الكود: ' : r.pct > 0 ? '🎁 كوبون خصم ' + r.pct + '% على فاتورتك الجاية. الكود: ' : '🎁 كوبون خصم ' + r.amt + ' جنيه على فاتورتك الجاية. الكود: ') + r.code + ' (صالح لحد ' + r.expiry + ')' + ivT_) : '';
     openModal('🎁 كوبون الزيارة الجاية' + (r.existing ? ' (اتعمل قبل كده)' : ''), '<img src="' + u + '" alt="coupon" style="width:100%;max-width:440px;display:block;margin:0 auto;background:#fff;border-radius:6px;-webkit-touch-callout:default;"><div style="text-align:center;font-size:12px;margin:6px 0;">اضغط مطوّلاً على الكوبون واختار حفظ الصورة. الكوبون لأي حد معاه (مش مربوط برقم).</div><div class="flex-gap" style="justify-content:center;flex-wrap:wrap;"><button class="btn btn-sm" onclick="nxtSave()">🖼️ تحميل</button><button class="btn btn-sm" onclick="nxtPrint()">🖨️ طباعة</button>' + (wa ? '<a class="btn btn-sm btn-success" href="' + wa + '" target="_blank" rel="noopener">📲 واتساب</a>' : '') + '</div>');
   }
@@ -969,6 +969,7 @@
       L.push('🎁 كوبون خصم ' + (gpc > 0 ? gpc + '%' : (Number(gcpn.amt) || 0) + ' ج') + ' على الزيارة الجاية');
       L.push('الكود: ' + gcpn.code + (gcpn.expiry ? ' — صالح لحد ' + gcpn.expiry : ''));
       if (giv > 0) L.push('واعزم لحد ' + giv + ' من أصحابك: كل واحد يدخل بكودك ياخد كوبون خصم ' + (gpc > 0 ? gpc + '%' : '') + ' كمان');
+      if (giv > 0) L.push('🎁 وانت تاخد 2% نقاط من مشتريات كل واحد يدخل بكودك');
     }
     L.push('شكراً لزيارتك ' + (st.storeName || ''));
     return L.join('\n');
