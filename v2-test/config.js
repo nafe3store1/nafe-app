@@ -1,1 +1,1 @@
-window.NAFE_API='https://script.google.com/macros/s/AKfycbwGQ4_AK1lPG61k9T0kcm2OKQZLE9Dsz9hAndZaidu7BwvPi8keC-h9lkoC_IhxBu9o/exec';
+window.NAFE_API='https://script.google.com/macros/s/AKfycbyVhtb8G9mahfo-KEZkdaUDgo2JczAuTXz1tJ8FOc2BL-3xVr5gVNcWZQCCie8Zkjeu/exec';
