@@ -732,9 +732,8 @@
     const tokOf_ = () => String((batch.length && batch[batch.length - 1] && batch[batch.length - 1].k) || 'x') + '|' + v;
     let tok = tokOf_();
     if (!items.length && (CS.v !== 0 || CS.inv)) {
-      CS.busy = true;
-      try { csCallTick_(); await runServerQuiet('cartTempData', 'clear'); CS.v = 0; CS.inv = ''; csSave_(); CS.q = CS.q.filter(o => batch.indexOf(o) < 0); } catch (e) {}
-      CS.busy = false;
+      // ممنوع نمسح السلة المشتركة تلقائيًا. التفضية بتحصل بأمر المستخدم (csClear_) أو بعد بيعة ناجحة (csDone_).
+      CS.v = 0; CS.inv = ''; csSave_(); CS.q = CS.q.filter(o => batch.indexOf(o) < 0);
       return;
     }
     CS.busy = true;
@@ -774,8 +773,9 @@
     if (r.inv) CS.inv = String(r.inv);
     const sv = Number(r.v) || 0;
     if (!r.inv && sv === 0) {
-      // مفيش سلة مفتوحة على السيرفر: يا إما اتباعت من جهاز تاني، يا إما اتمسحت
-      if (CS.v !== 0) {
+      // مفيش سلة على السيرفر. ممنوع نمسح درافت المستخدم غير لو السيرفر قال صريح إن فيه بيعة خلصت.
+      const sold_ = !!(r.sold || r.done || r.saleDone || r.closedBySale);
+      if (sold_) {
         const was_ = csHash_(csItems_());
         CS.v = 0; CS.inv = ''; csSave_();
         const mine = CS.q.slice(0), pl = [];
@@ -783,6 +783,12 @@
         csAdopt_(pl, mine.length > 0);
         if (!mine.length && was_) { try { toast('✅ البيع خلص على جهاز تاني'); } catch (e) {} }
         if (mine.length) csSoon_();
+        return true;
+      }
+      if (CS.v !== 0 || CS.inv) {
+        // السلة المؤقتة على السيرفر راحت (تنظيف أو انقطاع) — الأصناف تفضل زي ما هي، ونرفعها كسلة جديدة
+        CS.v = 0; CS.inv = ''; csSave_();
+        if (csItems_().length || CS.q.length) csSoon_();
       }
       return true;
     }
