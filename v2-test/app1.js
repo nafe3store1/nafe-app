@@ -461,7 +461,23 @@
   function removeCoupon_() { if (!STATE.couponUsed) return; STATE.cart = STATE.cart.filter(it => !(it.isGift && !it.giftOffer)); STATE.cart.forEach(it => { it.discount = Math.max(0, (it.discount || 0) - (it.cpnD || 0)); it.cpnD = 0; }); STATE.couponUsed = ''; STATE.cpnPct = 0; STATE.cpnPend = false; STATE.cpnSimple = false; STATE.cpnSig = ''; STATE.cpnVSig = ''; STATE.cpnCap = 0; STATE.cpnMin = 0; STATE.cpnMsg = ''; if ($('posCouponCode')) $('posCouponCode').value = ''; renderCart(); toast('اتشال الكوبون من الفاتورة'); }
   function clearCart(silent) {
     if (!silent && STATE.invEdit) { invEditExit_(); return; } try { if (!silent) csClear_(); } catch (e) {} try { warrantyReset_(); } catch (e) {} STATE.cart = []; try { if (STATE.user) localStorage.removeItem(cartLsKey_()); } catch (e) {} STATE.oaPay = ''; STATE.couponUsed = ''; STATE.cpnPct = 0; STATE.cpnPend = false; STATE.cpnSimple = false; STATE.cpnSig = ''; STATE.cpnVSig = ''; if ($('posCouponCode')) $('posCouponCode').value = ''; if ($('posGift')) $('posGift').checked = false; if ($('posGiftOpen')) $('posGiftOpen').checked = false; renderCart(); }
-  function toggleGuestFields() { $('posCustomerBox').style.display = $('posGuestCheck').checked ? 'none' : 'block'; if ($('posGuestCheck').checked) { STATE.selectedCustPoints = 0; try { if ($('posCustQ')) $('posCustQ').value = ''; if ($('posCustCard')) $('posCustCard').innerHTML = ''; $('posCustFields').style.display = 'none'; STATE.custSel = false; } catch (e) {} } else { try { setTimeout(() => { const q = $('posCustQ'); if (q) q.focus(); }, 50); } catch (e) {} } renderCart(); }
+  /* تفضية الفاتورة بعد بيع ناجح بس: أصناف + عميل + موبايل + نقدي سريع + نقاط + كوبون + هدايا.
+     ممنوع تنادي عليها من أي مسار تاني (تحديث، reconnect، poll، قفل/فتح) — السلة تفضل لغاية البيع أو الحذف اليدوي. */
+  function saleReset_() {
+    try { STATE.cart = []; } catch (e) {}
+    try { if (STATE.user) localStorage.removeItem(cartLsKey_()); } catch (e) {}
+    try { warrantyReset_(); } catch (e) {}
+    try { STATE.oaPay = ''; STATE.couponUsed = ''; STATE.cpnPct = 0; STATE.cpnPend = false; STATE.cpnSimple = false; STATE.cpnSig = ''; STATE.cpnVSig = ''; STATE.cpnCap = 0; STATE.cpnMin = 0; STATE.cpnMsg = ''; } catch (e) {}
+    try { STATE.selectedCustPoints = 0; STATE.custSel = false; STATE.custHint = null; } catch (e) {}
+    try { if ($('posCustName')) $('posCustName').value = ''; if ($('posCustPhone')) $('posCustPhone').value = ''; } catch (e) {}
+    try { if ($('posCustQ')) $('posCustQ').value = ''; if ($('posCustCard')) $('posCustCard').innerHTML = ''; ['posCustSuggestions', 'posCustSug2'].forEach(id => { const b = $(id); if (b) { b.style.display = 'none'; b.innerHTML = ''; } }); if ($('posCustFields')) $('posCustFields').style.display = 'none'; } catch (e) {}
+    try { if ($('posRedeemPts')) $('posRedeemPts').value = '0'; if ($('posAmountPaid')) $('posAmountPaid').value = ''; if ($('posNotes')) $('posNotes').value = ''; } catch (e) {}
+    try { if ($('posCouponCode')) $('posCouponCode').value = ''; if ($('posGift')) $('posGift').checked = false; if ($('posGiftOpen')) $('posGiftOpen').checked = false; } catch (e) {}
+    try { if ($('posGuestCheck')) $('posGuestCheck').checked = true; } catch (e) {}
+    try { toggleGuestFields(); } catch (e) {}
+    try { renderCart(); } catch (e) {}
+  }
+  function toggleGuestFields() { $('posCustomerBox').style.display = $('posGuestCheck').checked ? 'none' : 'block'; if ($('posGuestCheck').checked) { STATE.selectedCustPoints = 0; try { if ($('posCustQ')) $('posCustQ').value = ''; if ($('posCustCard')) $('posCustCard').innerHTML = ''; if ($('posCustName')) $('posCustName').value = ''; if ($('posCustPhone')) $('posCustPhone').value = ''; $('posCustFields').style.display = 'none'; STATE.custSel = false; STATE.custHint = null; } catch (e) {} } else { try { setTimeout(() => { const q = $('posCustQ'); if (q) q.focus(); }, 50); } catch (e) {} } renderCart(); }
 
   let _sugT = 0; function suggestPosCustomersSoon() { clearTimeout(_sugT); _sugT = setTimeout(suggestPosCustomers, 120); }
   let _sugT2 = 0; function suggestPosCustomersFrom(v, id) { clearTimeout(_sugT2); _sugT2 = setTimeout(() => { suggestPosCustomers(v, id); if (!custMatch_(v, 1).length) srvCustFallback_(v, id); }, 120); }
@@ -998,7 +1014,7 @@
     if (net && sqOffline_()) { it.st = 'queued'; it.msg = 'مستني النت'; }
     else if (net) { it.tries = (it.tries || 0) + 1; if (it.tries >= 6) { it.st = 'failed'; it.msg = 'فشل الاتصال، اضغط إعادة'; } else { it.st = 'retry'; it.nextAt = Date.now() + Math.min(30000, 3000 * it.tries); it.msg = 'بيعيد المحاولة...'; } }
     else if (res.success || res.requestSaved) { it.st = 'done'; it.res = res; it.msg = res.message || ''; it.shiftClosed = false; sqDone(it);
-      if (it.fn === 'processSalesInvoice') { try { await csDone_(res && res.invoiceId); } catch (e) {} CS.hold = false; }
+      if (it.fn === 'processSalesInvoice') { try { await csDone_(res && res.invoiceId); } catch (e) {} CS.hold = false; try { if (res.success && res.invoiceId && !res.duplicate) saleReset_(); } catch (e) {} }
       try { const mb_ = document.getElementById('modalBackdrop'), fresh_ = (Date.now() - (it.ts || 0)) < 120000;
         if (it.fn === 'processSalesInvoice' && res.success && res.invoiceId && !res.duplicate) {
           const cur_ = STATE.currentReceiptData;
