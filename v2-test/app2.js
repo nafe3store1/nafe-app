@@ -4,7 +4,7 @@
     $('prSug').style.display = 'none'; $('prPickNote').innerHTML = `✏️ بتعدّل صنف موجود (#${esc(p.code)}). <a href="#" onclick="prUnpick();return false;" style="color:var(--gold);text-decoration:underline;">إلغاء وإضافته كصنف جديد</a>`;
   }
   function prUnpick() { $('prCode').disabled = false; $('prCode').value = ''; $('prPickNote').textContent = ''; }
-  async function saveProductForm() { const a = [$('prCode').value, $('prCat').value, $('prName').value, $('prBuy').value, $('prSell').value, $('prMinOffer').value, $('prStock').value, $('prRe').value, '', STATE.password, $('prWh').value, $('prKw').value, $('prMd').value, ($('prWarranty') ? $('prWarranty').value : '')]; closeModal(); bgSave('الصنف', 'saveOrUpdateProduct', a, { retry: true, ok: () => loadProducts() }); }
+  async function saveProductForm() { const a = [$('prCode').value, $('prCat').value, $('prName').value, $('prBuy').value, $('prSell').value, $('prMinOffer').value, $('prStock').value, $('prRe').value, '', STATE.password, $('prWh').value, $('prKw').value, $('prMd').value, ($('prWarranty') ? $('prWarranty').value : '')]; if (typeof window.NF_SERIAL_ARG === 'number') { const sv = $('prSerial') ? String($('prSerial').value || '').trim() : ''; while (a.length <= window.NF_SERIAL_ARG) a.push(''); if (sv) a[window.NF_SERIAL_ARG] = sv; } closeModal(); bgSave('الصنف', 'saveOrUpdateProduct', a, { retry: true, ok: () => loadProducts() }); }
   function openTransferStockModal(code) { const p = STATE.products.find(x => x.code === code); openModal(`نقل مخزون: ${p?.name || code}`, `<div class="form-row"><label>الاتجاه</label><select id="trStDir"><option value="to_shop">سحب من المستودع إلى المحل 📤</option><option value="to_warehouse">تخزين من المحل إلى المستودع 📥</option></select></div><div class="form-row"><label>الكمية</label><input type="number" id="trStQty" value="1" min="1"></div><button class="btn btn-primary w-100" onclick="confirmTransferStock('${jsAttr(code)}')">تنفيذ النقل</button>`); }
   async function confirmTransferStock(c) { showLoader('جاري النقل...'); const r = await runServer('transferWarehouseStockData', c, $('trStQty').value, $('trStDir').value, '', STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { closeModal(); loadProducts(); } }
   function openDamageModal(code) { const p = STATE.products.find(x => x.code === code); openModal(`تسجيل تالف: ${p?.name || code}`, `<div class="form-row"><label>الكمية التالفة</label><input type="number" id="dmgQty" value="1" min="1"></div><div class="form-row"><label>السبب</label><input type="text" id="dmgReason"></div><button class="btn btn-danger w-100" onclick="confirmDamage('${jsAttr(code)}')">خصم من المخزن</button>`); }
@@ -327,7 +327,7 @@
   async function addCommission() { showLoader('جاري الإيداع...'); const r = await runServer('addCashCommission', $('comAddAmt').value, $('comAddNote').value, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { $('comAddAmt').value = ''; loadCashDashboard(); vch(r); } }
   async function withdrawCommission() { showLoader('جاري الصرف...'); const r = await runServer('withdrawCashCommission', $('comWithAmt').value, $('comWithDest').value, '', STATE.user, STATE.password); hideLoader(); toast(r.message, !r.success); if (r.success) { $('comWithAmt').value = ''; loadCashDashboard(); vch(r); } }
 
-  async function loadCustomers(pre) { const r = pre || await runServer('getAllCustomers'); if (r.success) { STATE.customers = r.customers || []; renderCustomersTable(); } }
+  async function loadCustomers(pre) { const r = pre || await runServer('getAllCustomers'); if (r.success) { STATE.customers = r.customers || []; try { nfCacheSet_('customers', STATE.customers); } catch (e) {} renderCustomersTable(); } }
   function renderCustomersTable() {
     const q = ($('custSearch').value || '').toLowerCase().trim();
     const list = STATE.customers.filter(c => custOk_(c, q)); const cs = ($('custSort') || {}).value; if (cs) list.sort((a, b) => cs === 'asc' ? (a.points - b.points) : (b.points - a.points));
@@ -427,6 +427,7 @@
     if (r.success) { closeModal(); loadSuppliers(); if (r.id) openVoucher(r.id); }
   }
   async function loadFreeItems() {
+    refreshNoCostBadge_();
     $('freeItemsBox').innerHTML = 'جاري التحميل...'; const r = await runServer('getFreeItemsData', STATE.password);
     if (!r.success) { $('freeItemsBox').innerHTML = esc(r.message || 'تعذر التحميل'); return; }
     STATE.freeItems = r.items || []; STATE.freeLog = r.log || []; renderFreeItems(); loadSkuGroups();
@@ -441,7 +442,7 @@
       const skuC = `<td style="white-space:nowrap;"><input type="text" id="frs${i}" value="${esc(fmtSku(o.sku || ''))}" placeholder="12-001" style="width:80px;"> <button class="btn btn-sm" onclick="saveFreeSku(${i})">💾</button></td>`;
       return `<tr><td><b>${esc(o.name)}</b>${o.variants.length > 1 ? '<div style="font-size:11px;opacity:.7;">' + esc(o.variants.join(' / ')) + '</div>' : ''}${lk}</td>${skuC}<td>${o.count}</td><td>${n(o.revenue)}</td><td>${inp}</td></tr>`; }).join('');
     const lg = (STATE.freeLog || []).map(l => `<div style="font-size:11px;opacity:.8;">${esc(l[0])} | ${esc(l[1])} | ${esc(l[2])} | ${esc(l[3])} | ${esc(l[4])} ← ${esc(l[5])} ${esc(l[6])}</div>`).join('');
-    $('freeItemsBox').innerHTML = `<div class="table-wrap"><table><thead><tr><th>الصنف الحر</th><th>SKU</th><th>مرات البيع</th><th>المبيعات</th><th>تكلفة الوحدة</th></tr></thead><tbody>${body || '<tr><td colspan="5">لا توجد أصناف</td></tr>'}</tbody></table></div><div style="margin-top:8px;font-weight:700;font-size:12px;">آخر العمليات:</div>${lg}`;
+    $('freeItemsBox').innerHTML = `<div class="table-wrap"><table><thead><tr><th>الصنف الحر</th><th>SKU</th><th>مرات البيع</th><th>المبيعات</th><th>تكلفة الوحدة</th></tr></thead><tbody>${body || '<tr><td colspan="5" style="text-align:center;color:var(--muted);">مفيش أصناف بدون تكلفة 👌</td></tr>'}</tbody></table></div><div style="margin-top:8px;font-weight:700;font-size:12px;">آخر العمليات:</div>${lg}`;
   }
   function fmtSku(x) { x = String(x || ''); return /^\d{5}$/.test(x) ? x.slice(0, 2) + '-' + x.slice(2) : x; }
   async function saveFreeSku(i) { const o = STATE.freeItems[i], v = $('frs' + i).value; if (!v) return toast('اكتب الـ SKU', true); const prev = o.sku; o.sku = String(v).replace(/\D/g, ''); const b = $('frs' + i); b.defaultValue = b.value; bgSave('SKU', 'setFreeSkuData', [o.key, v], { retry: true, ok: frQuiet_, fail: () => { o.sku = prev; renderFreeKeep(); frQuiet_(); } }); }
@@ -624,7 +625,7 @@
   async function makeCouponFull() {
     const gcR_ = cfRes_('Gift'), bcR_ = cfRes_('Buy'); const ph = $('cfPh').value.trim(), o = { count: $('cfN').value, pct: $('cfPct').value, cap: $('cfCap').value, useMin: $('cfMin').value, expiry: $('cfExp').value, maxUses: $('cfMax').value, phone: ph ? formatPhoneClient(ph) : '', note: $('cfNote').value.trim(), invites: ($('cfInv') && $('cfInv').value) || 5, giftCode: gcR_ || '', giftQty: ($('cfGiftQty') && $('cfGiftQty').value) || 1, buyCode: bcR_ || '', buyQty: ($('cfBuyQty') && $('cfBuyQty').value) || 1 };
     if (!o.expiry) return toast('اكتب تاريخ الانتهاء', true); if (gcR_ === null) return toast('منتج الهدية: اختار منتج من القائمة', true); if (bcR_ === null) return toast('منتج الشرط: اختار منتج من القائمة', true); const r = await runServer('createCouponFull', o, STATE.password); if (srvFail_(r, 'خطأ')) return;
-    STATE.cpBatch = r; const links = r.codes.map(cd => 'https:/' + '/nafe3-offers.github.io/?c=' + encodeURIComponent(cd)); STATE.cpLinks = links;
+    STATE.cpBatch = r; const links = r.codes.map(cd => 'https:/' + '/nafe3-offers.github.io/?j=' + encodeURIComponent(cd)); STATE.cpLinks = links;
     const cvs = r.codes.map(cd => buildCouponCanvas({ code: cd, pct: r.pct, cap: r.cap, use: r.use, days: r.days, expiry: r.expiry, created: r.created, store: r.store, phone: r.phone, maxUses: r.maxUses, gift: r.gift, inv: r.gift ? 0 : (Number(r.invites) || 0) })); STATE.cpBatchCv = cvs;
     openModal('🎟️ ' + r.codes.length + ' كوبون', '<div style="font-size:13px;margin-bottom:6px;">' + (r.gift ? 'هدية: ' + esc(r.gift.name) + (r.gift.qty > 1 ? ' × ' + r.gift.qty : '') + (r.gift.buyCode ? ' · بشرط شراء ' + r.gift.buyQty + ' × ' + esc(r.gift.buyName) : '') : 'خصم ' + r.pct + '%' + (r.cap > 0 ? ' حتى ' + r.cap + ' ج' : '')) + (r.use > 0 ? ' · فاتورة أكبر من ' + r.use + ' ج' : '') + ' · ينتهي ' + r.expiry + ' · ' + r.maxUses + ' استخدام' + (r.phone ? ' · للرقم ' + esc(r.phone) : '') + '</div><div style="display:grid;grid-template-columns:repeat(' + (cvs.length > 1 ? 2 : 1) + ',1fr);gap:6px;background:#1e293b;padding:8px;border-radius:10px;max-height:38vh;overflow:auto;">' + cvs.map(cv => '<img src="' + cv.toDataURL('image/png') + '" style="width:100%;background:#fff;">').join('') + '</div><div style="margin-top:8px;max-height:18vh;overflow:auto;font-size:12px;direction:ltr;text-align:left;word-break:break-all;">' + links.map((u, k) => '<div style="margin-bottom:4px;"><b>' + esc(r.codes[k]) + '</b> ' + esc(u) + '</div>').join('') + '</div><div class="flex-gap" style="margin-top:8px;flex-wrap:wrap;"><button class="btn btn-gold" style="flex:1;" onclick="cpCopyLinks_()">🔗 نسخ اللينكات</button><button class="btn" style="flex:1;" onclick="dlCouponPngs()">⬇️ صور PNG</button><button class="btn btn-success" style="flex:1;" onclick="dlCouponPdf()">📄 PDF A4</button></div>');
   }
@@ -648,23 +649,55 @@
   async function makeCoupon() { const ph = $('cpPh').value.trim(), r = await runServer('createCoupon', ph ? formatPhoneClient(ph) : '', $('cpPct').value, $('cpDays').value, $('cpMax').value, STATE.password); if (!r.success) return toast(r.message, true); STATE.lastCoupon = r; const cv = buildCouponCanvas(r); openModal('🎟️ ' + r.code, '<div style="text-align:center;background:#1e293b;padding:12px;border-radius:10px;"><img id="cpImg" src="' + cv.toDataURL('image/png') + '" style="max-width:100%;background:#fff;"></div><button class="btn btn-gold w-100" style="margin-top:8px;" onclick="downloadCouponPng()">⬇️ تحميل PNG للطباعة</button>'); cv.width = cv.height = 0; }
   function cpBaseUrl_() { return window.NAFE_API || STATE.appUrl || ''; }
   function buildCouponCanvas(k) {
-    let q0 = null; try { if (typeof qrcode !== 'undefined') { const base = cpBaseUrl_(); q0 = qrcode(0, 'L'); q0.addData('https:/' + '/nafe3-offers.github.io/?c=' + encodeURIComponent(k.code)); q0.make(); } } catch (e) { q0 = null; }
-    const qn = q0 ? q0.getModuleCount() : 0, qcell = q0 ? Math.max(3, Math.floor(170 / (qn + 2))) : 0, qsize = q0 ? (qn + 2) * qcell : 0, isNx = !!k.nx || k.amt > 0 || (k.cap > 0 && k.pct > 0), capT = !(k.amt > 0) && k.cap > 0 && k.pct > 0, own = k.owner ? 30 : 0, off0 = (capT ? 28 : 0) + (Number(k.use) > 0 ? (capT ? 28 : 30) : 0) + (k.gift && k.gift.buyCode ? 34 : 0), off = off0 + own, W = 440, H = off + 222 + (q0 ? qsize + 20 + 26 : 74) + 22 + (k.days ? 22 : 0) + 30 + (q0 && Number(k.inv) > 0 ? 52 : 0), cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d'); x.direction = 'rtl'; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.strokeStyle = '#000'; x.lineWidth = 4; x.strokeRect(10, 10, W - 20, H - 20); x.lineWidth = 1.5; x.setLineDash([8, 5]); x.strokeRect(20, 20, W - 40, H - 40); x.setLineDash([]);
-    x.textAlign = 'center'; x.fillStyle = '#000'; x.font = 'bold 26px Tahoma,Arial'; x.fillText(k.store || (STATE.settings && STATE.settings.storeName) || 'نافع ستور', W / 2, 54);
-    x.font = 'bold 28px Tahoma,Arial'; const ttl_ = k.offer ? 'عرض هدية' : k.gift ? 'كوبون هدية' : (isNx ? 'كوبون خصم على الزيارة الجاية' : 'كوبون خصم'); let tfs_ = 28; while (tfs_ > 17 && x.measureText(ttl_).width > W - 60) { tfs_ -= 1; x.font = 'bold ' + tfs_ + 'px Tahoma,Arial'; } x.fillText(ttl_, W / 2, 92); if (capT) { const dl_ = 'خصم ' + k.pct + '% يصل إلى ' + k.cap + ' ج'; let fs_ = 40; x.font = 'bold ' + fs_ + 'px Tahoma,Arial'; while (fs_ > 24 && x.measureText(dl_).width > W - 60) { fs_ -= 2; x.font = 'bold ' + fs_ + 'px Tahoma,Arial'; } x.fillText(dl_, W / 2, 136); x.font = 'bold 20px Tahoma,Arial'; x.fillText('وهو ' + k.pct + '% من الفاتورة الحالية', W / 2, 166); } else if (k.gift) { const gt_ = 'هدية: ' + k.gift.name + (k.gift.qty > 1 ? ' × ' + k.gift.qty : ''); let gf_ = 36; x.font = 'bold ' + gf_ + 'px Tahoma,Arial'; while (gf_ > 18 && x.measureText(gt_).width > W - 60) { gf_ -= 2; x.font = 'bold ' + gf_ + 'px Tahoma,Arial'; } x.fillText(gt_, W / 2, 140); if (k.gift.buyCode) { const bt_ = 'بشرط شراء ' + k.gift.buyQty + ' × ' + k.gift.buyName; let bf_ = 20; x.font = 'bold ' + bf_ + 'px Tahoma,Arial'; while (bf_ > 12 && x.measureText(bt_).width > W - 60) { bf_ -= 1; x.font = 'bold ' + bf_ + 'px Tahoma,Arial'; } x.fillText(bt_, W / 2, 172); } } else { x.font = 'bold ' + (k.amt > 0 ? 50 : 58) + 'px Tahoma,Arial'; x.fillText(k.amt > 0 ? 'خصم ' + k.amt + ' ج' : k.pct + '%', W / 2, 152); }
-    if (off0 && !k.gift) { x.font = 'bold 16px Tahoma,Arial'; x.fillText('بشرط أن تزيد الفاتورة عن ' + k.use + ' ج', W / 2, capT ? 204 : 186); } if (own) { x.font = 'bold 17px Tahoma,Arial'; let ot_ = 'خاص بالعميل: ' + String(k.owner); while (ot_.length > 8 && x.measureText(ot_).width > W - 60) ot_ = ot_.slice(0, -2); x.fillText(ot_, W / 2, 166 + off - 12); } x.lineWidth = 3; x.strokeRect(70, 166 + off, W - 140, 46); x.font = 'bold 30px Courier New,monospace'; x.fillText(k.code, W / 2, 200 + off);
-    let qrOk = false;
-    try { if (q0) { const n = qn, cell = qcell, size = qsize, ox = Math.round((W - size) / 2), oy = 222 + off, q = q0; x.fillStyle = '#fff'; x.fillRect(ox, oy, size, size); x.fillStyle = '#000'; for (let r = 0; r < n; r++) for (let c2 = 0; c2 < n; c2++) if (q.isDark(r, c2)) x.fillRect(ox + (c2 + 1) * cell, oy + (r + 1) * cell, cell, cell); qrOk = size; } } catch (e) {}
-    let yy = 222 + off + (qrOk || 0) + 20;
-    if (!qrOk) { try { if (window.JsBarcode) { const bc = document.createElement('canvas'); JsBarcode(bc, String(k.code), { format: 'CODE128', displayValue: false, width: 2, height: 50, margin: 0 }); const bw = Math.min(280, bc.width), bh = 50; x.drawImage(bc, (W - bw) / 2, 222 + off, bw, bh); yy = 222 + off + bh + 24; } } catch (e) {} }
-    x.font = '14px Tahoma,Arial'; if (qrOk) { x.fillText(k.inv ? ('امسح الكود واعزم ' + k.inv + ' من أصحابك' + (k.invLeft !== undefined && k.invLeft !== null && k.invLeft !== '' ? ' — متبقي ' + k.invLeft + ' من ' + k.inv : '')) : (k.offer ? 'اعرض الكود أو الـ QR للكاشير' : 'امسح للتحقق من الكوبون'), W / 2, yy); yy += 26; }
-    if (qrOk && Number(k.inv) > 0) { x.font = 'bold 16px Tahoma,Arial'; x.fillText('وكل واحد ياخد كوبون خصم ' + (Number(k.pct) > 0 ? k.pct + '%' : '') + ' كمان', W / 2, yy); yy += 26; }
-    if (qrOk && Number(k.inv) > 0) { x.font = '14px Tahoma,Arial'; x.fillText('🎁 وانت تاخد 2% نقاط من مشتريات كل واحد يدخل بكودك', W / 2, yy); yy += 26; }
-    x.font = 'bold 17px Tahoma,Arial'; x.fillText('تاريخ الانتهاء: ' + k.expiry, W / 2, yy); yy += 22;
-    if (k.days) x.fillText('صالح لمدة ' + k.days + ' يوم', W / 2, yy);
-    return cv;
+  let q0 = null; try { if (typeof qrcode !== 'undefined') { q0 = qrcode(0, 'L'); q0.addData('https:/' + '/nafe3-offers.github.io/?j=' + encodeURIComponent(k.code)); q0.make(); } } catch (e) { q0 = null; }
+  const qn = q0 ? q0.getModuleCount() : 0, qcell = q0 ? Math.max(3, Math.floor(170 / (qn + 2))) : 0, qsize = q0 ? (qn + 2) * qcell : 0;
+  const isNx = !!k.nx || k.amt > 0 || (k.cap > 0 && k.pct > 0), capT = !(k.amt > 0) && k.cap > 0 && k.pct > 0;
+  const W = 440;
+  const giftLn = (k.gift && k.gift.buyCode) ? 1 : 0;
+  const own = k.owner ? 30 : 0, useLn = (Number(k.use) > 0 && !k.gift) ? 28 : 0;
+  let y = (giftLn ? 198 : (capT ? 188 : 178)) + useLn + own;
+  const boxTop = y; y += 46 + 18;
+  const qrTop = y; y += (qsize || 50) + 16;
+  const invTop = y; y += 30;
+  const expTop = y; y += 26;
+  const daysTop = k.days ? y + 22 : 0;
+  const H = (k.days ? daysTop : expTop) + 34;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+  x.strokeStyle = '#000'; x.lineWidth = 2; x.strokeRect(10, 10, W - 20, H - 20); x.lineWidth = 1; x.setLineDash([5, 4]); x.strokeRect(20, 20, W - 40, H - 40); x.setLineDash([]);
+  x.textAlign = 'center'; x.fillStyle = '#000';
+  x.font = 'bold 26px Tahoma,Arial'; x.fillText(k.store || (STATE.settings && STATE.settings.storeName) || 'نافع ستور', W / 2, 54);
+  x.font = 'bold 28px Tahoma,Arial'; x.fillText(k.offer ? 'عرض هدية' : k.gift ? 'كوبون هدية' : (isNx ? 'كوبون الزيارة الجاية' : 'كوبون خصم'), W / 2, 92);
+  if (capT) {
+    const dl_ = 'خصم ' + k.pct + '% يصل إلى ' + k.cap + ' ج'; let fs_ = 40; x.font = 'bold ' + fs_ + 'px Tahoma,Arial';
+    while (fs_ > 24 && x.measureText(dl_).width > W - 60) { fs_ -= 2; x.font = 'bold ' + fs_ + 'px Tahoma,Arial'; }
+    x.fillText(dl_, W / 2, 136);
+    x.font = 'bold 20px Tahoma,Arial'; x.fillText('وهو ' + k.pct + '% من الفاتورة الحالية', W / 2, 166);
+  } else if (k.gift && k.gift.buyCode) {
+    let gt_ = 'هدية مع فاتورة ' + String(k.gift.buyCode), gf_ = 20; x.font = 'bold ' + gf_ + 'px Tahoma,Arial';
+    while (gf_ > 12 && x.measureText(gt_).width > W - 60) { gf_ -= 1; x.font = 'bold ' + gf_ + 'px Tahoma,Arial'; }
+    x.fillText(gt_, W / 2, 140);
+    let bt_ = 'قيمتها ' + (k.gift.amt || k.pct + '%'), bf_ = 20; x.font = 'bold ' + bf_ + 'px Tahoma,Arial';
+    while (bf_ > 12 && x.measureText(bt_).width > W - 60) { bf_ -= 1; x.font = 'bold ' + bf_ + 'px Tahoma,Arial'; }
+    x.fillText(bt_, W / 2, 172);
+  } else {
+    x.font = 'bold ' + (k.amt > 0 ? 50 : 58) + 'px Tahoma,Arial'; x.fillText(k.amt > 0 ? 'خصم ' + k.amt + ' ج' : k.pct + '%', W / 2, 152);
   }
-  function cpCanvasOf_(i) { const c = (STATE.cpListData || [])[i]; if (!c) return null; return buildCouponCanvas({ code: c.code, pct: c.pct, amt: Number(c.amt) || 0, cap: Number(c.cap) || 0, use: Number(c.use) || 0, expiry: c.expiry, maxUses: Number(c.max) || 0, gift: c.gift || null, inv: c.gift ? 0 : (Number(c.invMax) || 0) }); }
+  let cy = (giftLn ? 198 : (capT ? 188 : 178));
+  if (useLn) { x.font = 'bold 16px Tahoma,Arial'; x.fillText('بشرط أن تزيد الفاتورة عن ' + k.use + ' ج', W / 2, cy + 8); cy += 28; }
+  if (own) { x.font = 'bold 17px Tahoma,Arial'; let ot_ = 'خاص بالعميل: ' + String(k.owner); while (ot_.length > 8 && x.measureText(ot_).width > W - 60) ot_ = ot_.slice(0, -2); x.fillText(ot_, W / 2, cy + 8); cy += 30; }
+  x.strokeStyle = '#000'; x.lineWidth = 2; x.strokeRect(70, boxTop, W - 140, 46);
+  x.font = 'bold 30px Courier New,monospace'; x.fillText(k.code, W / 2, boxTop + 34);
+  let qrOk = false;
+  try { if (q0) { const n = qn, cell = qcell, size = qsize, ox = Math.round((W - size) / 2), oy = qrTop, q = q0; x.fillStyle = '#fff'; x.fillRect(ox, oy, size, size); x.fillStyle = '#000'; for (let r = 0; r < n; r++) for (let c2 = 0; c2 < n; c2++) if (q.isDark(r, c2)) x.fillRect(ox + (c2 + 1) * cell, oy + (r + 1) * cell, cell, cell); qrOk = size; } } catch (e) {}
+  if (!qrOk) { try { if (window.JsBarcode) { const bc = document.createElement('canvas'); JsBarcode(bc, String(k.code), { format: 'CODE128', displayValue: false, width: 2, height: 50, margin: 0 }); const bw = Math.min(280, bc.width); x.drawImage(bc, (W - bw) / 2, qrTop, bw, 50); } } catch (e) {} }
+  x.fillStyle = '#000';
+  if (qrOk) { x.font = '14px Tahoma,Arial'; x.fillText(k.inv ? ('امسح الكود واعزم ' + k.inv + ' من أصحابك' + (k.invLeft !== undefined && k.invLeft !== null && k.invLeft !== '' ? ' — متبقي ' + k.invLeft + ' من ' + k.inv : '')) : (k.offer ? 'اعرض الكود أو الـ QR للكاشير' : 'امسح للتحقق من الكوبون'), W / 2, invTop + 8); }
+  x.font = 'bold 17px Tahoma,Arial'; x.fillText('تاريخ الانتهاء: ' + k.expiry, W / 2, expTop + 8);
+  if (k.days) x.fillText('صالح لمدة ' + k.days + ' يوم', W / 2, daysTop + 8);
+  return cv;
+}
+  function cpCanvasOf_(i) { const c = (STATE.cpListData || [])[i]; if (!c) return null; return buildCouponCanvas({ code: c.code, pct: c.pct, amt: Number(c.amt) || 0, cap: Number(c.cap) || 0, use: Number(c.use) || 0, expiry: c.expiry, maxUses: Number(c.max) || 0, gift: c.gift || null, inv: c.gift ? 0 : (Number(c.invMax) || 0), invLeft: c.invLeft === undefined || c.invLeft === null ? '' : Number(c.invLeft) }); }
   function cpViewClose() { const o = document.getElementById('cpViewOv'); if (o) o.remove(); }
   function cpView(i) { const cv = cpCanvasOf_(i); if (!cv) return; const u = cv.toDataURL('image/png'); cv.width = cv.height = 0; cpViewClose(); const o = document.createElement('div'); o.id = 'cpViewOv'; o.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;overflow:auto;'; o.onclick = e => { if (e.target === o) cpViewClose(); }; const im = document.createElement('img'); im.src = u; im.alt = 'coupon'; im.style.cssText = 'width:100%;max-width:440px;height:auto;background:#fff;border-radius:6px;-webkit-touch-callout:default;user-select:auto;'; const t = document.createElement('div'); t.textContent = 'اضغط مطوّلاً على الكوبون واختار حفظ الصورة'; t.style.cssText = 'color:#fff;font-size:14px;margin-top:12px;text-align:center;'; const b = document.createElement('button'); b.textContent = '✕ إغلاق'; b.className = 'btn'; b.style.cssText = 'margin-top:12px;'; b.onclick = cpViewClose; o.appendChild(im); o.appendChild(t); o.appendChild(b); document.body.appendChild(o); }
   function cpSaveImg(i) { const cv = cpCanvasOf_(i); if (!cv) return; const c = STATE.cpListData[i]; cv.toBlob(bl => { try { dlBlob_(bl, 'coupon-' + c.code + '.png'); toast('اتنزل صورة الكوبون ' + c.code); } catch (e) { toast('تعذر التنزيل', true); } cv.width = cv.height = 0; }, 'image/png'); }
@@ -684,6 +717,24 @@
     const el = $('posRedeemPts'); let v = String(el.value || '').trim(); if (!/[A-Za-z]/.test(v)) { renderCart(); return; }
     el.value = ''; toast('الكوبون له خانة لوحده فوق (🎟️ كود كوبون). هنا نقاط بس', true); renderCart(); }
   function couponFromScan_(raw) { return String(raw == null ? '' : raw).trim(); }
+  /* The code is text: trim only, or hand the whole link to the server. Never parse it, filter it or cut it. */
+  function cpnStateMsg_(pl) {
+    const raw = String((pl && (pl.state || pl.status || pl.reason || pl.why || pl.reasonCode)) || '').trim();
+    const k = raw.toLowerCase().replace(/[\s_-]+/g, '');
+    const map = {
+      used: 'الكود ده اتستخدم قبل كده', redeemed: 'الكود ده اتستخدم قبل كده',
+      expired: 'الكود منتهي', cancelled: 'الكود ملغي', canceled: 'الكود ملغي', revoked: 'الكود ملغي',
+      othercustomer: 'الكود ده خاص بعميل تاني — سجّل رقم العميل اللي الكود ليه',
+      wrongcustomer: 'الكود ده خاص بعميل تاني — سجّل رقم العميل اللي الكود ليه',
+      conditional: 'الكود مشروط — لازم يتحقق شرطه الأول',
+      noteligible: 'الكود مش متاح للفاتورة دي — راجع شروطه',
+      notfound: 'الكود مش موجود', invalid: 'الكود مش موجود'
+    };
+    let msg = map[k] || (pl && pl.message) || raw || 'الكود مش متاح للاستخدام';
+    const mn = pl && (Number(pl.min) || Number(pl.minTotal) || 0);
+    if (mn > 0) msg += ' (أقل مبلغ للفاتورة ' + mn + ' ج)';
+    return msg;
+  }
   async function cpnSugLoad_(ph) {
     const el = $('posCpnSug'); if (!el) return; if (!ph || sqOffline_()) { el.innerHTML = ''; return; }
     try { const r = await runServer('getCustomerCouponsData', ph, STATE.password); if (formatPhoneClient($('posCustPhone').value.trim()) !== ph) return; const l = (r && r.list) || []; el.innerHTML = l.length ? '<div style="font-size:13px;margin:4px 0;font-weight:bold;">🎁 عروض العميل (اضغط على العرض يتطبق):</div>' + l.map(c => { const cd_ = String(c.code), on_ = STATE.couponUsed === cd_; return '<button type="button" class="btn btn-sm btn-gold" style="margin:2px;' + (on_ ? 'outline:2px solid #22c55e;' : (STATE.couponUsed ? 'opacity:.45;' : '')) + '" onclick="applyCouponCode_(\'' + jsAttr(cd_) + '\')">' + (on_ ? '✅ ' : '') + cd_ + ' • ' + (c.gift ? '🎁 هدية: ' + c.gift.name + (c.gift.qty > 1 ? ' ×' + c.gift.qty : '') + (c.gift.buyName ? ' (عند شراء ' + c.gift.buyName + (c.gift.buyQty > 1 ? ' ×' + c.gift.buyQty : '') + ')' : '') : c.amt > 0 ? c.amt + ' ج' : c.pct + '%' + (c.cap > 0 ? ' (حتى ' + c.cap + ' ج)' : '')) + (c.expiry ? ' • لحد ' + String(c.expiry).slice(0, 10) : '') + '</button>'; }).join('') : ''; } catch (e) { el.innerHTML = ''; }
@@ -698,12 +749,12 @@
     if (fromScan && pl && pl.found) { $('posSearch').value = ''; renderPosProducts(); }
     if (pl && pl.phone && !ph) { const g = $('posGuestCheck'); if (g && g.checked) { g.checked = false; try { toggleGuestFields(); } catch (e) {} } $('posCustPhone').value = formatPhoneClient(pl.phone); ph = formatPhoneClient(pl.phone); if ($('posCustName') && !$('posCustName').value.trim() && pl.name) $('posCustName').value = pl.name; try { custHintSoon(); } catch (e) {} }
     if (pl && pl.code) { v = pl.code; if (box) box.value = v; }
-    if (!pl || !pl.success) { if (box && !(pl && pl.code)) box.value = ''; return toast((pl && pl.message) || 'كود غير صحيح', true); }
+    if (!pl || !pl.success) { if (box && !(pl && pl.code)) box.value = ''; return toast(cpnStateMsg_(pl), true); }
     if (pl.giftOffer) { if (box) box.value = ''; addGiftOffer_(pl.giftOffer); return; }
     if (STATE.couponUsed && !(pl.gift && STATE.cart.some(x => x.isGift && !x.giftOffer && x.giftCpn))) return toast('فيه عرض متطبق بالفعل. عرض واحد بس للفاتورة', true);
     if (pl.gift && STATE.cart.some(x => x.giftCpn === v)) return toast('الكوبون ده متضاف بالفعل', true);
     if (pl.gift) { const gp_ = STATE.products.find(x => x.code === pl.gift.code); STATE.cart.push({ code: pl.gift.code, name: '🎁 هدية: ' + pl.gift.name, category: gp_ ? gp_.category : '', price: 0, maxStock: gp_ ? gp_.stock : 0, qty: pl.gift.qty, discount: 0, isCustom: false, isGift: true, giftCpn: v }); STATE.couponUsed = v; STATE.cpnPct = 0; STATE.cpnPend = false; STATE.cpnSimple = false; STATE.cpnCap = 0; STATE.cpnMin = 0; STATE.cpnMsg = ''; STATE.cpnSig = cpnSig_(); STATE.cpnVSig = STATE.cpnSig; renderCart(); toast('🎁 اتضافت الهدية: ' + pl.gift.name + (pl.gift.qty > 1 ? ' × ' + pl.gift.qty : '') + ' بسعر صفر (التكلفة مصاريف عروض)'); if (box) box.value = v + ' ✅'; return; }
-    if (pl.pending && STATE.cart.length) return toast('تعذر تطبيق الكوبون', true);
+    if (pl.pending && STATE.cart.length) return toast(cpnStateMsg_(pl), true);
     pl.discounts.forEach((d, k) => { if (STATE.cart[k]) { STATE.cart[k].cpnD = Math.max(0, d - (STATE.cart[k].discount || 0)); STATE.cart[k].discount = d; } }); STATE.couponUsed = v; STATE.cpnPct = Number(pl.pct) || 0; STATE.cpnPend = !!pl.pend; STATE.cpnSimple = !!pl.pend; STATE.cpnCap = Number(pl.cap) || 0; STATE.cpnMin = Number(pl.minUse) || 0; STATE.cpnMsg = ''; STATE.cpnSig = cpnSig_(); STATE.cpnVSig = STATE.cpnSig; if (pl.pending) { renderCart(); try { cpnSugLoad_(ph); } catch (e) {} return toast('✅ الكوبون اتسجل على الفاتورة (خصم ' + pl.pct + '%). ضيف الأصناف والخصم هيتحسب لوحده'); } renderCart(); try { cpnSugLoad_(ph); } catch (e) {} toast('✅ اتطبق خصم عرض ' + pl.given + ' ج (حد العرض = الأشد من حد الصنف وسعر الشراء +10%)');
     if (STATE.couponUsed && box) box.value = v + ' ✅'; }
   function openCountForm() { STATE.count = {}; openModal('🧮 جرد بالباركود', '<div class="form-row"><label>الكود أو الباركود (Enter يزود 1)</label><input type="text" id="ctCode" onkeydown="if(event.key===\'Enter\'){countAdd();}"></div><div id="ctList"></div><div id="ctBtn"></div><div style="font-size:12px;color:var(--muted);margin-top:6px;">الجرد مش بيغير حاجة إلا لما تضغط تطبيق الفروقات (للأدمن). كل تعديل بيتسجل في شيت سجل الجرد.</div>'); setTimeout(() => $('ctCode') && $('ctCode').focus(), 100); }
@@ -713,7 +764,7 @@
   function countApply() { const it = Object.keys(STATE.count).map(k => { const p = STATE.products.find(x => x.code === k); return { code: k, counted: STATE.count[k], sys: p.stock, name: p.name }; }).filter(x => x.counted !== x.sys); if (!it.length) return; if (!confirm('هيتعدل مخزون ' + it.length + ' صنف ليطابق العدّ، وهيتسجل في سجل الجرد. متأكد؟')) return; closeModal(); bgSave('الجرد', 'applyStockCountData', [it.map(x => ({ code: x.code, counted: x.counted, sys: x.sys }))], { ok: r => { if (r.skipped && r.skipped.length) alert('اتخطى:\n' + r.skipped.join('\n')); loadProducts(); } }); }
   async function openMyReqs() { showLoader('جاري التحميل...'); const r = await runServer('myPendingSaleRequests', STATE.password); hideLoader(); if (srvFail_(r, 'خطأ')) return; STATE.myReqs = r.list; openModal('📝 طلباتي المعلقة (' + r.list.length + ')', r.list.map((x, k) => `<div style="border-bottom:1px solid var(--border);padding:6px 0;font-size:13px;">${esc(x.note)} - <b>${esc(x.amount)}</b> ج.م <button class="btn btn-sm btn-danger" onclick="delMyReq(${k})">حذف</button></div>`).join('') || 'مفيش طلبات معلقة'); }
   async function delMyReq(k) { const x = (STATE.myReqs || [])[k]; if (!x || !confirm('حذف الطلب؟')) return; const r = await runServer('deleteMySaleRequest', x.id, STATE.password); toast(r.message, !r.success); if (r.success) openMyReqs(); }
-  async function openDevices() { showLoader('جاري التحميل...'); const r = await runServer('listDevices', STATE.password); hideLoader(); if (srvFail_(r, 'خطأ')) return; STATE.devs = r.list; openModal('📱 الأجهزة (' + r.list.length + ')', '<div style="font-size:12px;opacity:.8;margin-bottom:6px;">الجهاز المسجل بيدخل تلقائي من غير كلمة سر. لو موبايل ضاع اضغط إيقاف. ولو عايز تطلّع كل الأجهزة: <button class="btn btn-sm btn-danger" onclick="devKickAll()">طرد كل الأجهزة التانية</button><br>تقدر كمان تغيّر الحالة من تبويب الأجهزة في الشيت (امسح صف = يخرج الجهاز).</div>' + r.list.map((x, k) => `<div style="border-bottom:1px solid var(--border);padding:6px 0;font-size:13px;">${esc(x.user)} · ${esc(x.label || '')} · ${esc(x.last)} · ${esc(x.status)} · <small>${esc(x.short)}</small> ${x.id === getDeviceId() ? '<b style="color:var(--gold);">📍 جهازك الحالي</b>' : `<button id="devB${k}" class="btn btn-sm ${x.status === 'نشط' ? 'btn-danger' : ''}" onclick="devSet(${k})">${x.status === 'نشط' ? 'إيقاف' : 'تفعيل'}</button>`}</div>`).join('')); }
+  async function openDevices() { showLoader('جاري التحميل...'); const r = await runServer('listDevices', STATE.password); hideLoader(); if (srvFail_(r, 'خطأ')) return; STATE.devs = r.list; openModal('📱 الأجهزة (' + r.list.length + ')', '<div style="font-size:12px;background:var(--bg);border-radius:8px;padding:6px 8px;margin-bottom:6px;">🔄 مزامنة السلة النهاردة على الجهاز ده: <b>' + (typeof csCallsToday_ === 'function' ? csCallsToday_() : 0) + '</b> طلب</div>' + '<div style="font-size:12px;opacity:.8;margin-bottom:6px;">الجهاز المسجل بيدخل تلقائي من غير كلمة سر. لو موبايل ضاع اضغط إيقاف. ولو عايز تطلّع كل الأجهزة: <button class="btn btn-sm btn-danger" onclick="devKickAll()">طرد كل الأجهزة التانية</button><br>تقدر كمان تغيّر الحالة من تبويب الأجهزة في الشيت (امسح صف = يخرج الجهاز).</div>' + r.list.map((x, k) => `<div style="border-bottom:1px solid var(--border);padding:6px 0;font-size:13px;">${esc(x.user)} · ${esc(x.label || '')} · ${esc(x.last)} · ${esc(x.status)} · <small>${esc(x.short)}</small> ${x.id === getDeviceId() ? '<b style="color:var(--gold);">📍 جهازك الحالي</b>' : `<button id="devB${k}" class="btn btn-sm ${x.status === 'نشط' ? 'btn-danger' : ''}" onclick="devSet(${k})">${x.status === 'نشط' ? 'إيقاف' : 'تفعيل'}</button>`}</div>`).join('')); }
   async function devKickAll() { if (!confirm('تطلّع كل الأجهزة التانية؟ كل واحد هيدخل تاني بالـPIN.')) return; const r = await runServer('revokeAllDevices', getDeviceId(), STATE.password); toast(r.message, !r.success); if (r.success) openDevices(); }
   async function devSet(k) { const x = (STATE.devs || [])[k]; if (!x) return; const st = x.status === 'نشط' ? 'موقوف' : 'نشط'; if (st === 'موقوف' && x.id === getDeviceId()) return toast('مينفعش توقف الجهاز اللي شغال عليه دلوقتي', true); if (st === 'موقوف' && window.__devArm !== k) { window.__devArm = k; const b = document.getElementById('devB' + k); if (b) { b.textContent = 'متأكد؟ اضغط تاني للإيقاف'; b.style.background = '#b91c1c'; } setTimeout(() => { if (window.__devArm === k) { window.__devArm = -1; const b2 = document.getElementById('devB' + k); if (b2) { b2.textContent = 'إيقاف'; b2.style.background = ''; } } }, 4000); return; } window.__devArm = -1; const r = await runServer('setDeviceStatus', x.id, st, STATE.password); toast(r.message, !r.success); if (r.success) openDevices(); }
   async function sendDayReport() { showLoader('جاري إعداد التقرير...'); const r = await runServer('sendDailyReportNow', STATE.password); hideLoader(); if (!r) return; openModal(r.success ? '✅ ' + r.message : '⚠️ ' + r.message, '<pre style="white-space:pre-wrap;font-size:13px;">' + esc(r.text || '') + '</pre>'); }
@@ -869,7 +920,7 @@
     if (!(val > 0 && val <= (Number(c.amt) > 0 ? 1000 : 50))) return toast(Number(c.amt) > 0 ? 'المبلغ من 1 إلى 1000' : 'النسبة من 1 إلى 50', true); if (!d) return toast('اكتب تاريخ الانتهاء', true); if (!(mx >= 1 && mx <= 1000)) return toast('عدد الاستخدام من 1 إلى 1000', true); if (mx < Number(c.used)) return toast('عدد الاستخدام أقل من المستخدم (' + Number(c.used) + ')', true);
     showLoader('جاري الحفظ...'); const r = await runServer('couponEditData', c.code, { value: val, expiry: d, maxUses: mx, name: nm, invites: iv }, STATE.password); hideLoader(); toast((r && r.message) || 'خطأ', !(r && r.success)); if (r && r.success) loadCouponsTab();
   }
-  function cpLink_(code) { return 'https:/' + '/nafe3-offers.github.io/?c=' + encodeURIComponent(code); }
+  function cpLink_(code) { return 'https:/' + '/nafe3-offers.github.io/?j=' + encodeURIComponent(code); }
   async function cpCopyLink(i) { const c = (STATE.cpListData || [])[i]; if (!c) return; const lk = cpLink_(c.code); try { await navigator.clipboard.writeText(lk); toast('اتنسخ اللينك ✅'); } catch (e) { prompt('انسخ اللينك', lk); } }
   async function cpInvitees(i) { if (!STATE.isMaster) return toast('للأدمن بس', true); const c = (STATE.cpListData || [])[i]; if (!c) return; showLoader('جاري التحميل...'); const r = await runServer('couponInviteesData', c.code, STATE.password); hideLoader(); if (srvFail_(r, 'خطأ')) return; const L = r.list || []; openModal('👥 المنضمين من ' + c.code + ' (' + L.length + ')', L.length ? L.map(x => `<div style="border-bottom:1px solid var(--border);padding:6px 0;font-size:13px;"><b>${esc(x.name)}</b> · ${esc(x.phone)}<div style="font-size:12px;opacity:.8;">كوده ${esc(x.code)} · انضم ${esc(x.joined)} · فاضل دعوات ${Number(x.left)} من ${Number(x.max)}${x.st && x.st !== 'active' ? ' · ' + esc(x.st) : ''}</div></div>`).join('') : '<div style="opacity:.7;">لسه محدش انضم</div>'); }
   async function cpHide(i) { if (!STATE.isMaster) return toast('الحذف للأدمن بس', true); const c = (STATE.cpListData || [])[i]; if (!c) return; if (!confirm('تأكيد: الكوبون ' + c.code + ' هيتخفي من الشاشة ويتعطّل. الصف هيفضل محفوظ في الشيت (مش هيتمسح نهائي). تكمل؟')) return; showLoader('جاري الحفظ...'); const r = await runServer('couponHideData', c.code, STATE.password); hideLoader(); toast((r && r.message) || 'خطأ', !(r && r.success)); if (r && r.success) loadCouponsTab(); }
@@ -904,7 +955,7 @@
   async function saveSmartSettings() { const r = await runServer('saveStoreSettings', { smartPointsThreshold: $('smThr').value, smartInactiveDays: $('smIdle').value, smartPendingDays: $('smPend').value, smartGiftMax: $('smGift').value, smartFirstDiscount: $('smFirst').value, smartTierSilver: $('smTs').value, smartTierGold: $('smTg').value, smartExpireDays: $('smExp').value, smartOfferAmount: $('smOa').value, smartOfferPct: $('smOp').value, nxtOn: $('nxOn').value, nxtPct: $('nxPct').value, nxtPctMin: $('nxPMin').value, nxtPctMax: $('nxPMax').value, nxtCap: $('nxCap').value, nxtDays: $('nxDays').value, nxtMin: $('nxMin').value, nxtUseMin: $('nxUse').value, tgNotifyOn: $('nxTg').value }, STATE.password); toast(r.message, !r.success); if (r.success) { STATE.settings = Object.assign(STATE.settings || {}, { nxtOn: $('nxOn').value, nxtPct: $('nxPct').value, nxtPctMin: $('nxPMin').value, nxtPctMax: $('nxPMax').value, nxtCap: $('nxCap').value, nxtDays: $('nxDays').value, nxtMin: $('nxMin').value, nxtUseMin: $('nxUse').value, tgNotifyOn: $('nxTg').value }); await loadSmart(false); openSmartPanel(); } }
   async function showBackupKey() { const r = await runServer('getBackupKeyData', STATE.password); if (!r.success) { toast(r.message, true); return; } openModal('🔑 مفتاح تشفير النسخ الاحتياطية', `<div style="font-size:13px;margin-bottom:8px;">النسخ بتخزن كلمات السر والتوكن مشفّرة بالمفتاح ده. من غيره ما تقدرش تسترجع الأسرار. انسخه واحفظه في مكان آمن (مدير كلمات سر) وماتبعتوش في الشات.</div><input type="text" readonly id="bkKeyBox" value="${esc(r.key)}" onclick="this.select()" style="direction:ltr;width:100%;">`); }
   async function submitEmpAbsence() { showLoader('جاري التسجيل...'); const r = await runServer('empAbsenceData', $('empAEmp').value, $('empADays').value, $('empANote').value, STATE.password); hideLoader(); toast(r.message, !r.success); }
-  const PERM_BTN = { doRefund: 'sales.refund', refundFromProfile: 'sales.refund', openDamageModal: 'stock.damaged', openTransferStockModal: 'stock.transfer', deleteNote: 'notes.delete', openEditNoteModal: 'note.edit', openNoteModal: 'note.add', sendNoteReply: 'note.add', openShortageModal: 'shortages.add', saveFawryAudit: 'cash.audit', saveWalletsAudit: 'cash.audit', addCommission: 'cash.commission', addCommissionFromCash: 'cash.commission', confirmOpenShift: 'shift.open', confirmCloseShift: 'shift.close', quickBackup: 'backup.quick', submitInvoice: 'pos.sell' };
+  const PERM_BTN = { doRefund: 'sales.refund', refundCondGo_: 'sales.refund', openRefundCond_: 'sales.refund', moveDamagedGo_: 'stock.transfer', openDamagedMove_: 'stock.transfer', refundFromProfile: 'sales.refund', openDamageModal: 'stock.damaged', openTransferStockModal: 'stock.transfer', deleteNote: 'notes.delete', openEditNoteModal: 'note.edit', openNoteModal: 'note.add', sendNoteReply: 'note.add', openShortageModal: 'shortages.add', saveFawryAudit: 'cash.audit', saveWalletsAudit: 'cash.audit', addCommission: 'cash.commission', addCommissionFromCash: 'cash.commission', confirmOpenShift: 'shift.open', confirmCloseShift: 'shift.close', quickBackup: 'backup.quick', submitInvoice: 'pos.sell' };
   function applyPermsDom() {
     const pm = STATE.myPerms; if (!pm || STATE.isMaster) return; try { applyViewOnly(); } catch (e) {}
     document.querySelectorAll('.nav-btn').forEach(b => { const m = (b.getAttribute('onclick') || '').match(/switchTab\('(\w+)'/); if (m) { const lv = pm['page.' + m[1]]; b.style.display = (lv && lv !== 'لا') ? '' : 'none'; } });
@@ -979,8 +1030,79 @@
     if (ok && !confirm('ربط تكلفة [' + x.name + '] مع [' + x.label + '] ؟ (نفس التكلفة في الربح فقط، لا يتغير شيء آخر. يمكن فك الربط)')) return;
     showLoader('جاري الحفظ...'); const r = await runServer(ok ? 'approveMergeData' : 'dismissMergeData', x.key, x.target, STATE.password); hideLoader(); toast(r.message, !r.success); loadRequests();
   }
+  function openLinkCost_() {
+    openModal('🔗 ربط التكلفة / نفس الكود', `<div style="font-size:.85em;opacity:.85;margin-bottom:6px;">علّم الأصناف اللي ليها نفس التكلفة أو نفس الكود، اكتب الاسم الجديد والتكلفة، وبعدها «تنفيذ الربط». مش تلقائي — إنت اللي بتختار.</div>
+      <div style="font-size:.85em;opacity:.8;margin-bottom:6px;">ابحث بالاسم أو الـ SKU، علّم الأصناف، اكتب الاسم الجديد والتكلفة (والـ SKU لو عاوزه، وإلا تلقائي) ودوس الزرار. هيتسجل منتج واحد في المخزن بكمية 0 وسعر بيع فاضي، والأصناف المعلّمة تتربط به. المبيعات القديمة محفوظة بأسمائها.</div>
+      <div class="flex-gap"><input type="text" id="lkQ" placeholder="ابحث باسم الصنف أو SKU" onkeydown="if(event.key==='Enter')lkSearch()"><button class="btn btn-sm" onclick="lkSearch()">🔍 بحث</button><button class="btn btn-sm" onclick="lkNoCost()">أصناف بدون تكلفة</button></div>
+      <div id="lkRes" class="table-wrap"><small style="opacity:.75">اكتب اسم صنف (أو جزء منه) أو SKU واضغط بحث، أو اضغط "أصناف بدون تكلفة" لعرض أول 40 صنف حر بدون تكلفة. مفيش قائمة كاملة بتتحمل عشان السرعة.</small></div>
+      <div class="flex-gap" style="margin:8px 0;"><input type="text" id="lkName" placeholder="الاسم الجديد للمنتج (مطلوب)"><input type="text" id="lkSku" placeholder="SKU (فاضي = تلقائي)" onblur="lkSkuInfo()"><input type="number" id="lkCost" placeholder="التكلفة للوحدة"><button class="btn btn-primary" onclick="lkDo()">🔗 تحويل المعلّم لمنتج في المخزن (<span id="lkN">0</span>)</button></div>
+      <div id="lkHint" style="font-size:.85em;opacity:.8;"></div>
+      <h4 style="margin-top:14px;">المنتجات المسجّلة من الربط</h4><div id="lkGroups" class="table-wrap">...</div>
+      <button class="btn btn-sm" style="margin-top:8px;" onclick="closeModal()">إغلاق</button>`);
+    lkGroups();
+  }
+  function openSkuGroups_() {
+    openModal('🔢 مجموعات SKU والمنتجات المسجّلة من الربط', '<div id="lkGroups" class="table-wrap">...</div><button class="btn btn-sm" style="margin-top:8px;" onclick="closeModal()">إغلاق</button>');
+    lkGroups();
+  }
+  async function refreshNoCostBadge_() {
+    const el = document.getElementById('frNoCostN'); if (!el) return;
+    try {
+      const r = await runServerQuiet('getNoCostItemsData', STATE.password);
+      if (!r || r.success !== true) { el.style.display = 'none'; return; }
+      const n = Number(r.count != null ? r.count : (r.items || []).length) || 0;
+      el.style.display = 'inline-block'; el.textContent = 'أصناف بدون تكلفة: ' + n;
+      if (n > 0) el.classList.add('btn-gold'); else el.classList.remove('btn-gold');
+    } catch (e) { el.style.display = 'none'; }
+  }
+  // Native ☰ menu: jump straight to the free-items / cost card.
+  window.nfGoCosts = function () {
+    try { const n = document.getElementById('mainNav'); if (n) n.classList.remove('open'); } catch (e) {}
+    try { const bd = document.getElementById('modalBackdrop'); if (bd && bd.style.display && bd.style.display !== 'none') closeModal(); } catch (e) {}
+    try { switchTab('profits'); } catch (e) {}
+    try { const box = document.getElementById('freeItemsBox'); if (box) box.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+    try { refreshNoCostBadge_(); } catch (e) {}
+    return '1';
+  };
   function initProfits() { const d = new Date(), m = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); if (!$('prFrom').value) { $('prFrom').value = m; $('prTo').value = m; loadProfits(); } loadFreeItems(); }
   async function loadMoneySections() { const el = $('moneySecBox'); if (!el || !STATE.isMaster) return; const r = await runServerQuiet('getMoneySectionsData', STATE.password); if (!r || !r.success) { el.innerHTML = ''; return; } const f = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }), row = (k, v, c) => '<div style="display:flex;justify-content:space-between;font-size:13px;padding:2px 0;"><span style="color:var(--muted);">' + k + '</span><b' + (c ? ' style="color:' + c + '"' : '') + '>' + v + '</b></div>', b = r.by || {}, cm = r.com || {}, fw = r.fawry || {}, box = (t, body) => '<div style="background:var(--bg);border:1px solid #334155;border-radius:10px;padding:8px 10px;margin-bottom:6px;"><div style="font-weight:700;color:var(--gold);margin-bottom:4px;">' + t + '</div>' + body + '</div>'; el.innerHTML = '<div style="font-weight:700;margin-bottom:6px;">أقسام الفلوس (شهر ' + esc(r.month) + ') - أدمن فقط</div>' + box('🛒 المبيعات', row('مبيعات المنتجات', f(b['بيع منتج'] || 0), 'var(--success)') + row('مرتجعات', f((b['مرتجع'] || 0) + (b['عكس مرتجع'] || 0))) + row('مصروفات وصادر', f((b['مصروفات وصادر'] || 0) + (b['عكس مصروف'] || 0))) + row('سداد موردين', f(b['سداد مورد'] || 0)) + row('صافي الحركة', f(r.salesPool), 'var(--gold)') + '') + box('⚡ فوري', row('أول الشهر', f(fw.open)) + row('المتوقع', f(fw.exp)) + row('المعدود', f(fw.cnt)) + row(fw.diff > 0 ? 'أرباح فوري (تترحّل آخر الشهر)' : 'الفرق', (fw.diff > 0 ? '+' : '') + f(fw.diff), fw.diff > 0 ? 'var(--success)' : (fw.diff < 0 ? 'var(--danger)' : 'var(--success)')) + '<div style="font-size:10px;color:var(--muted);">⚠️ افتراض: زيادة فوري عن المتوقع = ربح للمحل.</div>') + box('💰 ربح الكاش (عمولات الإيداع)', row('عمولات هذا الشهر', f(cm.earned || 0), 'var(--success)') + row('اتسحب للكاش', f(cm.toCash || 0)) + row('اتصرف مصاريف', f(cm.toExp || 0)) + row('رصيد العمولات المتبقي', f(cm.balance || 0), 'var(--gold)') + '<div style="font-size:10px;color:var(--muted);">⚠️ افتراض: ربح الكاش = إيداعات العمولة، خارج المتوقع، منفصل عن المبيعات وفوري.</div>'); }
+  async function openWeeklyReport(friDay) {
+    const lastFri = wkFriOf(wkTodayCairo());
+    const fri = friDay || lastFri, sat = wkAddDay(fri, -6);
+    openModal('📅 تقرير الأسبوع', '<div id="wkBody" style="padding:6px;">جاري الحساب...</div>');
+    const r = await runServer('getWeeklyProfitsData', sat, fri, STATE.password);
+    const box = $('wkBody'); if (!box) return;
+    if (!r || !r.success) { box.innerHTML = '<div style="padding:10px;">' + esc((r && r.message) || 'تعذر حساب التقرير') + '</div>'; return; }
+    const n = v => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const dd = s => String(s).slice(8, 10) + '/' + String(s).slice(5, 7);
+    const row = (t, v, b) => `<tr><td>${t}</td><td style="text-align:left;font-weight:${b ? 800 : 400};${b ? 'color:var(--gold);' : ''}">${v}</td></tr>`;
+    let h = `<h4 style="margin:2px 0 8px;">من السبت ${dd(r.from)} إلى الجمعة ${dd(r.to)}</h4><div class="table-wrap"><table><tbody>`;
+    h += row('💵 المبيعات' + (r.nInv ? ` — ${r.nInv} فاتورة` : ''), n(r.sales), true);
+    h += row('📦 تكلفة البضاعة', n(r.cost));
+    h += row('✅ مجمل الربح', n(r.gross), true);
+    if (r.offers) h += row('🎁 عروض وهدايا', n(r.offers));
+    if (r.deficit) h += row('📉 عجز هدايا', n(r.deficit));
+    h += row('💸 مصروفات', n(r.expenses));
+    h += row('👷 مرتبات مدفوعة', n(r.salaries));
+    h += row(`🏠 مصاريف ثابتة (حصة ${r.days} يوم)`, n(r.fixed));
+    h += row('💰 صافي ربح الأسبوع', n(r.net), true);
+    h += '</tbody></table></div>';
+    h += '<div style="font-size:.9em;line-height:1.9;padding:6px 2px;">';
+    if (r.topItem) h += `🏆 أكثر صنف: <b>${esc(r.topItem.name)}</b> (${r.topItem.n})<br>`;
+    if (r.topSeller) h += `🧑‍💼 أكثر بائع: <b>${esc(r.topSeller.name)}</b> — ${n(r.topSeller.sales)}<br>`;
+    if (r.topDay) h += `📈 أعلى يوم: <b>${esc(r.topDay.name)} ${dd(r.topDay.day)}</b> — ${n(r.topDay.sales)}<br>`;
+    if (r.prev) h += `📊 الأسبوع اللي فات: مبيعات ${n(r.prev.sales)} — صافي ${n(r.prev.net)}<br>`;
+    h += '</div>';
+    if (r.noCostSales) h += `<div style="background:rgba(255,193,7,.12);border:1px solid rgba(255,193,7,.5);border-radius:8px;padding:8px;font-size:.85em;line-height:1.7;">⚠️ مبيعات بتكلفة مش معروفة: <b>${n(r.noCostSales)}</b> ج.م (${Math.round(r.noCostSales / (r.sales || 1) * 100)}% من مبيعات الأسبوع). الربح فوق الحقيقي بالمبلغ ده — سجّل سعر شراء الأصناف دي في المخزون.</div>`;
+    const nextOn = wkAddDay(fri, 7) <= lastFri;
+    h += `<div class="flex-gap" style="margin-top:10px;justify-content:space-between;"><button class="btn btn-sm" onclick="openWeeklyReport('${wkAddDay(fri, -7)}')">‹ الأسبوع اللي فات</button>${nextOn ? `<button class="btn btn-sm" onclick="openWeeklyReport('${wkAddDay(fri, 7)}')">الأسبوع اللي بعده ›</button>` : ''}</div>`;
+    h += '<div style="font-size:.78em;opacity:.7;margin-top:8px;">بيتبعت تلقائي على تليجرام كل جمعة بالليل، والتقرير ده متاح في أي وقت.</div>';
+    box.innerHTML = h;
+  }
+  function wkAddDay(day, n) { const p = String(day).split('-'); const d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); d.setUTCDate(d.getUTCDate() + Number(n || 0)); return d.toISOString().slice(0, 10); }
+  function wkFriOf(day) { const dow = new Date(day + 'T12:00:00Z').getUTCDay(); return wkAddDay(day, -((dow + 2) % 7)); }
+  function wkTodayCairo() { try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }); } catch (e) { return new Date().toISOString().slice(0, 10); } }
+
   async function loadProfits() { loadMoneySections(); loadSellersReport();
     const f = $('prFrom').value, t = $('prTo').value || f; if (!f) { toast('اختر الشهر', true); return; }
     showLoader('جاري حساب الأرباح...'); const r = await runServer('getProfitsData', f, t, STATE.password); hideLoader();
