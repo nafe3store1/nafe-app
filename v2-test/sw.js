@@ -1,5 +1,5 @@
-var C = 'nafe-v2-test-shell-v16';
-var FILES = ['index.html','app1.js','app2.js','config.js','shim.js','manifest.webmanifest','pos-scan.js','pos-scan-worker.js','zxing.min.js'];
+var C = 'nafe-v2-test-shell-v17';
+var FILES = ['index.html','app1.js','app2.js','config.js','shim.js','manifest.webmanifest','pos-scan.js','receipt-lines-safe.js','pos-scan-worker.js','zxing.min.js'];
 var CDN = ['https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js','https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'];
 
 self.addEventListener('install', function (e) {
@@ -15,7 +15,7 @@ self.addEventListener('install', function (e) {
 
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
-    return Promise.all(ks.filter(function (x) { return x.startsWith('nafe-v2-test-shell-') && x !== C; }).map(function (x) { return caches.delete(x); }));
+    return Promise.all(ks.filter(function (x) { return (x.startsWith('nafe-android-shell-') || x === 'nafe-shell-v15') && x !== C; }).map(function (x) { return caches.delete(x); }));
   }).then(function () { return self.clients.claim(); }));
 });
 
