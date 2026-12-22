@@ -676,8 +676,8 @@
   function csDev_() { if (CS.dev) return CS.dev; try { CS.dev = localStorage.getItem('nafe_cs_dev') || ''; if (!CS.dev) { CS.dev = 'd' + Math.random().toString(36).slice(2, 9); localStorage.setItem('nafe_cs_dev', CS.dev); } } catch (e) { CS.dev = 'd0'; } return CS.dev; }
   function csAcc_() { return (STATE.user && String(STATE.user).trim()) || ''; }
   function csLs_() { return 'nafe_cs_' + csAcc_(); }
-  function csLoad_() { CS.v = 0; CS.gen = 0; CS.inv = ''; try { const o = JSON.parse(localStorage.getItem(csLs_()) || 'null'); CS.v = (o && Number(o.v)) || 0; CS.gen = (o && Number(o.gen)) || 0; CS.inv = (o && String(o.inv || '')) || ''; CS.n = (o && Number(o.n)) || 0; } catch (e) {} }
-  function csSave_() { try { localStorage.setItem(csLs_(), JSON.stringify({ v: CS.v, gen: CS.gen, inv: CS.inv, n: CS.n })); } catch (e) {} }
+  function csLoad_() { CS.v = 0; CS.gen = 0; CS.inv = ''; CS.syncHash = ''; try { const o = JSON.parse(localStorage.getItem(csLs_()) || 'null'); CS.v = (o && Number(o.v)) || 0; CS.gen = (o && Number(o.gen)) || 0; CS.inv = (o && String(o.inv || '')) || ''; CS.n = (o && Number(o.n)) || 0; CS.syncHash = (o && String(o.syncHash || '')) || ''; } catch (e) {} }
+  function csSave_() { try { localStorage.setItem(csLs_(), JSON.stringify({ v: CS.v, gen: CS.gen, inv: CS.inv, n: CS.n, syncHash: CS.syncHash || '' })); } catch (e) {} }
   function csDay_() { try { return new Date().toLocaleDateString('en-CA'); } catch (e) { return ''; } }
   function csCallTick_() { try { const k = 'nafe_cs_calls', d = csDay_(); let o = { d: d, n: 0 }; try { o = JSON.parse(localStorage.getItem(k) || 'null') || o; } catch (e) {} if (o.d !== d) o = { d: d, n: 0 }; o.n = (o.n || 0) + 1; localStorage.setItem(k, JSON.stringify(o)); } catch (e) {} }
   function csCallsToday_() { try { const o = JSON.parse(localStorage.getItem('nafe_cs_calls') || 'null'); return (o && o.d === csDay_()) ? (o.n || 0) : 0; } catch (e) { return 0; } }
@@ -740,7 +740,7 @@
     for (let attempt = 0; attempt < 2 && !done; attempt++) {
       let r = null;
       try { csCallTick_(); r = await runServerQuiet('cartTempData', 'put', CS.inv, v, items, csDev_(), tok); } catch (e) { r = null; }
-      if (r && r.success) { CS.v = Number(r.v) || (v + 1); if (r.inv) CS.inv = String(r.inv); csSave_(); CS.bad = 0; done = true; break; }
+      if (r && r.success) { CS.v = Number(r.v) || (v + 1); if (r.inv) CS.inv = String(r.inv); if (r.gen != null) CS.gen = Number(r.gen) || CS.gen; CS.syncHash = csHash_(csItems_()); csSave_(); CS.bad = 0; done = true; break; }
       if (r && r.conflict) {
         // somebody else wrote first: take their state, put my change back on top of it, try once more
         v = Number(r.v) || v;
@@ -775,7 +775,11 @@
     if (!r.inv && sv === 0) {
       // مفيش سلة على السيرفر. ممنوع نمسح درافت المستخدم غير لو السيرفر قال صريح إن فيه بيعة خلصت.
       const sold_ = !!(r.sold || r.done || r.saleDone || r.closedBySale);
-      if (sold_) {
+      // الإقرار لازم يكون مربوط بجيل السلة اللي معانا بالظبط، وبشرط إن مفيش تعديل محلي أحدث
+      const ackGen = (r.soldGen != null) ? Number(r.soldGen) : ((r.gen != null) ? Number(r.gen) : null);
+      const sameGen_ = sold_ && (ackGen != null) && (Number(CS.gen) === ackGen);
+      const sameDraft_ = (String(CS.syncHash || '') === csHash_(csItems_()));
+      if (sameGen_ && sameDraft_) {
         const was_ = csHash_(csItems_());
         CS.v = 0; CS.inv = ''; csSave_();
         const mine = CS.q.slice(0), pl = [];
@@ -797,6 +801,7 @@
       mine.forEach(o => csDelta_(pl, o));
       CS.v = sv; csSave_();
       csAdopt_(pl, mine.length > 0);
+      CS.syncHash = csHash_(csItems_()); csSave_();
       if (mine.length) csSoon_();
     }
     return true;
