@@ -1031,6 +1031,7 @@
     else if (net) { it.tries = (it.tries || 0) + 1; if (it.tries >= 6) { it.st = 'failed'; it.msg = 'فشل الاتصال، اضغط إعادة'; } else { it.st = 'retry'; it.nextAt = Date.now() + Math.min(30000, 3000 * it.tries); it.msg = 'بيعيد المحاولة...'; } }
     else if (res.success || res.requestSaved) { it.st = 'done'; it.res = res; it.msg = res.message || ''; it.shiftClosed = false; sqDone(it);
       if (it.fn === 'processSalesInvoice') { try { await csDone_(res && res.invoiceId); } catch (e) {} CS.hold = false; try { if (res.success && res.invoiceId && !res.duplicate) saleReset_(); } catch (e) {} }
+      if (it.fn === 'processSalesInvoice' && res.success && res.invoiceId && !res.duplicate) { try { costAsk_((it.meta && it.meta.sold) || []); } catch (e) {} }
       try { const mb_ = document.getElementById('modalBackdrop'), fresh_ = (Date.now() - (it.ts || 0)) < 120000;
         if (it.fn === 'processSalesInvoice' && res.success && res.invoiceId && !res.duplicate) {
           const cur_ = STATE.currentReceiptData;
@@ -1042,6 +1043,53 @@
     else { it.st = 'failed'; it.msg = res.message || 'فشل الحفظ'; it.shiftClosed = (it.fn === 'processSalesInvoice') && sqShiftClosed_(it.msg); try { rcptMarkFailed_(it, it.msg); } catch (e) {} toast(it.label + ': ' + it.msg, true); if (it.fn === 'processSalesInvoice') { CS.hold = false; try { await csRelease_(); } catch (e) {} try { STATE.cart = (it.meta && it.meta.sold) || STATE.cart; renderCart(); } catch (e) {} } }
     sqSave(); SQ.busy = false; sqRender(); sqPump();
   }
+  /* سعر الجملة: لو صنف اتباع وهو من غير سعر شراء، نسأله عليه ونحفظه على الصنف في المخزن على طول */
+  function costSkip_() { try { return JSON.parse(localStorage.getItem('nf_cost_skip') || '{}') || {}; } catch (e) { return {}; } }
+  function costSkipSet_(codes) { try { const o = costSkip_(); const t = Date.now(); (codes || []).forEach(c => { o[c] = t; }); localStorage.setItem('nf_cost_skip', JSON.stringify(o)); } catch (e) {} }
+  function costAsk_(sold) {
+    try {
+      if (!STATE.isMaster || !Array.isArray(sold) || !sold.length) return;
+      const seen = {}, miss = [], sk = costSkip_();
+      sold.forEach(it => {
+        if (!it || it.isCustom || it.isGift || !it.code) return;
+        const c = String(it.code); if (seen[c]) return; seen[c] = 1;
+        const p = (STATE.products || []).find(z => String(z.code) === c); if (!p) return;
+        if (sk[c] && (Date.now() - sk[c]) < 7 * 86400000) return;
+        if (!(Number(p.buyPrice) > 0)) miss.push({ code: p.code, name: p.name });
+      });
+      if (!miss.length) return;
+      STATE._costPend = miss; costAskTry_();
+    } catch (e) {}
+  }
+  function costAskTry_() {
+    const L = STATE._costPend || []; if (!L.length) return;
+    const mb = document.getElementById('modalBackdrop');
+    if (mb && mb.style.display === 'flex') { if (!STATE._costT) STATE._costT = setTimeout(() => { STATE._costT = null; costAskTry_(); }, 2500); return; }
+    openCostAsk_(L);
+  }
+  function openCostAsk_(list) {
+    STATE._costPend = null; if (STATE._costT) { clearTimeout(STATE._costT); STATE._costT = null; }
+    STATE._costList = list;
+    openModal('💰 سعر جملة أصناف اتباعت', '<div style="font-size:12px;color:var(--muted);line-height:1.8;margin-bottom:8px;">الأصناف دي اتباعت من غير سعر جملة (سعر الشراء). اكتب السعر وهيتحفظ على الصنف في المخزن على طول، والأرباح تبقى صح.</div>' + list.map((p, i) => '<div class="form-row" style="display:flex;gap:8px;align-items:center;"><span style="flex:1;">' + esc(p.name) + ' <small style="opacity:.6;">#' + esc(p.code) + '</small></span><input type="number" id="cst' + i + '" placeholder="سعر الجملة" style="width:120px;" inputmode="decimal" dir="ltr"></div>').join('') + '<button class="btn btn-gold w-100" onclick="costAskSave_()">حفظ الأسعار</button><button class="btn btn-sm w-100" style="margin-top:6px;" onclick="costAskLater_()">مش دلوقتي (بعد ٧ أيام)</button>');
+  }
+  async function costAskSave_() {
+    const list = STATE._costList || []; if (!list.length) return closeModal();
+    const vals = list.map((p, i) => { const el = $('cst' + i); return { code: p.code, name: p.name, v: el ? parseFloat(el.value) : NaN }; }).filter(x => x.v > 0);
+    const skipped = list.filter(p => !vals.some(v => v.code === p.code)).map(p => p.code);
+    if (!vals.length) return toast('اكتب سعر واحد على الأقل', true);
+    closeModal(); showLoader('جاري حفظ الأسعار...');
+    let ok = 0, bad = [];
+    for (const x of vals) {
+      const r = await runServerQuiet('setProductCostData', x.code, x.v, STATE.password);
+      if (r && r.success) ok++; else bad.push(x.name + ': ' + ((r && r.message) || 'تعذر'));
+    }
+    hideLoader();
+    if (skipped.length) costSkipSet_(skipped);
+    toast(ok ? ('اتسجل سعر جملة ' + ok + ' صنف ✅') : ('تعذر الحفظ: ' + bad.join(' / ')), !ok);
+    if (ok) loadProducts();
+  }
+  function costAskLater_() { const L = STATE._costList || []; costSkipSet_(L.map(p => p.code)); STATE._costList = []; closeModal(); }
+
   function notifyInvoicePng_(res) {
     try {
       runServerQuiet('getInvoiceImageData', res.invoiceId).then(function (d) {
@@ -1971,14 +2019,15 @@
 
   function openProductModal(code = '', scanned = '') {
     const p = STATE.products.find(x => x.code === code) || {};
+    const isNew_ = !code, unlimDef_ = isNew_ ? true : !!p.unlimited;
     openModal(code ? `تعديل الصنف (${p.name})` : '+ إضافة صنف جديد', `
       <div class="form-row" data-scan-host><label>كود الصنف (أو امسح بالكاميرا)</label><div class="flex-gap"><input type="text" id="prCode" value="${esc(p.code || scanned || '')}" ${code ? 'disabled' : ''} placeholder="اتركه فارغاً للتوليد التلقائي" ${!code ? 'oninput="prSuggest(\'code\')" autocomplete="off"' : ''}>${!code ? '<button class="btn btn-sm btn-gold" onclick="POS_SCAN.scan(\'productModal\',this)">📷 كاميرا</button>' : ''}</div></div>
       <div class="form-row"><label>السيريال (الرقم اللي على المنتج نفسه)</label><input type="text" id="prSerial" dir="ltr" maxlength="60" value="${esc(p.serial || '')}" placeholder="مثال: SN-4821-A"><div style="font-size:11px;color:var(--muted);margin-top:3px;">حاجة منفصلة عن الكود. السيريال بيتحفظ مع الصنف والبحث بيلاقيه بيه.</div></div>
       <div class="form-row"><label>القسم</label><input type="text" id="prCat" value="${esc(p.category || 'اسكرينات')}"></div>
       <div class="form-row"><label>اسم الصنف</label><input type="text" id="prName" value="${esc(p.name || '')}" ${!code ? 'oninput="prSuggest(\'name\')" autocomplete="off"' : ''}>${!code ? '<div class="ac-list" id="prSug"></div><div id="prPickNote" style="font-size:12px;color:var(--gold);margin-top:4px;"></div>' : ''}</div>
       <div class="flex-gap form-row"><div style="flex:1;"><label>سعر الشراء</label><input type="number" id="prBuy" value="${p.buyPrice || 0}"></div><div style="flex:1;"><label>سعر البيع</label><input type="number" id="prSell" value="${p.retailPrice || 0}"></div><div style="flex:1;"><label>حد سعر العرض</label><input type="number" id="prMinOffer" value="${p.minOfferPrice ?? ''}"></div></div>
-      <div class="flex-gap form-row"><div style="flex:1;"><label>كمية المحل</label><input type="number" id="prStock" value="${p.stock || 0}" ${p.unlimited ? 'disabled' : ''}></div><div style="flex:1;"><label>كمية المستودع</label><input type="number" id="prWh" value="${p.warehouseStock || 0}"></div><div style="flex:1;"><label>حد الطلب</label><input type="number" id="prRe" value="${p.reorderLevel || 3}"></div></div>
-      <div class="form-row"><label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="prUnlim" ${p.unlimited ? 'checked' : ''} onchange="prUnlimToggle_()" style="width:auto;"> ستوك غير محدود (يتبيع برصيد مفتوح)</label><div style="font-size:11px;color:var(--muted);line-height:1.7;">لو مفعّل: الصنف مش هيقف عند صفر والكمية مش هتتخصم بالبيع. أول جرد فعلي للصنف بيثبّت الكمية الحقيقية ويشيل العلامة لوحده.</div></div>
+      <div class="flex-gap form-row"><div style="flex:1;"><label>كمية المحل</label><input type="number" id="prStock" value="${isNew_ ? '' : (p.stock || 0)}" placeholder="${isNew_ ? 'فاضي = غير محدود' : ''}" ${unlimDef_ ? 'disabled' : ''}></div><div style="flex:1;"><label>كمية المستودع</label><input type="number" id="prWh" value="${p.warehouseStock || 0}"></div><div style="flex:1;"><label>حد الطلب</label><input type="number" id="prRe" value="${p.reorderLevel || 3}"></div></div>
+      <div class="form-row"><label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="prUnlim" ${unlimDef_ ? 'checked' : ''} onchange="prUnlimToggle_()" style="width:auto;"> ستوك غير محدود (يتبيع برصيد مفتوح)</label><div style="font-size:11px;color:var(--muted);line-height:1.7;">${isNew_ ? 'الصنف الجديد بيتعلّم «غير محدود» لوحده لو ما كتبتش كمية — تقدر تشيل العلامة وتكتب الرقم.' : 'لو مفعّل: الصنف مش هيقف عند صفر والكمية مش هتتخصم بالبيع.'} أول جرد فعلي للصنف بيثبّت الكمية الحقيقية ويشيل العلامة لوحده.</div></div>
       <div class="form-row"><label>الضمان بالأيام (فاضي = مفيش ضمان)</label><input type="number" id="prWarranty" min="0" value="${(p.warrantyDays || '')}" placeholder="مثال: 30"><div style="font-size:11px;color:var(--muted);margin-top:3px;">لو الخانة فاضية مفيش ضمان ومش هيظهر أي حاجة عن الضمان. لو كتبت رقم هيظهر \"ضمان N يوم\".</div></div>
       <div class="form-row"><label>كلمات مفتاحية للبحث (افصل بفاصلة)</label><input type="text" id="prKw" maxlength="300" value="${esc(p.kw || '')}" placeholder="مثال: باك, شفاف, كفر"></div>
       <div class="form-row"><label>موديلات متوافقة (افصل بفاصلة)</label><input type="text" id="prMd" maxlength="500" value="${esc(p.models || '')}" placeholder="مثال: ريدمي نوت 13, نوت 13 برو"></div>
@@ -2004,7 +2053,7 @@
       '<div class="form-row"><label>اسم الصنف *</label><input type="text" id="naName" maxlength="60" placeholder="مثال: شاحن سريع 25 وات"></div>' +
       '<div class="form-row"><label>سعر البيع للوحدة *</label><input type="number" id="naSell" min="0" step="0.01" dir="ltr" inputmode="decimal"></div>' +
       '<div class="form-row"><label>سعر الشراء / التكلفة (اختياري)</label><input type="number" id="naBuy" min="0" step="0.01" dir="ltr" inputmode="decimal"></div>' +
-      '<div class="form-row"><label>الكمية اللي عندك في المحل *</label><input type="number" id="naQty" min="1" step="1" dir="ltr" inputmode="numeric" value="1"></div>' +
+      '<div class="form-row"><label>الكمية اللي عندك في المحل (سيبها فاضية = غير محدود)</label><input type="number" id="naQty" min="0" step="1" dir="ltr" inputmode="numeric" placeholder="فاضي = غير محدود"></div>' +
       '<div class="form-row"><label>السيريال (الرقم اللي على المنتج، اختياري)</label><input type="text" id="naSerial" dir="ltr" maxlength="60" placeholder="مثال: SN-4821-A"></div>' +
       '<div class="form-row"><label>القسم (اختياري)</label><input type="text" id="naCat" maxlength="30" placeholder="عام"></div>' +
       '<div id="naMsg" role="status" style="font-size:12px;line-height:1.8;margin:6px 0;color:var(--muted);"></div>' +
@@ -2018,7 +2067,7 @@
     const name = String(g('naName')).trim();
     const sell = parseFloat(g('naSell'));
     const buy = parseFloat(g('naBuy'));
-    const qty = parseInt(g('naQty'), 10);
+    const qtyRaw = String(g('naQty')).trim(), qty = qtyRaw === '' ? 0 : parseInt(qtyRaw, 10);
     const cat = String(g('naCat')).trim() || 'عام';
     const serial = String(g('naSerial')).trim();
     const msg = $('naMsg'), btn = $('naSave');
@@ -2026,14 +2075,14 @@
     if (!code) return say('الكود ناقص.');
     if (name.length < 2) return say('اكتب اسم الصنف (حرفين على الأقل).');
     if (!(sell > 0)) return say('اكتب سعر بيع أكبر من صفر.');
-    if (!(qty >= 1)) return say('الكمية لازم تكون 1 أو أكتر.');
+    if (qtyRaw !== '' && !(qty >= 1)) return say('الكمية لازم تكون 1 أو أكتر، أو سيبها فاضية تبقى غير محدود.');
     const ex = (STATE.products || []).find(x => String(x.code) === code);
     if (ex) return say('الكود ده مسجل بالفعل باسم «' + ex.name + '». ابحث عنه بالاسم.');
     if (btn) btn.disabled = true;
     try {
       /* Local and instant: the item exists on the phone now, the server copy is queued. */
       const prod = { code: code, category: cat, name: name, buyPrice: (buy > 0 ? buy : 0), retailPrice: sell, minOfferPrice: 0, floor: 0,
-        stock: qty, warehouseStock: 0, reorderLevel: 3, kw: '', models: '', warrantyDays: '', serial: serial };
+        stock: qty, unlimited: !(qty >= 1), warehouseStock: 0, reorderLevel: 3, kw: '', models: '', warrantyDays: '', serial: serial };
       STATE.products = (STATE.products || []).filter(x => String(x.code) !== code).concat([prod]);
       try { POS_SCAN.update(STATE.products, STATE.products); } catch (e) {}
       try { nfCacheSet_('products', STATE.products); } catch (e) {}
@@ -2041,10 +2090,12 @@
       closeModal();
       if (!addToCart(code)) { toast('اتسجل على الجهاز، بس ماتضافش للسلة. راجع الرصيد.', true); return; }
       const line = STATE.cart.find(c => c.code === code && !c.isCustom && !c.isGift);
-      if (line) { line.qty = Math.min(qty, Math.max(1, Number(prod.stock) || qty)); renderCart(); }
+      if (line) { line.qty = (qty >= 1) ? Math.min(qty, Math.max(1, Number(prod.stock) || qty)) : Math.max(1, line.qty); renderCart(); }
       const args = [code, cat, name, prod.buyPrice, sell, '', qty, '', '', STATE.password, '', '', '', ''];
       while (args.length <= window.NF_SERIAL_ARG) args.push('');
       if (serial) args[window.NF_SERIAL_ARG] = serial;
+      while (args.length < 16) args.push('');
+      args[15] = (qty >= 1) ? 0 : 1;
       try { sqAdd('saveOrUpdateProduct', args, 'إضافة صنف ' + name, { opId: 'prod-' + code + '-' + Date.now(), kind: 'product' }); } catch (e) {}
       if (window.POS_SCAN && POS_SCAN.done) POS_SCAN.done('اتسجل على الجهاز واتضاف للفاتورة');
       toast(sqOffline_() ? 'اتسجل على الجهاز واتضاف للسلة — هيتزامن لما النت يرجع' : 'اتسجل على الجهاز واتضاف للسلة');
