@@ -542,7 +542,7 @@
     if (!STATE.cart.length) return toast('السلة فارغة!', true);
     if (STATE.cpnPend && STATE.couponUsed) { const vs_ = await cpnVerify_(); if (vs_ === 'fail') return; if (vs_ === 'changed') return toast('السيرفر عدّل الخصم لحد السعر الأدنى أو حد الكوبون. راجع الإجمالي واضغط إتمام تاني', true); }
     if (STATE.isMaster) { const lows_ = STATE.cart.filter(it => { if (it.isCustom || !(it.price > 0)) return false; const p_ = STATE.products.find(z => z.code === it.code), f_ = p_ ? Number(p_.floor) || 0 : 0; return f_ > 0 && (it.price - Math.min(it.price, Math.max(0, it.discount || 0))) < f_; }); if (lows_.length && !confirm('تحذير: ' + lows_.map(it => it.name).join('، ') + ' بسعر أقل من الحد المسموح. تكمل البيع؟')) return; }
-    const isG = $('posGuestCheck').checked, ph = formatPhoneClient($('posCustPhone').value.trim()), name = $('posCustName').value.trim(), pts = parseFloat($('posRedeemPts').value) || 0, paid = isG ? '' : $('posAmountPaid').value;
+    const isG = $('posGuestCheck').checked, ph = isG ? '' : formatPhoneClient($('posCustPhone').value.trim()), name = isG ? '' : $('posCustName').value.trim(), pts = isG ? 0 : (parseFloat($('posRedeemPts').value) || 0), paid = isG ? '' : $('posAmountPaid').value;
     const exTag_ = STATE._exFrom ? (' [استبدال:' + STATE._exFrom + ']') : '';
     const notes = ($('posNotes').value.trim() + exTag_).trim();
     const opId = 'OP' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), sold = warrantyApply_(JSON.parse(JSON.stringify(STATE.cart))), coupon = STATE.cart.some(x => x.isGift && !x.giftOffer) ? '' : (STATE.couponUsed || '');
@@ -638,7 +638,7 @@
       if (!STATE.user) return;
       const g = id => document.getElementById(id);
       const o = { t: Date.now(), user: STATE.user, cart: STATE.cart || [], couponUsed: STATE.couponUsed || '', cpnPct: Number(STATE.cpnPct) || 0, cpnPend: !!STATE.cpnPend, cpnSimple: !!STATE.cpnSimple, cpnSig: STATE.cpnSig || '',
-        f: { g: !!(g('posGuestCheck') && g('posGuestCheck').checked), ph: g('posCustPhone') ? g('posCustPhone').value : '', nm: g('posCustName') ? g('posCustName').value : '', pts: g('posRedeemPts') ? g('posRedeemPts').value : '', paid: g('posAmountPaid') ? g('posAmountPaid').value : '', no: g('posNotes') ? g('posNotes').value : '', cpn: g('posCouponCode') ? g('posCouponCode').value : '' } };
+        f: { g: !!(g('posGuestCheck') && g('posGuestCheck').checked), ph: (!(g('posGuestCheck') && g('posGuestCheck').checked) && g('posCustPhone')) ? g('posCustPhone').value : '', nm: (!(g('posGuestCheck') && g('posGuestCheck').checked) && g('posCustName')) ? g('posCustName').value : '', pts: g('posRedeemPts') ? g('posRedeemPts').value : '', paid: g('posAmountPaid') ? g('posAmountPaid').value : '', no: g('posNotes') ? g('posNotes').value : '', cpn: g('posCouponCode') ? g('posCouponCode').value : '' } };
       localStorage.setItem(cartLsKey_(), JSON.stringify(o));
     } catch (e) {}
   }
@@ -649,9 +649,9 @@
       if (!o.cart.length && !(o.f && (o.f.ph || o.f.no))) return false;
       STATE.cart = o.cart || []; STATE.couponUsed = o.couponUsed || ''; STATE.cpnPct = Number(o.cpnPct) || 0; STATE.cpnPend = !!o.cpnPend; STATE.cpnSimple = !!o.cpnSimple; STATE.cpnSig = o.cpnSig || '';
       const f = o.f || {}, g = id => document.getElementById(id);
+      if (g('posCustPhone')) g('posCustPhone').value = f.g ? '' : (f.ph || '');
+      if (g('posCustName')) g('posCustName').value = f.g ? '' : (f.nm || '');
       if (g('posGuestCheck')) { g('posGuestCheck').checked = !!f.g; try { toggleGuestFields(); } catch (e) {} }
-      if (g('posCustPhone')) g('posCustPhone').value = f.ph || '';
-      if (g('posCustName')) g('posCustName').value = f.nm || '';
       if (g('posRedeemPts')) g('posRedeemPts').value = f.pts || '';
       if (g('posAmountPaid')) g('posAmountPaid').value = f.paid || '';
       if (g('posNotes')) g('posNotes').value = f.no || '';
