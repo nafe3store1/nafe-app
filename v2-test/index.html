@@ -275,9 +275,9 @@
     <div class="card">
       <div class="card-header" data-scan-host style="flex-wrap:wrap;">
         <span class="card-title">إدارة الأصناف والمخزون</span>
-        <div class="flex-gap"><button type="button" class="btn btn-sm" onclick="POS_SCAN.scan('inventory',this)">📷 امسح</button><input type="text" id="invSearch" placeholder="بحث بالاسم أو الكود..." oninput="renderInventoryTable()" style="width:200px;"><select id="invSort" onchange="renderInventoryTable()" style="width:auto;"><option value="">ترتيب: افتراضي</option><option value="desc">السعر: من الأعلى للأقل</option><option value="asc">السعر: من الأقل للأعلى</option></select><button class="btn btn-sm btn-gold" onclick="openProductModal()">+ صنف جديد</button></div>
+        <div class="flex-gap"><button type="button" class="btn btn-sm" onclick="POS_SCAN.scan('inventory',this)">📷 امسح</button><button type="button" class="btn btn-sm" onclick="invSetUnlim(true)" title="علّم الأصناف المختارة كستوك غير محدود">∞ غير محدود</button><button type="button" class="btn btn-sm" onclick="invSetUnlim(false)" title="شيل علامة الستوك غير المحدود">شيل ∞</button><input type="text" id="invSearch" placeholder="بحث بالاسم أو الكود..." oninput="renderInventoryTable()" style="width:200px;"><select id="invSort" onchange="renderInventoryTable()" style="width:auto;"><option value="">ترتيب: افتراضي</option><option value="desc">السعر: من الأعلى للأقل</option><option value="asc">السعر: من الأقل للأعلى</option></select><button class="btn btn-sm btn-gold" onclick="openProductModal()">+ صنف جديد</button></div>
       </div>
-      <div class="table-wrap"><table><thead><tr><th>الكود</th><th>القسم</th><th>اسم الصنف</th><th class="admin-only">الشراء</th><th>البيع</th><th>المحل</th><th>المستودع</th><th>إجراءات</th></tr></thead><tbody id="inventoryTableBody"></tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th style="width:26px;"><input type="checkbox" id="invAll" onchange="invTickAll(this)"></th><th>الكود</th><th>القسم</th><th>اسم الصنف</th><th class="admin-only">الشراء</th><th>البيع</th><th>المحل</th><th>المستودع</th><th>إجراءات</th></tr></thead><tbody id="inventoryTableBody"></tbody></table></div>
     </div>
     <div style="margin-top:14px;">
     <div class="card" id="empCardInv">

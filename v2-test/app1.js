@@ -311,13 +311,17 @@
     return ok ? 1 : 0;
   }
   function prodMatch_(p, q) { return prodScore_(p, q) > 0; }
+  /* ستوك غير محدود: الصنف يتبيع برصيد مفتوح لغاية أول جرد فعلي */
+  function stkUnlim_(p) { return !!(p && p.unlimited); }
+  function stkFree_(p) { return stkUnlim_(p) ? 999999 : (Number(p && p.stock) || 0); }
+  function stkLabel_(p) { return stkUnlim_(p) ? 'غير محدود ∞' : ((Number(p && p.stock) || 0) > 0 ? 'المتاح: ' + p.stock : 'نفد من المحل (0)'); }
   function suggestPosProducts() {
     const q = ($('posSearch').value || '').trim().toLowerCase(), box = $('posProdSuggestions');
     if (q.length < 2) { box.style.display = 'none'; return; }
-    const m = STATE.products.filter(p => prodMatch_(p, q)).sort((a, b) => (b.stock > 0) - (a.stock > 0)).slice(0, 10);
+    const m = STATE.products.filter(p => prodMatch_(p, q)).sort((a, b) => ((b.stock > 0 || stkUnlim_(b)) ? 1 : 0) - ((a.stock > 0 || stkUnlim_(a)) ? 1 : 0)).slice(0, 10);
     const h = (STATE.hist || []).map((x, i) => ({ x, i })).filter(o => o.x.sell > 0 && o.x.name.toLowerCase().includes(q)).slice(0, 3);
     if (!m.length && !h.length) { box.style.display = 'none'; return; }
-    box.innerHTML = m.map(p => `<div class="ac-item" onclick="addToCart('${jsAttr(p.code)}');$('posProdSuggestions').style.display='none';$('posSearch').value='';renderPosProducts();"><div><b>${esc(p.name)}</b> <small style="color:var(--gold);">#${esc(p.code)}</small></div><span class="badge ${p.stock > 0 ? 'badge-ok' : 'badge-err'}">${p.retailPrice} ج.م (${p.stock > 0 ? `متاح: ${p.stock}` : 'نفد'})</span></div>`).join('') + h.map(o => `<div class="ac-item" onclick="addHistItemToCart(${o.i})"><div><b>${esc(o.x.name)}</b> <small style="color:var(--gold);">غير مسجل • من السجل</small></div><span class="badge badge-ok">${o.x.sell} ج.م</span></div>`).join('');
+    box.innerHTML = m.map(p => `<div class="ac-item" onclick="addToCart('${jsAttr(p.code)}');$('posProdSuggestions').style.display='none';$('posSearch').value='';renderPosProducts();"><div><b>${esc(p.name)}</b> <small style="color:var(--gold);">#${esc(p.code)}</small></div><span class="badge ${(stkUnlim_(p) || p.stock > 0) ? 'badge-ok' : 'badge-err'}">${p.retailPrice} ج.م (${stkUnlim_(p) ? 'غير محدود' : (p.stock > 0 ? `متاح: ${p.stock}` : 'نفد')})</span></div>`).join('') + h.map(o => `<div class="ac-item" onclick="addHistItemToCart(${o.i})"><div><b>${esc(o.x.name)}</b> <small style="color:var(--gold);">غير مسجل • من السجل</small></div><span class="badge badge-ok">${o.x.sell} ج.م</span></div>`).join('');
     box.style.display = 'block';
   }
   function addHistItemToCart(i) {
@@ -327,11 +331,11 @@
   }
   function renderPosProducts() { posProdApply_();
     const q = ($('posSearch').value || '').toLowerCase().trim(), cat = $('posCatFilter').value;
-    let list = STATE.products.filter(p => (q ? prodMatch_(p, q) : (cat === 'all' || p.category === cat))); if (scoreOn_()) list = list.map((p, i) => [p, i]).sort((a, b) => ((b[0].stock > 0) - (a[0].stock > 0)) || (((STATE.scores[b[0].code] || {}).s || 0) - ((STATE.scores[a[0].code] || {}).s || 0)) || a[1] - b[1]).map(x => x[0]); if (q) list = list.map((p, i) => [p, i, prodScore_(p, q)]).sort((a, b) => (b[2] - a[2]) || (a[1] - b[1])).map(x => x[0]);
+    let list = STATE.products.filter(p => (q ? prodMatch_(p, q) : (cat === 'all' || p.category === cat))); if (scoreOn_()) list = list.map((p, i) => [p, i]).sort((a, b) => (((b[0].stock > 0 || stkUnlim_(b[0])) ? 1 : 0) - ((a[0].stock > 0 || stkUnlim_(a[0])) ? 1 : 0)) || (((STATE.scores[b[0].code] || {}).s || 0) - ((STATE.scores[a[0].code] || {}).s || 0)) || a[1] - b[1]).map(x => x[0]); if (q) list = list.map((p, i) => [p, i, prodScore_(p, q)]).sort((a, b) => (b[2] - a[2]) || (a[1] - b[1])).map(x => x[0]);
     $('posProductsGrid').innerHTML = list.map(p => `
-      <div class="prod-item ${p.stock <= 0 ? 'out-of-stock' : ''}" onclick="addToCart('${jsAttr(p.code)}')">
+      <div class="prod-item ${(p.stock <= 0 && !stkUnlim_(p)) ? 'out-of-stock' : ''}" onclick="addToCart('${jsAttr(p.code)}')">
         <div><div class="prod-code">${scoreBadge_(p)}${reqTag_(p)}#${esc(p.code)} • ${esc(p.category)}</div><div class="prod-name">${esc(p.name)}</div>${p.serial ? `<div style="font-size:10px;color:var(--muted);" dir="ltr">${esc(p.serial)}</div>` : ''}</div>
-        <div><div class="prod-price">${p.retailPrice} ج.م</div><div class="prod-stock" style="color:${p.stock <= 0 ? 'var(--danger)' : 'var(--muted)'};">${p.stock > 0 ? `المتاح: ${p.stock}` : 'نفد من المحل (0)'}${p.warehouseStock > 0 ? ` (+${p.warehouseStock} مستودع)` : ''}</div></div>
+        <div><div class="prod-price">${p.retailPrice} ج.م</div><div class="prod-stock" style="color:${(p.stock <= 0 && !stkUnlim_(p)) ? 'var(--danger)' : (stkUnlim_(p) ? 'var(--gold)' : 'var(--muted)')};">${stkLabel_(p)}${p.warehouseStock > 0 ? ` (+${p.warehouseStock} مستودع)` : ''}</div></div>
       </div>`).join('') || '<div style="color:var(--muted);padding:16px;">لا توجد أصناف مطابقة</div>';
   }
 
@@ -339,10 +343,11 @@
   function addToCart(code, scanProduct) {
     const p = STATE.products.find(x => String(x.code) === String(code)) || scanProduct; if (!p) return false;
     code = p.code;
-    if (p.stock <= 0) return toast(`⛔ لا يمكن بيع [${p.name}] لأن رصيده في المحل صفر!${p.warehouseStock > 0 ? ` (متوفر ${p.warehouseStock} بالمستودع، اسحبه أولاً)` : ''}`, true);
+    const unl_ = stkUnlim_(p);
+    if (!unl_ && p.stock <= 0) return toast(`⛔ لا يمكن بيع [${p.name}] لأن رصيده في المحل صفر!${p.warehouseStock > 0 ? ` (متوفر ${p.warehouseStock} بالمستودع، اسحبه أولاً)` : ''}`, true);
     const ex = STATE.cart.find(c => c.code === code && !c.isCustom && !c.isGift);
-    if ((ex ? ex.qty : 0) + 1 > p.stock) return toast(`⛔ أقصى كمية متاحة في المحل من [${p.name}] هي (${p.stock}) قطعة فقط!`, true);
-    if (ex) ex.qty += 1; else STATE.cart.push({ code: p.code, name: p.name, category: p.category, price: p.retailPrice, maxStock: p.stock, qty: 1, discount: 0, isCustom: false });
+    if (!unl_ && (ex ? ex.qty : 0) + 1 > p.stock) return toast(`⛔ أقصى كمية متاحة في المحل من [${p.name}] هي (${p.stock}) قطعة فقط!`, true);
+    if (ex) ex.qty += 1; else STATE.cart.push({ code: p.code, name: p.name, category: p.category, price: p.retailPrice, maxStock: stkFree_(p), qty: 1, discount: 0, isCustom: false });
     try { csOp_({ op: 'add', code: p.code, q: 1 }); } catch (e) {}
     renderCart();
     return true;
@@ -711,7 +716,7 @@
       const qty = Array.isArray(a) ? a[1] : (a && (a.qty !== undefined ? a.qty : a.q));
       const disc = Array.isArray(a) ? a[2] : (a && (a.disc !== undefined ? a.disc : a.d));
       const p = (STATE.products || []).find(z => String(z.code) === code) || POS_SCAN.product(code);
-      if (p) out.push({ code: p.code, name: p.name, category: p.category || '', price: p.retailPrice, maxStock: p.stock, qty: Math.max(1, Number(qty) || 1), discount: Math.max(0, Number(disc) || 0), isCustom: false });
+      if (p) out.push({ code: p.code, name: p.name, category: p.category || '', price: p.retailPrice, maxStock: stkFree_(p), qty: Math.max(1, Number(qty) || 1), discount: Math.max(0, Number(disc) || 0), isCustom: false });
     });
     STATE.cart = out.concat(keep);
     try { renderCart(); } catch (e) {}
@@ -1896,7 +1901,7 @@
       const pr = (STATE.products || []).find(x => x.code === raw) || (STATE.products || []).find(x => String(x.name).trim() === raw) || (STATE.products || []).find(x => String(x.name).indexOf(raw) >= 0);
       if (!pr) return toast('الصنف البديل مش موجود في المخزن', true);
       const qq = Math.max(1, parseInt(($('exQty') ? $('exQty').value : 1), 10) || 1);
-      if (pr.stock < qq) return toast('⛔ رصيد [' + pr.name + '] في المحل ' + pr.stock + ' بس، مش كفاية للاستبدال', true);
+      if (!stkUnlim_(pr) && pr.stock < qq) return toast('⛔ رصيد [' + pr.name + '] في المحل ' + pr.stock + ' بس، مش كفاية للاستبدال', true);
       sel = { code: pr.code, name: pr.name, qty: qq };
       window.__exSel = sel;
     }
@@ -1948,10 +1953,20 @@
     const list = STATE.products.filter(p => !q || p.name.toLowerCase().includes(q) || String(p.code).toLowerCase().includes(q)); const ps = ($('invSort') || {}).value; if (ps) list.sort((a, b) => ps === 'asc' ? (a.retailPrice - b.retailPrice) : (b.retailPrice - a.retailPrice));
     $('inventoryTableBody').innerHTML = list.map(p => `
       <tr>
+        <td style="width:26px;"><input type="checkbox" class="invChk" value="${jsAttr(p.code)}"></td>
         <td><b>${esc(fmtSku(p.code))}</b>${reqTag_(p)}${STATE.isMaster ? ` <button class="btn btn-sm" title="تغيير SKU" onclick="changeSku('${jsAttr(p.code)}')">✏️</button>` : ''}</td><td>${esc(p.category)}</td><td>${esc(p.name)}${p.serial ? `<div style="font-size:11px;color:var(--muted);" dir="ltr">س: ${esc(p.serial)}</div>` : ''}</td>${STATE.isMaster ? `<td>${p.buyPrice ?? '-'}</td>` : ''}
-        <td style="color:var(--success);font-weight:700;">${p.retailPrice}</td><td><span class="badge ${p.stock <= p.reorderLevel ? 'badge-err' : 'badge-ok'}">${p.stock}</span></td><td>${p.warehouseStock}</td>
+        <td style="color:var(--success);font-weight:700;">${p.retailPrice}</td><td>${stkUnlim_(p) ? '<span class="badge badge-ok" title="ستوك غير محدود لغاية أول جرد">∞ غير محدود</span>' : `<span class="badge ${p.stock <= p.reorderLevel ? 'badge-err' : 'badge-ok'}">${p.stock}</span>`}</td><td>${p.warehouseStock}</td>
         <td class="flex-gap"><button class="btn btn-sm" onclick="openProductModal('${jsAttr(p.code)}')">تعديل</button><button class="btn btn-sm btn-primary" onclick="openTransferStockModal('${jsAttr(p.code)}')">مستودع</button><button class="btn btn-sm btn-danger" onclick="openDamageModal('${jsAttr(p.code)}')">تالف</button></td>
       </tr>`).join('');
+  }
+
+  function invTickAll(el) { document.querySelectorAll('.invChk').forEach(c => { c.checked = !!el.checked; }); }
+  function invSetUnlim(on) {
+    const codes = [].slice.call(document.querySelectorAll('.invChk')).filter(c => c.checked).map(c => c.value);
+    if (!codes.length) return toast('علّم على الأصناف الأول (المربع اللي جنب الكود)', true);
+    if (!STATE.isMaster) return toast('للأدمن بس', true);
+    if (!confirm((on ? 'يتعلّم ' : 'يتشال عن ') + codes.length + ' صنف ستوك غير محدود؟')) return;
+    bgSave('ستوك غير محدود', 'setUnlimitedStockData', [codes, on], { retry: true, ok: () => { document.querySelectorAll('.invChk').forEach(c => { c.checked = false; }); const al = $('invAll'); if (al) al.checked = false; loadProducts(); } });
   }
 
   function openProductModal(code = '', scanned = '') {
@@ -1962,12 +1977,14 @@
       <div class="form-row"><label>القسم</label><input type="text" id="prCat" value="${esc(p.category || 'اسكرينات')}"></div>
       <div class="form-row"><label>اسم الصنف</label><input type="text" id="prName" value="${esc(p.name || '')}" ${!code ? 'oninput="prSuggest(\'name\')" autocomplete="off"' : ''}>${!code ? '<div class="ac-list" id="prSug"></div><div id="prPickNote" style="font-size:12px;color:var(--gold);margin-top:4px;"></div>' : ''}</div>
       <div class="flex-gap form-row"><div style="flex:1;"><label>سعر الشراء</label><input type="number" id="prBuy" value="${p.buyPrice || 0}"></div><div style="flex:1;"><label>سعر البيع</label><input type="number" id="prSell" value="${p.retailPrice || 0}"></div><div style="flex:1;"><label>حد سعر العرض</label><input type="number" id="prMinOffer" value="${p.minOfferPrice ?? ''}"></div></div>
-      <div class="flex-gap form-row"><div style="flex:1;"><label>كمية المحل</label><input type="number" id="prStock" value="${p.stock || 0}"></div><div style="flex:1;"><label>كمية المستودع</label><input type="number" id="prWh" value="${p.warehouseStock || 0}"></div><div style="flex:1;"><label>حد الطلب</label><input type="number" id="prRe" value="${p.reorderLevel || 3}"></div></div>
+      <div class="flex-gap form-row"><div style="flex:1;"><label>كمية المحل</label><input type="number" id="prStock" value="${p.stock || 0}" ${p.unlimited ? 'disabled' : ''}></div><div style="flex:1;"><label>كمية المستودع</label><input type="number" id="prWh" value="${p.warehouseStock || 0}"></div><div style="flex:1;"><label>حد الطلب</label><input type="number" id="prRe" value="${p.reorderLevel || 3}"></div></div>
+      <div class="form-row"><label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="prUnlim" ${p.unlimited ? 'checked' : ''} onchange="prUnlimToggle_()" style="width:auto;"> ستوك غير محدود (يتبيع برصيد مفتوح)</label><div style="font-size:11px;color:var(--muted);line-height:1.7;">لو مفعّل: الصنف مش هيقف عند صفر والكمية مش هتتخصم بالبيع. أول جرد فعلي للصنف بيثبّت الكمية الحقيقية ويشيل العلامة لوحده.</div></div>
       <div class="form-row"><label>الضمان بالأيام (فاضي = مفيش ضمان)</label><input type="number" id="prWarranty" min="0" value="${(p.warrantyDays || '')}" placeholder="مثال: 30"><div style="font-size:11px;color:var(--muted);margin-top:3px;">لو الخانة فاضية مفيش ضمان ومش هيظهر أي حاجة عن الضمان. لو كتبت رقم هيظهر \"ضمان N يوم\".</div></div>
       <div class="form-row"><label>كلمات مفتاحية للبحث (افصل بفاصلة)</label><input type="text" id="prKw" maxlength="300" value="${esc(p.kw || '')}" placeholder="مثال: باك, شفاف, كفر"></div>
       <div class="form-row"><label>موديلات متوافقة (افصل بفاصلة)</label><input type="text" id="prMd" maxlength="500" value="${esc(p.models || '')}" placeholder="مثال: ريدمي نوت 13, نوت 13 برو"></div>
       <button class="btn btn-gold w-100" onclick="saveProductForm()">حفظ الصنف</button>`);
   }
+  function prUnlimToggle_() { const c = $('prUnlim'), s = $('prStock'); if (!s) return; s.disabled = !!(c && c.checked); }
   function prSuggest(from) {
     const box = $('prSug'); if (!box) return; if ($('prCode').disabled) { box.style.display = 'none'; return; }
     const q = String($(from === 'code' ? 'prCode' : 'prName').value || '').trim().toLowerCase();
