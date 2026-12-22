@@ -996,6 +996,19 @@
     if (sqOffline_()) { it.msg = 'مستني النت'; sqRender(); return; }
     if (!AUTH.ok) { it.msg = 'مستني التحقق من الصلاحيات'; sqRender(); reVerify_(); return; }
     if (!AUTH.verified) { it.msg = 'مستني التحقق من الصلاحيات'; sqRender(); reVerify_(); return; }
+    if (it.fn === 'processSalesInvoice' && it.id && (it.attempts || 0) >= 1) {
+      let st_ = null;
+      try { st_ = await runServerQuiet('saleOpStatusData', it.id, STATE.password); } catch (e) {}
+      if (st_ && st_.success && st_.found && st_.invoiceId) {
+        it.st = 'done'; it.res = { success: true, duplicate: true, invoiceId: st_.invoiceId, message: '✅ الفاتورة اتحفظت قبل كده' };
+        it.msg = it.res.message; sqSave(); sqRender();
+        try { await csDone_(st_.invoiceId); } catch (e) {}
+        CS.hold = false;
+        try { if (STATE.currentReceiptData && STATE.currentReceiptData._pending && STATE.currentReceiptData._opId === it.id) rcptConfirm_(it.res, (it.meta && it.meta.sold) || []); } catch (e) {}
+        try { saleReset_(); } catch (e) {}
+        sqPump(); return;
+      }
+    }
     if (it.fn === 'processSalesInvoice') {
       CS.hold = true;
       const gd_ = await csGuard_(it.meta && it.meta.sold);
@@ -1016,6 +1029,7 @@
     }
     if (it.fn === 'processSalesInvoice' && it.res && it.res.invoiceId) { it.st = 'done'; sqSave(); sqRender(); return; }
     SQ.busy = true; it.st = 'sending'; it.startedAt = Date.now(); sqRender();
+    it.attempts = (it.attempts || 0) + 1;
     let res = null, net = false;
     try { res = await sqCall(it); } catch (e) { net = true; }
     if (it.cancelReq) {
