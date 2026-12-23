@@ -1329,3 +1329,126 @@
 
   function openModal(title, html) { POS_SCAN.clearModal(); $('modalTitle').innerText = title; $('modalBody').innerHTML = html; $('modalBackdrop').style.display = 'flex'; }
   function closeModal() { POS_SCAN.clearModal(); STATE.currentReceiptData = null; STATE.currentReceiptItems = []; $('modalBody').innerHTML = ''; $('modalBackdrop').style.display = 'none'; }
+
+/* ===== v2-test: فصل حقول العميل — الاسم يبحث بالاسم والرقم يبحث بالرقم =====
+   - خانة الاسم: اقتراحات أسماء بس، وكل اقتراح عليه ✕ لتجاهله (من غير أي تعبئة تلقائية).
+   - خانة الرقم: اقتراحات أرقام بس.
+   - أول ما الرقم يوصل 10 أرقام: اقتراحات الاسم تتوقف تمامًا.
+   - مفيش تطابق = مفيش قائمة خالص (مش قائمة قديمة).
+*/
+(function () {
+  'use strict';
+  var el = function (id) { return document.getElementById(id); };
+  var hide = function (id) { var b = el(id); if (b) { b.style.display = 'none'; b.innerHTML = ''; } };
+  var dis = function () { try { STATE.custHidden = STATE.custHidden || {}; } catch (e) {} return STATE.custHidden || {}; };
+  var dg = function (s) { return String(s || '').replace(/\D/g, ''); };
+
+  function build() {
+    var q = el('posCustQ'), nm = el('posCustName'), ph = el('posCustPhone');
+    if (!q || !nm || !ph || el('custSplitRow')) return;
+    var row = document.createElement('div');
+    row.id = 'custSplitRow';
+    row.style.cssText = 'display:flex;gap:6px;margin-bottom:6px;align-items:center;';
+    nm.placeholder = '👤 اسم العميل';
+    nm.style.flex = '1.2'; nm.style.marginBottom = '0';
+    nm.setAttribute('autocomplete', 'off');
+    nm.setAttribute('oninput', 'custNameSearch_(this.value)');
+    ph.placeholder = '📱 رقم الموبايل 01xxxxxxxxx';
+    ph.style.flex = '1'; ph.style.marginBottom = '0';
+    ph.setAttribute('autocomplete', 'off');
+    ph.setAttribute('inputmode', 'numeric');
+    ph.setAttribute('oninput', 'custPhoneSearch_(this.value)');
+    row.appendChild(nm); row.appendChild(ph);
+    q.style.display = 'none';
+    q.parentNode.insertBefore(row, q.nextSibling);
+    var sn = document.createElement('div');
+    sn.className = 'ac-wrap'; sn.style.width = '100%';
+    sn.innerHTML = '<div class="ac-list" id="posCustSugName"></div>';
+    var sp = document.createElement('div');
+    sp.className = 'ac-wrap'; sp.style.width = '100%';
+    sp.innerHTML = '<div class="ac-list" id="posCustSugPhone"></div>';
+    row.parentNode.insertBefore(sn, row.nextSibling);
+    row.parentNode.insertBefore(sp, sn.nextSibling);
+  }
+
+  window.custNameSearch_ = function (v) {
+    var q = String(v || '').trim();
+    var phd = dg((el('posCustPhone') || {}).value || '');
+    if (phd.length >= 10) { hide('posCustSugName'); return; }   /* قاعدة ٢ */
+    if (nrmAr_(q).length < 2) { hide('posCustSugName'); return; }
+    var d = dis(), nq = nrmAr_(q), box = el('posCustSugName');
+    var m = (STATE.customers || []).filter(function (c) {
+      return nrmAr_(c.name).indexOf(nq) >= 0 && !d[formatPhoneClient(c.phone)];
+    }).slice(0, 8);
+    if (!box) return;
+    if (!m.length) { hide('posCustSugName'); return; }          /* قاعدة ٣ */
+    box.innerHTML = m.map(function (c) {
+      var fp = formatPhoneClient(c.phone);
+      return '<div class="ac-item" style="display:flex;align-items:center;gap:8px;">'
+        + '<span style="flex:1;cursor:pointer;" onclick="custPick_(\'' + jsAttr(fp) + '\')"><b>' + esc(c.name) + '</b><br><small style="color:var(--muted);">' + esc(fp) + '</small></span>'
+        + '<span title="تجاهل الاقتراح" onclick="event.stopPropagation();custDismiss_(\'' + jsAttr(fp) + '\')" style="cursor:pointer;padding:1px 9px;border-radius:9px;background:#111827;color:#fff;font-size:13px;">✕</span></div>';
+    }).join('');
+    box.style.display = 'block';
+  };
+
+  window.custPhoneSearch_ = function (v) {
+    var raw = String(v || ''), n = dg(raw);
+    if (n.length >= 10) hide('posCustSugName');                  /* قاعدة ٢ */
+    var box = el('posCustSugPhone');
+    if (n.length < 2) { hide('posCustSugPhone'); return; }
+    var m = (STATE.customers || []).filter(function (c) {
+      return dg(formatPhoneClient(c.phone)).indexOf(n) >= 0;
+    }).slice(0, 8);
+    if (!box) return;
+    if (!m.length) { hide('posCustSugPhone'); return; }         /* قاعدة ٣ */
+    box.innerHTML = m.map(function (c) {
+      var fp = formatPhoneClient(c.phone);
+      return '<div class="ac-item" onclick="custPick_(\'' + jsAttr(fp) + '\')"><div><b>' + esc(c.name) + '</b><br><small style="color:var(--muted);">' + esc(fp) + '</small></div><span class="badge ' + (c.points < 0 ? 'badge-err' : 'badge-ok') + '">' + c.points + ' نقطة</span></div>';
+    }).join('');
+    box.style.display = 'block';
+    if (n.length >= 11) {
+      var f = formatPhoneClient(raw);
+      var ex = (STATE.customers || []).filter(function (c) { return formatPhoneClient(c.phone) === f; });
+      if (ex.length === 1 && !String((el('posCustName') || {}).value || '').trim()) window.custPick_(f);
+    }
+  };
+
+  window.custDismiss_ = function (fp) {
+    var f = formatPhoneClient(fp), d = dis();
+    d[f] = 1;
+    var nm = el('posCustName'), keep = nm ? nm.value : '';
+    hide('posCustSugName');
+    if (nm) nm.value = keep;                                    /* مفيش تعبئة تلقائية */
+    window.custNameSearch_(keep);
+  };
+
+  window.custPick_ = function (fp) {
+    var f = formatPhoneClient(fp);
+    var c = (STATE.customers || []).filter(function (x) { return formatPhoneClient(x.phone) === f; })[0];
+    hide('posCustSugName'); hide('posCustSugPhone');
+    if (!c) { var p0 = el('posCustPhone'); if (p0) p0.value = f; return; }
+    try { selectSuggestedCustomer(c.phone, c.name, c.points); }
+    catch (e) {
+      var p1 = el('posCustPhone'); if (p1) p1.value = f;
+      var n1 = el('posCustName'); if (n1) n1.value = c.name;
+    }
+    hide('posCustSugName'); hide('posCustSugPhone');
+    try { custCardLoad_(f); } catch (e) {}
+  };
+
+  try {
+    var _sr = window.saleReset_;
+    if (typeof _sr === 'function') {
+      window.saleReset_ = function () {
+        hide('posCustSugName'); hide('posCustSugPhone');
+        return _sr.apply(this, arguments);
+      };
+    }
+  } catch (e) {}
+
+  function boot() { try { build(); } catch (e) {} }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+  setTimeout(boot, 600);
+  setTimeout(boot, 2000);
+})();
