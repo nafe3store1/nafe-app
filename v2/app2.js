@@ -1124,3 +1124,124 @@
   function openModal(title, html) { $('modalTitle').innerText = title; $('modalBody').innerHTML = html; $('modalBackdrop').style.display = 'flex'; }
   function closeModal() { stopBarcodeScanner(); STATE.currentReceiptData = null; STATE.currentReceiptItems = []; $('modalBody').innerHTML = ''; $('modalBackdrop').style.display = 'none'; try { $('modalBackdrop').style.zIndex = ''; } catch (e) {} }
 
+
+
+
+/* ===== v2-test: بيع صنف رصيده صفر + تسجيله في النواقص مع مكان لسعر الجملة =====
+   - الصنف اللي رصيده صفر بيتضاف للسلة (بدل ما كان يترفض) ويتعلّم oos.
+   - بعد البيعة الناجحة بيتسجل في «النواقص» بنوع «مباع بدون رصيد» بالكمية والعميل.
+   - في صفحة النواقص بيظهر زرار «💰 سعر الجملة» بيفتح كارت الصنف عشان يسجل سعر الشراء.
+   - الصنف «غير محدود» زي ما هو (مش بيتسجل في النواقص).
+*/
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var OOS_KEY = 'nf_oos_q';
+
+  function q_() { try { return JSON.parse(localStorage.getItem(OOS_KEY) || '[]'); } catch (e) { return []; } }
+  function qSet_(l) { try { localStorage.setItem(OOS_KEY, JSON.stringify((l || []).slice(0, 200))); } catch (e) {} }
+
+  /* 1) السماح بإضافة صنف رصيده صفر */
+  var _add = window.addToCart;
+  if (typeof _add === 'function') {
+    window.addToCart = function (code, scanProduct) {
+      var p = null;
+      try { p = (STATE.products || []).find(function (x) { return String(x.code) === String(code); }) || scanProduct; } catch (e) {}
+      if (p && !stkUnlim_(p) && (Number(p.stock) || 0) <= 0) {
+        var ex = (STATE.cart || []).find(function (c) { return c.code === p.code && !c.isCustom && !c.isGift; });
+        if (ex) { ex.qty += 1; ex.oos = true; }
+        else STATE.cart.push({ code: p.code, name: p.name, category: p.category, price: p.retailPrice, maxStock: stkFree_(p), qty: 1, discount: 0, isCustom: false, oos: true });
+        try { csOp_({ op: 'add', code: p.code, q: 1 }); } catch (e) {}
+        try { renderCart(); } catch (e) {}
+        try { toast('⚠️ [' + p.name + '] رصيده صفر — البيعة هتتسجل، والصنف هيتحط في النواقص عشان تسجل سعر الجملة', true); } catch (e) {}
+        return true;
+      }
+      return _add.apply(this, arguments);
+    };
+  }
+
+  /* 2) بعد بيعة ناجحة: احفظ سطور الرصيد الصفر في طابور */
+  var _reset = window.saleReset_;
+  if (typeof _reset === 'function') {
+    window.saleReset_ = function () {
+      try {
+        var inv = (STATE.currentReceiptData && STATE.currentReceiptData.invoiceId) || '';
+        var lines = (STATE.cart || []).filter(function (x) { return x && x.oos; });
+        if (lines.length) {
+          var l = q_();
+          lines.forEach(function (x) { l.push({ code: x.code, name: x.name, qty: x.qty, inv: inv, at: Date.now() }); });
+          qSet_(l);
+        }
+      } catch (e) {}
+      var r = _reset.apply(this, arguments);
+      setTimeout(function () { flushOos_(); }, 800);
+      return r;
+    };
+  }
+
+  /* 3) إرسالها للنواقص */
+  var flushing = false;
+  async function flushOos_() {
+    if (flushing) return;
+    var l = q_(); if (!l.length) return;
+    flushing = true;
+    try {
+      for (var i = 0; i < l.length; i++) {
+        var x = l[i];
+        var note = (x.inv ? 'فاتورة ' + x.inv + ' | ' : '') + '[كود:' + x.code + '] | سجل سعر الجملة';
+        var r = null;
+        try { r = await runServer('saveShortageData', '', 'مباع بدون رصيد', x.name, x.qty, '', '', note, STATE.user); } catch (e) { r = null; }
+        if (r && r.success) { l.splice(i, 1); i--; qSet_(l); }
+        else break;
+      }
+    } finally { flushing = false; }
+  }
+  window.nfFlushOos_ = flushOos_;
+
+  /* 4) صفحة النواقص: زرار «سعر الجملة» */
+  function decorate_() {
+    var tb = $('shortagesTableBody'); if (!tb) return;
+    [].forEach.call(tb.querySelectorAll('tr'), function (tr) {
+      if (tr.getAttribute('data-oos') === '1') return;
+      var tds = tr.querySelectorAll('td'); if (tds.length < 8) return;
+      if (String(tds[1].innerText || '').indexOf('مباع بدون رصيد') < 0) return;
+      tr.setAttribute('data-oos', '1');
+      var name = (tds[2].innerText || '').trim();
+      var b = document.createElement('button');
+      b.className = 'btn btn-sm btn-gold';
+      b.style.marginTop = '4px';
+      b.textContent = '💰 سعر الجملة';
+      b.onclick = function () {
+        var p = (STATE.products || []).find(function (x) { return String(x.name).trim() === name; });
+        if (!p) return toast('الصنف مش موجود في المخزون', true);
+        openProductModal(p.code);
+      };
+      tds[7].appendChild(document.createElement('br'));
+      tds[7].appendChild(b);
+    });
+  }
+  var _loadSh = window.loadShortages;
+  if (typeof _loadSh === 'function') {
+    window.loadShortages = async function () {
+      var r = null;
+      try { r = await _loadSh.apply(this, arguments); } catch (e) {}
+      setTimeout(decorate_, 60); setTimeout(decorate_, 400);
+      return r;
+    };
+  }
+  window.nfDecorateOos_ = decorate_;
+
+  /* 5) فلتر النواقص */
+  function addFilter_() {
+    var s = $('shortFilter'); if (!s) return;
+    if ([].some.call(s.options, function (o) { return o.value === 'مباع بدون رصيد'; })) return;
+    var o = document.createElement('option');
+    o.value = 'مباع بدون رصيد'; o.textContent = 'مباع بدون رصيد';
+    s.appendChild(o);
+  }
+
+  function boot_() { addFilter_(); decorate_(); flushOos_(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot_);
+  else boot_();
+  setTimeout(boot_, 1500);
+})();
