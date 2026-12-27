@@ -3,6 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <script>
+try{ if(localStorage.getItem('swCleanup')!=='141'){
+  if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations){
+    navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister()})}).catch(function(){});
+  }
+  if(window.caches&&caches.keys){caches.keys().then(function(ks){ks.forEach(function(k){caches.delete(k)})}).catch(function(){});}
+  localStorage.setItem('swCleanup','141');
+}}catch(e){}
+  </script>
   <title>نافع ستور - NAFE3.STORE</title>
 
   <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
@@ -19,7 +28,7 @@
     #loader { position:fixed; inset:0; background:rgba(11,17,32,.85); z-index:9999; display:none; align-items:center; justify-content:center; flex-direction:column; gap:10px; }
     .spinner { width:36px; height:36px; border:4px solid var(--border); border-top-color:var(--gold); border-radius:50%; animation:spin .65s linear infinite; }
     @keyframes spin { to { transform:rotate(360deg); } }
-    #toast { position:fixed; bottom:20px; left:16px; right:16px; max-width:440px; margin:0 auto; background:var(--surface-2); border-right:4px solid var(--gold); color:#fff; padding:13px 16px; border-radius:10px; box-shadow:0 10px 25px rgba(0,0,0,.6); z-index:10000; display:none; font-size:14px; font-weight:600; text-align:center; }
+    #toast { position:fixed; pointer-events:none; bottom:20px; left:16px; right:16px; max-width:440px; margin:0 auto; background:var(--surface-2); border-right:4px solid var(--gold); color:#fff; padding:13px 16px; border-radius:10px; box-shadow:0 10px 25px rgba(0,0,0,.6); z-index:10000; display:none; font-size:14px; font-weight:600; text-align:center; }
     #loginScreen { position:fixed; inset:0; background:radial-gradient(circle at top,#1e3a8a 0%,#0b1120 75%); z-index:5000; display:flex; align-items:center; justify-content:center; padding:16px; }
     .login-card { background:var(--surface); border:1px solid var(--border); border-top:4px solid var(--gold); border-radius:16px; padding:28px 24px; width:100%; max-width:390px; text-align:center; box-shadow:0 20px 40px rgba(0,0,0,.6); }
     .login-card h1 { color:var(--gold); font-size:24px; margin-bottom:6px; } .login-card p { color:var(--muted); font-size:13px; margin-bottom:22px; }
@@ -217,7 +226,7 @@
         </div>
         <div id="posCustomerBox" data-scan-host style="display:none;background:var(--surface-2);padding:10px;border-radius:8px;margin-bottom:10px;">
           <input type="hidden" id="posCustSearch"><div id="posCustSuggestions" style="display:none;"></div>
-          <input type="text" id="posCustQ" onkeydown="posCustEnter(event)" oninput="custQInput(this.value)" autocomplete="off" placeholder="🔎 اسم العميل أو رقمه" style="width:100%;margin-bottom:6px;"><div class="ac-wrap" style="width:100%;"><div class="ac-list" id="posCustSug2"></div></div><div class="flex-gap" id="posCustFields" style="margin-bottom:6px;display:none;"><input type="text" id="posCustPhone" onkeydown="posCustEnter(event)" oninput="custPhoneIn_()" autocomplete="off" placeholder="رقم الهاتف (إجباري) 01xxxxxxxxx" style="flex:1;"><input type="text" id="posCustName" placeholder="اسم العميل الجديد" autocomplete="off" style="flex:1.2;"></div><div id="posCustCard"></div><div style="margin-bottom:6px;"><input type="text" id="posCustNote" placeholder="🗒️ ملاحظة عميل (داخلية، للنظام بس، مش بتظهر له)" maxlength="500" style="width:100%;"><div id="posCustFile" style="font-size:12px;line-height:1.8;"></div><div id="posCustNotes"></div></div>
+          <div style="display:none;"><input type="text" id="posCustQ" onkeydown="posCustEnter(event)" oninput="custQInput(this.value)" autocomplete="off" placeholder="بحث"></div><div id="posCustFields" style="display:none;"></div><div class="flex-gap" id="posCustFields2" style="margin-bottom:6px;align-items:center;"><input type="text" id="posCustName" placeholder="👤 اسم العميل" autocomplete="off" oninput="nfCustNameInput_(this.value)" onkeydown="posCustEnter(event)" style="flex:1.2;"><input type="text" id="posCustPhone" placeholder="📞 رقم الهاتف (إجباري)" inputmode="tel" autocomplete="off" oninput="custPhoneIn_()" onkeydown="posCustEnter(event)" style="flex:1;"><button type="button" class="btn btn-sm btn-danger" onclick="nfCustClear()" title="مسح بيانات العميل من الشاشة">✕</button></div><div class="ac-wrap" style="width:100%;"><div class="ac-list" id="posCustSug2"></div></div><div id="posCustCard"></div><div style="margin-bottom:6px;"><div class="flex-gap" style="align-items:flex-end;"><div style="flex:1;"><input type="text" id="posCustNote" placeholder="🗒️ ملاحظة عميل (داخلية، للنظام بس، مش بتظهر له)" maxlength="500" style="width:100%;" onkeydown="if(event.key==='Enter'){event.preventDefault();nfCustNoteSave();}"></div><button type="button" class="btn btn-sm btn-gold" onclick="nfCustNoteSave()" title="حفظ الملاحظة في ملف العميل من غير بيع">💾 حفظ</button></div><div id="posCustFile" style="font-size:12px;line-height:1.8;"></div><div id="posCustNotes"></div></div>
           <div id="posCpnSug"></div><div class="flex-gap" style="margin-bottom:6px;align-items:flex-end;"><div style="flex:1;"><label>🎟️ كود كوبون / عرض (عرض واحد بس للفاتورة)</label><input type="text" id="posCouponCode" placeholder="اكتب الكود أو امسحه" autocapitalize="characters" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();applyCouponCode_($('posCouponCode').value)}"></div><button type="button" class="btn btn-sm btn-gold" onclick="applyCouponCode_($('posCouponCode').value)">تطبيق</button><button type="button" class="btn btn-sm" onclick="POS_SCAN.scan('coupon',this)">📷</button></div>
           <div class="flex-gap" style="margin-bottom:6px;">
             <div style="flex:1;"><label>خصم نقاط (لو أكبر من رصيده يُسجل بالسالب)</label><input type="text" id="posRedeemPts" placeholder="0" inputmode="decimal" autocapitalize="characters" autocomplete="off" value="0" onfocus="if(this.value==='0')this.value=''" onblur="if(this.value==='')this.value='0'" oninput="redeemInputCheck()"></div>
@@ -542,5 +551,27 @@
 <script src="app1.js"></script>
 <script src="app2.js"></script>
 <script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
+<script>
+/* 123: علامة النسخة + اسم الكاش الشغال (في تبويب الأدمن) */
+(function () {
+  try {
+    window.NF_BUILD = '150';
+    var addBadge = function () {
+      try {
+        var admin = document.getElementById('tab-admin');
+        if (!admin || document.getElementById('nfVerBadge')) return;
+        var d = document.createElement('div');
+        d.id = 'nfVerBadge';
+        d.style.cssText = 'font-size:12px;opacity:.85;padding:6px 8px;margin:6px 0;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);';
+        d.textContent = 'النسخة: 150';
+        admin.insertBefore(d, admin.firstChild);
+        var paint = function (cn) { try { d.textContent = 'النسخة: 150 • الكاش: ' + cn; } catch (e) {} };
+        try { if (window.caches && caches.keys) caches.keys().then(function (ks) { paint(ks && ks.length ? ks.join('، ') : 'مفيش كاش'); }, function () {}); } catch (e) {}
+      } catch (e) {}
+    };
+    setInterval(addBadge, 3000); addBadge();
+  } catch (e) {}
+})();
+</script>
 </body>
 </html>
