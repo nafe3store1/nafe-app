@@ -45,7 +45,6 @@ try{ if(localStorage.getItem('swCleanup')!=='141'){
   </div>
   <div class="header-actions">
     <div class="shift-pill" style="cursor:pointer;" onclick="openMySales()">📈 مبيعاتي</div><div class="shift-pill" style="cursor:pointer;" onclick="openMyPay()">💰 راتبي</div><div id="owedBell" class="shift-pill" style="display:none;cursor:pointer;" onclick="openOwed()">💸 <span id="owedCnt">0</span></div><div id="reqBell" class="shift-pill" style="display:none;cursor:pointer;" onclick="openReqMatches()">🙋 <span id="reqCnt">0</span></div><div id="smartBell" class="shift-pill admin-only" style="display:none;cursor:pointer;" onclick="openSmartPanel()">🔔 <span id="smartCnt">0</span></div><div id="shiftBadge" class="shift-pill shift-closed" onclick="openShiftModal()">🔴 المحل مقفول</div>
-    <button class="btn btn-sm admin-only" onclick="quickBackup()">💾 نسخة سحابية</button>
     <button class="btn btn-danger btn-sm" onclick="doLogout()">خروج</button>
   </div>
 </header>
@@ -450,7 +449,7 @@ try{ if(localStorage.getItem('swCleanup')!=='141'){
 /* 123: علامة النسخة + اسم الكاش الشغال (في تبويب الأدمن) */
 (function () {
   try {
-    window.NF_BUILD = '154';
+    window.NF_BUILD = '156';
     var addBadge = function () {
       try {
         var admin = document.getElementById('tab-admin');
@@ -458,9 +457,9 @@ try{ if(localStorage.getItem('swCleanup')!=='141'){
         var d = document.createElement('div');
         d.id = 'nfVerBadge';
         d.style.cssText = 'font-size:12px;opacity:.85;padding:6px 8px;margin:6px 0;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);';
-        d.textContent = 'النسخة: 154';
+        d.textContent = 'النسخة: 156';
         admin.insertBefore(d, admin.firstChild);
-        var paint = function (cn) { try { d.textContent = 'النسخة: 154 • الكاش: ' + cn; } catch (e) {} };
+        var paint = function (cn) { try { d.textContent = 'النسخة: 156 • الكاش: ' + cn; } catch (e) {} };
         try { if (window.caches && caches.keys) caches.keys().then(function (ks) { paint(ks && ks.length ? ks.join('، ') : 'مفيش كاش'); }, function () {}); } catch (e) {}
       } catch (e) {}
     };
