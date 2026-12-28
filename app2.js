@@ -256,6 +256,7 @@
     openModal(`👤 ملف العميل: ${c.name}`, `
       <div style="background:var(--bg);padding:10px;border-radius:8px;margin-bottom:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
         <div><b>الهاتف:</b> ${esc(fp)}</div><div><b>النقاط:</b> <span style="color:${c.points < 0 ? 'var(--danger)' : 'var(--gold)'};font-weight:700;">${c.points}</span></div><div><b>إجمالي المشتريات:</b> <span style="color:var(--success);font-weight:700;">${(res.totalSpent + (res.archive || []).reduce((t, x) => t + (x.amount || 0), 0)).toFixed(2)} ج.م</span></div>
+        <div><b>عدد الفواتير:</b> <span style="color:var(--gold);font-weight:700;">${Number(res.invoiceCount || Object.keys(res.invoices || {}).length || 0)}</span></div><div><b>آخر زيارة:</b> ${esc(res.lastVisit || "—")}</div>
         ${(Number(res.debt) > 0) ? `<div style="width:100%;margin-top:6px;color:var(--danger);font-weight:700;">⚠️ عليه: ${Number(res.debt).toFixed(2)} ج على الحساب</div>` : ''}
       </div>
       ${c.notes ? `<div style="background:rgba(245,158,11,.1);padding:8px 10px;border-radius:8px;font-size:12px;margin-bottom:12px;color:var(--gold);">📝 ملاحظات: ${esc(c.notes)}</div>` : ''}
@@ -2868,4 +2869,46 @@
 
   /* تقرير يدوي للاختبار: window.nfErrTest() */
   window.nfErrTest = function () { add('اختبار تنبيه الأخطاء من التطبيق', 'app2.js', '1', '1', ''); };
+  /* ---- سجل العملاء والعملاء المهمين (قسم الإدارة) — قراءة فقط ---- */
+  async function admLoadTopCustomers(sort, force) {
+    const box = $('admTopBox'); if (!box) return;
+    STATE._topSort = (sort === 'cnt' || sort === 'reg' || sort === 'amt') ? sort : (STATE._topSort || 'amt');
+    [['amt', 'admTopAmt'], ['cnt', 'admTopCnt'], ['reg', 'admTopReg']].forEach(function (p) {
+      const b = $(p[1]); if (!b) return; if (STATE._topSort === p[0]) b.classList.add('btn-gold'); else b.classList.remove('btn-gold');
+    });
+    box.innerHTML = '<div style="color:var(--muted);">جاري الحساب من السيرفر...</div>';
+    const r = await runServer('getTopCustomersData', STATE._topSort, 12);
+    if (!r || !r.success) { box.innerHTML = '<div style="color:var(--danger);">' + esc((r && r.message) || 'تعذر الحساب') + '</div>'; return; }
+    if (!r.list || !r.list.length) { box.innerHTML = '<div style="color:var(--muted);">مفيش عملاء بفواتير لسه.</div>'; return; }
+    const when = r.updatedAt ? new Date(r.updatedAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '';
+    box.innerHTML = '<div style="font-size:11px;color:var(--muted);margin-bottom:6px;">' + Number(r.customers || 0) + ' عميل بفواتير · محسوب ' + when + (r.partial ? ' · أعلى 300 عميل' : '') + ' · قراءة فقط</div>' +
+      r.list.map(function (x, i) {
+        return '<div style="display:flex;gap:8px;align-items:center;background:var(--surface-2);padding:8px;border-radius:8px;margin-bottom:6px;cursor:pointer;" onclick="admCustOpen(\'' + jsAttr(x.phone) + '\')">' +
+          '<b style="color:var(--gold);min-width:20px;">' + (i + 1) + '</b>' +
+          '<div style="flex:1;"><div><b>' + esc(x.name) + '</b> · ' + esc(x.phone) + '</div><div style="font-size:11px;color:var(--muted);">' + esc(x.reason) + '</div></div>' +
+          '<div style="text-align:left;font-size:11px;white-space:nowrap;"><div style="color:var(--gold);font-weight:700;">' + x.amount + ' ج</div><div style="color:var(--muted);">' + x.points + ' نقطة</div></div></div>';
+      }).join('');
+  }
+  async function admCustOpen(q) {
+    let v = String(q || ($('admCustQ') || {}).value || '').trim();
+    if (!v) return toast('اكتب رقم أو اسم العميل', true);
+    const dig = v.replace(/[^0-9]/g, '');
+    if (dig.length >= 10) return openCustomer360(formatPhoneClient(dig), '');
+    if (!STATE.customers || !STATE.customers.length) { const r0 = await runServer('getAllCustomers'); if (r0 && r0.success) STATE.customers = r0.customers || []; }
+    const nq = v.toLowerCase();
+    const hit = (STATE.customers || []).filter(function (c) { return String(c.name || '').toLowerCase().indexOf(nq) >= 0 || String(c.phone || '').indexOf(dig) >= 0; });
+    if (!hit.length) return toast('مفيش عميل بالاسم/الرقم ده', true);
+    if (hit.length > 1) return openModal('نتيجة البحث', hit.slice(0, 20).map(function (c) {
+      return '<div style="background:var(--surface-2);padding:8px;border-radius:8px;margin-bottom:6px;cursor:pointer;" onclick="closeModal();admCustOpen(\'' + jsAttr(formatPhoneClient(c.phone)) + '\')"><b>' + esc(c.name) + '</b> · ' + esc(formatPhoneClient(c.phone)) + ' · ' + esc(c.points) + ' نقطة</div>';
+    }).join(''));
+    return openCustomer360(hit[0].phone, hit[0].name);
+  }
+  window.admLoadTopCustomers = admLoadTopCustomers;
+  window.admCustOpen = admCustOpen;
+  /* إصلاح: أزرار ملف العميل بتنادي أسماء من onclick في HTML، فلازم تكون على window */
+  window.closeModal = closeModal;
+  window.openCustomer360 = openCustomer360;
+  window.openProfileInvoicePng = openProfileInvoicePng;
+  window.refundFromProfile = refundFromProfile;
+
 })();

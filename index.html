@@ -388,6 +388,19 @@ try{ if(localStorage.getItem('swCleanup')!=='141'){
     <div class="card"><div class="card-header"><span class="card-title">🎟️ الكوبونات والدعوات</span><div class="flex-gap"><button class="btn btn-sm" onclick="giftOfferMgr()">🎁 عروض الهدايا</button></div></div><div id="cpList" style="padding:10px;"></div></div>
   </section>
   <section id="tab-admin" class="tab-pane">
+    <div class="card" id="admCustCard">
+      <div class="card-header"><span class="card-title">👥 سجل العملاء والعملاء المهمين</span><button class="btn btn-sm" onclick="admLoadTopCustomers(STATE._topSort||'amt',true)">🔄 تحديث</button></div>
+      <div class="flex-gap" style="gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+        <input type="text" id="admCustQ" placeholder="رقم الموبايل أو اسم العميل" style="flex:1;min-width:160px;">
+        <button class="btn btn-gold" onclick="admCustOpen()">📂 افتح السجل</button>
+      </div>
+      <div class="flex-gap" style="gap:6px;margin-bottom:8px;flex-wrap:wrap;">
+        <button class="btn btn-sm" id="admTopAmt" onclick="admLoadTopCustomers('amt')">💰 الأعلى شراءً</button>
+        <button class="btn btn-sm" id="admTopCnt" onclick="admLoadTopCustomers('cnt')">🧾 الأكتر فواتير</button>
+        <button class="btn btn-sm" id="admTopReg" onclick="admLoadTopCustomers('reg')">📅 الأكثر انتظامًا</button>
+      </div>
+      <div id="admTopBox" style="font-size:13px;color:var(--muted);">دوس على أي تبويب فوق لعرض العملاء المهمين.</div>
+    </div>
     <div class="card"><div class="card-header"><span class="card-title">🔗 اختصارات المواقع والتطبيقات الخارجية</span><button class="btn btn-sm btn-gold" onclick="openExternalLinkModal()">+ إضافة موقع / تطبيق</button></div><div id="externalLinksContainer"></div></div>
     <div class="grid-2">
       <div class="card">
@@ -457,9 +470,9 @@ try{ if(localStorage.getItem('swCleanup')!=='141'){
         var d = document.createElement('div');
         d.id = 'nfVerBadge';
         d.style.cssText = 'font-size:12px;opacity:.85;padding:6px 8px;margin:6px 0;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);';
-        d.textContent = 'النسخة: 156';
+        d.textContent = 'النسخة: 160';
         admin.insertBefore(d, admin.firstChild);
-        var paint = function (cn) { try { d.textContent = 'النسخة: 156 • الكاش: ' + cn; } catch (e) {} };
+        var paint = function (cn) { try { d.textContent = 'النسخة: 160 • الكاش: ' + cn; } catch (e) {} };
         try { if (window.caches && caches.keys) caches.keys().then(function (ks) { paint(ks && ks.length ? ks.join('، ') : 'مفيش كاش'); }, function () {}); } catch (e) {}
       } catch (e) {}
     };
