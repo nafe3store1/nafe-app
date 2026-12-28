@@ -136,7 +136,7 @@
     try { if ((STATE.products || []).length) { renderInventoryTable(); renderPosProducts(); } } catch (e) {}
     $('loginScreen').style.display = 'none';
     applyBrandingToUI(STATE.settings);
-    $('hdrUserInfo').innerText = `${STATE.user} (${STATE.isMaster ? 'مدير' : 'كاشير'})`;
+    $('hdrUserInfo').innerText = `${STATE.user || 'مستخدم'} (${STATE.isMaster ? 'مدير' : 'كاشير'})`;
     document.querySelectorAll('.admin-only').forEach(el => { el.style.display = STATE.isMaster ? '' : 'none'; });
     setTimeout(applyMyPerms, 300);
     setTimeout(loadOwed, 3000); setTimeout(loadTopBar, 1500); if (!STATE.tbTimer) { STATE.tbTimer = setInterval(loadTopBar, 120000); setInterval(tbTick, 6000); } if (!STATE.owedTimer) STATE.owedTimer = setInterval(loadOwed, 120000);
@@ -148,6 +148,7 @@
       if (!b || !b.success || !b.products || !b.sales) return slow();
       return Promise.all([loadProducts(b.products, b.hist), loadSalesData(false, b.sales)]).then(() => Promise.all([loadCustomers(b.customers), loadCashDashboard(b.cash), b.suppliers ? loadSuppliers(b.suppliers) : 0]).catch(() => {}));
     }).catch(() => slow());
+    try { setTimeout(function () { ibReserve_(); }, 1500); } catch (e) {}
   }
 
   function doLogout() {
@@ -548,8 +549,12 @@
     const opId = 'OP' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), sold = warrantyApply_(JSON.parse(JSON.stringify(STATE.cart))), coupon = STATE.cart.some(x => x.isGift && !x.giftOffer) ? '' : (STATE.couponUsed || '');
     let tot = 0; sold.forEach(x => { const p = Number(x.price) || 0; tot += (p - Math.min(p, Math.max(0, Number(x.discount) || 0))) * Math.max(1, parseInt(x.qty, 10) || 1); });
     const oaId_ = STATE.oaPay || '';
-    try { rcptOpenInstant_(opId, sold, tot, { name: name, ph: ph, paid: paid, isG: isG }); } catch (e) {}
-    sqAdd('processSalesInvoice', [ph, sold, pts, name, notes, STATE.user, isG, notes, paid, opId].concat(oaId_ ? [oaId_] : []), (oaId_ ? 'دفع حساب ' : 'فاتورة ') + '' + tot.toFixed(2) + ' ج' + (name ? ' - ' + name : ''), { gift: !!($('posGift') && $('posGift').checked && $('posGiftRow').style.display !== 'none'), giftPct: ($('posGiftPct') && $('posGiftPct').value) || '', giftOpen: !!($('posGiftOpen') && $('posGiftOpen').checked), sold: sold, coupon: coupon, ph: ph, isG: isG, opId: opId, name: name, wasNew: !!(STATE.custHint && STATE.custHint.firstTime && !isG) });
+    /* رقم الفاتورة: من البلوك المحجوز فورًا — مفيش انتظار للسيرفر */
+    const preInv_ = ibTake_() || ((typeof CS !== 'undefined' && /^INV-\d{6}-\d{6}$/.test(String(CS.inv || ''))) ? String(CS.inv) : '');
+    if (!preInv_ && typeof navigator !== 'undefined' && navigator.onLine === false) { return toast('الترقيم خلص وأنت أوفلاين — وصّل النت لحظة واحدة وهيكمل. السلة زي ما هي.', true); }
+    STATE.pendingInv = preInv_;
+    try { rcptOpenInstant_(opId, sold, tot, { name: name, ph: ph, paid: paid, isG: isG, inv: preInv_ }); } catch (e) {}
+    sqAdd('processSalesInvoice', [ph, sold, pts, name, notes, STATE.user, isG, notes, paid, opId, (oaId_ || ''), (preInv_ || '')], (oaId_ ? 'دفع حساب ' : 'فاتورة ') + '' + tot.toFixed(2) + ' ج' + (name ? ' - ' + name : ''), { gift: !!($('posGift') && $('posGift').checked && $('posGiftRow').style.display !== 'none'), giftPct: ($('posGiftPct') && $('posGiftPct').value) || '', giftOpen: !!($('posGiftOpen') && $('posGiftOpen').checked), sold: sold, coupon: coupon, ph: ph, isG: isG, opId: opId, name: name, wasNew: !!(STATE.custHint && STATE.custHint.firstTime && !isG) });
     { const cn_ = ($('posCustNote').value || '').trim(); if (cn_ && !isG && ph) { runServerQuiet('addCustNoteData', ph, name, cn_, STATE.password); $('posCustNote').value = ''; if ($('posCustNotes')) $('posCustNotes').innerHTML = ''; } }
     clearCart(true); STATE._exFrom = ''; $('posNotes').value = ''; $('posRedeemPts').value = '0'; $('posAmountPaid').value = '';
   }
@@ -681,6 +686,56 @@
   function csDev_() { if (CS.dev) return CS.dev; try { CS.dev = localStorage.getItem('nafe_cs_dev') || ''; if (!CS.dev) { CS.dev = 'd' + Math.random().toString(36).slice(2, 9); localStorage.setItem('nafe_cs_dev', CS.dev); } } catch (e) { CS.dev = 'd0'; } return CS.dev; }
   function csAcc_() { return (STATE.user && String(STATE.user).trim()) || ''; }
   function csLs_() { return 'nafe_cs_' + csAcc_(); }
+
+  /* ==== بلوك أرقام الفواتير: الرقم يطلع لحظة الضغط، قبل أي رد من السيرفر ====
+     بنحجز ٢٠ رقم مقدمًا من السيرفر ونخزنهم هنا. عند الضغط بناخد التالي فورًا.
+     لو البلوك خلص وإحنا أوفلاين: البيع بيقف برسالة واضحة — مفيش رقم مؤقت ولا تكرار. */
+  const IB_KEY = 'nafe_invblk_v1';
+  function ibLoad_() { try { return JSON.parse(localStorage.getItem(IB_KEY) || 'null') || null; } catch (e) { return null; } }
+  function ibSave_(b) { try { if (b) localStorage.setItem(IB_KEY, JSON.stringify(b)); else localStorage.removeItem(IB_KEY); } catch (e) {} }
+  function ibToday_() { const d = new Date(), p = n => String(n).padStart(2, '0'); return String(d.getFullYear()).slice(2) + p(d.getMonth() + 1) + p(d.getDate()); }
+  function ibFmt_(b, ord) { return 'INV-' + b.day + '-' + b.u + String(ord).padStart(4, '0'); }
+  function ibLeft_(b) { return b ? Math.max(0, b.to - b.next + 1) : 0; }
+  function ibOk_(b) { return !!(b && b.day === ibToday_() && b.next <= b.to); }
+  function ibPeek_() { const b = ibLoad_(); return ibOk_(b) ? ibFmt_(b, b.next) : ''; }
+  let _ibBusy = false;
+  function ibReserve_() {
+    if (_ibBusy) return;
+    if (ibOk_(ibLoad_())) return;
+    _ibBusy = true;
+    try {
+      runServerQuiet('invBlockReserve', 20, csDev_()).then(function (r) {
+        _ibBusy = false;
+        if (!r || !r.success || !r.from) return;
+        if (ibOk_(ibLoad_())) { try { runServerQuiet('invBlockRelease', r.id); } catch (e) {} return; }
+        ibSave_({ id: r.id, day: r.day, u: r.u, from: r.from, to: r.to, next: r.from });
+      }).catch(function () { _ibBusy = false; });
+    } catch (e) { _ibBusy = false; }
+  }
+  function ibTake_() {
+    const b = ibLoad_();
+    if (!ibOk_(b)) {
+      if (b && b.day !== ibToday_()) { try { runServerQuiet('invBlockRelease', b.id); } catch (e) {} ibSave_(null); }
+      ibReserve_();
+      return '';
+    }
+    const id = ibFmt_(b, b.next);
+    b.next += 1;
+    ibSave_(b);
+    if (b.next > b.to) { try { runServerQuiet('invBlockConsume', b.id, b.to); } catch (e) {} ibReserve_(); }
+    else if (ibLeft_(b) <= 4) ibReserve_();
+    return id;
+  }
+  /* رجوع الشبكة: نحجز بلوك جديد فورًا. وكمان محاولة كل دقيقة لو لسه فاضي */
+  try { window.addEventListener('online', function () { _ibBusy = false; try { ibReserve_(); } catch (e) {} }); } catch (e) {}
+  try { setInterval(function () { try { if (!ibOk_(ibLoad_()) && (typeof navigator === 'undefined' || navigator.onLine !== false)) ibReserve_(); } catch (e) {} }, 60000); } catch (e) {}
+  function ibGiveBack_(id) {
+    const b = ibLoad_();
+    if (!ibOk_(b) || !id) return;
+    if (ibFmt_(b, b.next - 1) !== id) return;
+    b.next -= 1; ibSave_(b);
+  }
+
   function csLoad_() { CS.v = 0; CS.gen = 0; CS.inv = ''; CS.syncHash = ''; try { const o = JSON.parse(localStorage.getItem(csLs_()) || 'null'); CS.v = (o && Number(o.v)) || 0; CS.gen = (o && Number(o.gen)) || 0; CS.inv = (o && String(o.inv || '')) || ''; CS.n = (o && Number(o.n)) || 0; CS.syncHash = (o && String(o.syncHash || '')) || ''; } catch (e) {} }
   function csSave_() { try { localStorage.setItem(csLs_(), JSON.stringify({ v: CS.v, gen: CS.gen, inv: CS.inv, n: CS.n, syncHash: CS.syncHash || '' })); } catch (e) {} }
   function csDay_() { try { return new Date().toLocaleDateString('en-CA'); } catch (e) { return ''; } }
@@ -984,6 +1039,8 @@
     if (!cur || !cur._opId) return toast('مفيش فاتورة معلقة', true);
     const k = sqIndex_(cur._opId);
     if (k < 0) return toast('الفاتورة مش في قائمة الانتظار', true);
+    try { ibGiveBack_(String(cur.invoiceId || '')); } catch (e) {}
+    try { STATE.pendingInv = ''; } catch (e) {}
     sqDrop(k);
   }
   function sqAdd(fn, args, label, meta) { if (meta && meta.opId && SQ.items.some(x => x && x.id === meta.opId && x.st !== 'done')) { toast('الفاتورة دي في قائمة الانتظار بالفعل', true); return; } SQ.items.push({ id: meta.opId, fn: fn, args: args, label: label, st: 'queued', msg: '', tries: 0, meta: meta, ts: Date.now() }); sqStock_(SQ.items[SQ.items.length - 1]); try { renderPosProducts(); } catch (e) {} sqSave(); sqRender(); if (sqOffline_()) toast('📴 اتحفظت الفاتورة على الجهاز وهتتبعت لما النت يرجع'); sqPump(); }
@@ -1277,7 +1334,7 @@
     let gross = 0;
     items.forEach(x => { const pr = Number(x.price) || 0; gross += pr * Math.max(1, parseInt(x.qty, 10) || 1); });
     const prov = {
-      _pending: true, _opId: opId, invoiceId: '…',
+      _pending: true, _opId: opId, invoiceId: (String(o && o.inv || '').trim() || '…'), _provTime: true,
       dateFormatted: now_.getFullYear() + '-' + pad(now_.getMonth() + 1) + '-' + pad(now_.getDate()),
       timeFormatted: pad(now_.getHours()) + ':' + pad(now_.getMinutes()),
       customerName: String(o.name || '').trim() || 'عميل نقدي', customerPhone: o.ph || '-',
@@ -1293,10 +1350,47 @@
     if (!el) return;
     el.innerHTML = html; el.style.color = color; el.style.background = bg;
   }
+  /* ==== وقت الفاتورة من السيرفر: ساعة التليفون الغلط ما تختمش الإيصال ==== */
+  function srvHHMM_(t) { const m = String(t || '').match(/(\d{1,2}):(\d{2})/); return m ? ((+m[1]) * 60 + (+m[2])) : null; }
+  function clockSkewNote_(serverHHMM) {
+    try {
+      const s = srvHHMM_(serverHHMM); if (s === null) return;
+      const d = new Date(), dev = d.getHours() * 60 + d.getMinutes();
+      let diff = s - dev; if (diff > 720) diff -= 1440; if (diff < -720) diff += 1440;
+      if (Math.abs(diff) < 3) return;
+      const day = new Date().toISOString().slice(0, 10);
+      try { if (localStorage.getItem('nf_clock_warn') === day) return; localStorage.setItem('nf_clock_warn', day); } catch (e) {}
+      const mins = Math.abs(diff), hh = Math.floor(mins / 60), mm = mins % 60;
+      const word = diff > 0 ? 'متأخرة' : 'متقدمة';
+      const hw = hh === 0 ? '' : (hh === 1 ? 'ساعة' : (hh === 2 ? 'ساعتين' : (hh <= 10 ? hh + ' ساعات' : hh + ' ساعة')));
+      const mw = mm === 1 ? 'دقيقة' : (mm === 2 ? 'دقيقتين' : (mm <= 10 ? mm + ' دقايق' : mm + ' دقيقة'));
+      const amount = hh ? (hw + (mm ? ' و' + mw : '')) : mw;
+      toast('⏰ ساعة التليفون ' + word + ' ' + amount + ' عن السيرفر — من الإعدادات خلي التاريخ والوقت «تلقائي». الفواتير بتتسجل بوقت السيرفر.', true);
+    } catch (e) {}
+  }
+  function rcptServerTime_(cur, id) {
+    try {
+      if (!cur || !id || id === '…') return;
+      runServerQuiet('getInvoiceImageData', id, STATE.password).then(function (d) {
+        try {
+          if (!d || !d.success) return;
+          if (d.timeFormatted) clockSkewNote_(d.timeFormatted);
+          if (!d.dateFormatted && !d.timeFormatted) return;
+          if (d.dateFormatted) cur.dateFormatted = d.dateFormatted;
+          if (d.timeFormatted) cur.timeFormatted = d.timeFormatted;
+          cur._provTime = false;
+          if (STATE.currentReceiptData !== cur || cur._pending) return;
+          try { renderReceiptCanvas(); } catch (e) {}
+          try { rcptTextFill_(); } catch (e) {}
+        } catch (e) {}
+      }).catch(function () {});
+    } catch (e) {}
+  }
   function rcptConfirm_(res, items) {
     const cur = STATE.currentReceiptData; if (!cur) return;
     const op = cur._opId;
     Object.assign(cur, res, { _pending: false, _opId: op });
+    try { rcptServerTime_(cur, res.invoiceId); } catch (e) {}
     if (items && items.length) STATE.currentReceiptItems = items;
     const t = document.getElementById('modalTitle'); if (t) t.innerText = '🧾 إيصال حراري PNG (' + rcptTxt_(res.invoiceId, '-') + ')';
     rcptStatus_('✅ <b>الفاتورة اتحفظت</b> — رقم ' + esc(rcptTxt_(res.invoiceId, '-')), '#047857', 'rgba(4,120,87,.12)');
@@ -1332,7 +1426,7 @@
     STATE.currentReceiptData = inv; STATE.currentReceiptItems = items;
     const defNote = inv.receiptComment || STATE.settings.niceComment || 'نورت نافع ستور 😊.. يومك سعيد وبانتظار زيارتك دائماً!';
     openModal(`🧾 إيصال حراري PNG (${inv._pending ? 'جارٍ الحفظ…' : rcptTxt_(inv.invoiceId, '-')})`, `
-      <div id="rcptStatus" style="font-size:13px;padding:8px 10px;border-radius:8px;margin-bottom:10px;${inv._pending ? 'background:rgba(217,119,6,.12);color:#b45309;' : 'background:rgba(4,120,87,.12);color:#047857;'}">${inv._pending ? '⏳ <b>الفاتورة على الشاشة</b> — بتتحفظ في الخلفية، تقدر تشاركها أو تنسخها من دلوقتي' : '✅ <b>الفاتورة اتحفظت</b> — رقم ' + esc(rcptTxt_(inv.invoiceId, '-'))}</div>
+      <div id="rcptStatus" style="font-size:13px;padding:8px 10px;border-radius:8px;margin-bottom:10px;${inv._pending ? 'background:rgba(217,119,6,.12);color:#b45309;' : 'background:rgba(4,120,87,.12);color:#047857;'}">${inv._pending ? '⏳ <b>الفاتورة على الشاشة</b> — بتتحفظ في الخلفية، تقدر تشاركها أو تنسخها من دلوقتي' + (inv._provTime ? ' · <span style="opacity:.8">الوقت مبدئي وهيتصحح بوقت السيرفر لما تتحفظ</span>' : '') : '✅ <b>الفاتورة اتحفظت</b> — رقم ' + esc(rcptTxt_(inv.invoiceId, '-'))}</div>
       <div class="form-row"><label>الملاحظة اللطيفة أسفل الإيصال (تتحدث في الصورة فوراً)</label><div class="flex-gap"><input type="text" id="rcptCustomNiceNote" value="${esc(defNote)}" oninput="renderReceiptCanvas()"><button class="btn btn-sm btn-primary" onclick="saveReceiptNiceNoteToSheet()">حفظ بالشيت</button></div></div>
       <div style="text-align:center;background:#1e293b;padding:12px;border-radius:10px;margin-bottom:10px;overflow-x:auto;"><img id="rcptPreviewImg" style="max-width:100%;width:350px;border-radius:6px;box-shadow:0 8px 20px rgba(0,0,0,.5);" alt="إيصال المتجر"></div>
       <div class="flex-gap" style="margin-bottom:12px;"><button class="btn btn-primary" style="flex:1;padding:11px;" onclick="downloadReceiptPng()">💾 حفظ</button><button class="btn btn-success" style="flex:1;padding:11px;" onclick="shareInvoiceImage()">📤 مشاركة الصورة</button></div>${inv._pending ? '<div class="flex-gap" style="margin-bottom:10px;"><button class="btn btn-danger" style="flex:1;padding:11px;" onclick="rcptCancelPending_()">✕ إلغاء الفاتورة</button></div>' : ''}

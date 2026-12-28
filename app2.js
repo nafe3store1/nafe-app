@@ -2650,7 +2650,25 @@
       + (d.ipNote ? '<div style="font-size:11px;opacity:.6;margin-top:6px;">' + esc(d.ipNote) + '</div>' : '');
   }
   function chip(label, v, color) {
-    return '<div style="background:var(--surface-2);border-radius:8px;padding:6px 10px;font-size:13px;">' + label + ': <b style="color:' + color + ';">' + (v || 0) + '</b></div>';
+    /* 151: السيرفر بيرجّع مصفوفة أوبجكتس [{name:...}] — زمان كانت بتطبع [object Object] */
+    var count = 0, names = [];
+    if (Array.isArray(v)) {
+      count = v.length;
+      names = v.map(function (x) { return (x && (x.name || x.n)) ? String(x.name || x.n) : (typeof x === 'string' ? x : ''); }).filter(function (s) { return !!s; });
+    } else if (v && typeof v === 'object') {
+      count = 1; if (v.name) names = [String(v.name)];
+    } else {
+      count = Number(v) || 0;
+    }
+    var sub = '';
+    if (names.length) {
+      var shown = names.slice(0, 5).join('، ') + (names.length > 5 ? ' +' + (names.length - 5) : '');
+      sub = '<div style="font-size:11px;opacity:.75;margin-top:2px;">' + esc(shown) + '</div>';
+    } else if (!count) {
+      sub = '<div style="font-size:11px;opacity:.55;margin-top:2px;">مفيش</div>';
+    }
+    return '<div style="background:var(--surface-2);border-radius:8px;padding:6px 10px;font-size:13px;">'
+      + label + ': <b style="color:' + color + ';">' + count + '</b>' + sub + '</div>';
   }
 
   function adminMonth(d) {
@@ -3780,4 +3798,75 @@
       clearInterval(t);
     }
   }, 700);
+})();
+
+/* ===== نافع ١٢ — تنبيه تلقائي على تليجرام لأي خطأ في التطبيق (بيتلمّ في بناء ١٥١) =====
+   إضافة فقط: أي خطأ JS في الواجهة بيتبعت للسيرفر (appErrorReport) اللي بيحوّله تليجرام،
+   ومعاه اسم الملف ورقم السطر والرسالة ورقم البناء والمستخدم. مفيش أي كتابة على الشيت. */
+(function () {
+  'use strict';
+  if (window.__nfErrRep) return; window.__nfErrRep = 1;
+
+  var BUF = [], LAST = {}, SENT = 0, WINDOW_AT = Date.now();
+
+  function api(name) {
+    var a = [].slice.call(arguments, 1);
+    return new Promise(function (res) {
+      var done = false, t = setTimeout(function () { if (!done) { done = true; res({ __err: 'timeout' }); } }, 8000);
+      function fin(v) { if (done) return; done = true; clearTimeout(t); res(v); }
+      try {
+        if (typeof runServerQuiet !== 'function') return fin({ __err: 'no-runner' });
+        var pr = runServerQuiet.apply(null, [name].concat(a));
+        if (pr && typeof pr.then === 'function') pr.then(fin, function () { fin({ __err: 'fail' }); });
+        else fin(pr);
+      } catch (e) { fin({ __err: 'throw' }); }
+    });
+  }
+
+  function user() { try { return STATE.user || ''; } catch (e) { return ''; } }
+  function build() { return String(window.NF_BUILD || ''); }
+
+  function send(item) {
+    /* حد أقصى ٥ أخطاء في الدقيقة، ونفس الخطأ مرة كل ٥ دقايق */
+    var now = Date.now();
+    if (now - WINDOW_AT > 60000) { WINDOW_AT = now; SENT = 0; }
+    if (SENT >= 5) return;
+    var k = item.msg + '|' + item.file + '|' + item.line;
+    if (LAST[k] && now - LAST[k] < 300000) return;
+    LAST[k] = now; SENT++;
+    try {
+      api('appErrorReport', {
+        msg: item.msg, file: item.file, line: item.line, col: item.col,
+        stack: item.stack, build: build(), user: user(), page: (location.hash || location.pathname || '')
+      }, (function () { try { return STATE.password || ''; } catch (e) { return ''; } })());
+    } catch (e) {}
+  }
+
+  function add(msg, file, line, col, stack) {
+    try {
+      var m = String(msg || '').slice(0, 300);
+      if (!m) return;
+      /* أخطاء الشبكة/السكربتات الخارجية مش مفيدة — بنسيبها */
+      if (/Script error\.?$/i.test(m)) return;
+      if (/Failed to fetch|NetworkError|Load failed|net::ERR/i.test(m)) return;
+      send({ msg: m, file: String(file || '').replace(/^.*\//, ''), line: line || '', col: col || '', stack: String(stack || '').slice(0, 600) });
+    } catch (e) {}
+  }
+
+  window.addEventListener('error', function (e) {
+    try {
+      if (e && e.target && e.target.tagName && e.target.tagName !== 'SCRIPT' && !e.message) return; /* فشل تحميل صورة/سكربت */
+      add(e && e.message, e && e.filename, e && e.lineno, e && e.colno, e && e.error && e.error.stack);
+    } catch (x) {}
+  }, true);
+
+  window.addEventListener('unhandledrejection', function (e) {
+    try {
+      var r = e && e.reason;
+      add((r && (r.message || r)) || 'Unhandled promise rejection', '', '', '', (r && r.stack) || '');
+    } catch (x) {}
+  });
+
+  /* تقرير يدوي للاختبار: window.nfErrTest() */
+  window.nfErrTest = function () { add('اختبار تنبيه الأخطاء من التطبيق', 'app2.js', '1', '1', ''); };
 })();

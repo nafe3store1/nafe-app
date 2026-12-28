@@ -555,7 +555,7 @@ try{ if(localStorage.getItem('swCleanup')!=='141'){
 /* 123: علامة النسخة + اسم الكاش الشغال (في تبويب الأدمن) */
 (function () {
   try {
-    window.NF_BUILD = '150';
+    window.NF_BUILD = '151';
     var addBadge = function () {
       try {
         var admin = document.getElementById('tab-admin');
@@ -563,9 +563,9 @@ try{ if(localStorage.getItem('swCleanup')!=='141'){
         var d = document.createElement('div');
         d.id = 'nfVerBadge';
         d.style.cssText = 'font-size:12px;opacity:.85;padding:6px 8px;margin:6px 0;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);';
-        d.textContent = 'النسخة: 150';
+        d.textContent = 'النسخة: 151';
         admin.insertBefore(d, admin.firstChild);
-        var paint = function (cn) { try { d.textContent = 'النسخة: 150 • الكاش: ' + cn; } catch (e) {} };
+        var paint = function (cn) { try { d.textContent = 'النسخة: 151 • الكاش: ' + cn; } catch (e) {} };
         try { if (window.caches && caches.keys) caches.keys().then(function (ks) { paint(ks && ks.length ? ks.join('، ') : 'مفيش كاش'); }, function () {}); } catch (e) {}
       } catch (e) {}
     };
