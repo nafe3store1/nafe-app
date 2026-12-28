@@ -550,7 +550,7 @@
     let tot = 0; sold.forEach(x => { const p = Number(x.price) || 0; tot += (p - Math.min(p, Math.max(0, Number(x.discount) || 0))) * Math.max(1, parseInt(x.qty, 10) || 1); });
     const oaId_ = STATE.oaPay || '';
     /* رقم الفاتورة: من البلوك المحجوز فورًا — مفيش انتظار للسيرفر */
-    const preInv_ = ibTake_() || ((typeof CS !== 'undefined' && /^INV-\d{6}-\d{6}$/.test(String(CS.inv || ''))) ? String(CS.inv) : '');
+    const preInv_ = ibTake_() || ((typeof CS !== 'undefined' && /^INV-(?:\d{6}-\d{6}|[0-9]{2}[A-Z][0-9]{2}[A-Z][0-9]{2}[A-Z][0-9])$/.test(String(CS.inv || ''))) ? String(CS.inv) : '');
     if (!preInv_ && typeof navigator !== 'undefined' && navigator.onLine === false) { return toast('الترقيم خلص وأنت أوفلاين — وصّل النت لحظة واحدة وهيكمل. السلة زي ما هي.', true); }
     STATE.pendingInv = preInv_;
     try { rcptOpenInstant_(opId, sold, tot, { name: name, ph: ph, paid: paid, isG: isG, inv: preInv_ }); } catch (e) {}
@@ -694,10 +694,10 @@
   function ibLoad_() { try { return JSON.parse(localStorage.getItem(IB_KEY) || 'null') || null; } catch (e) { return null; } }
   function ibSave_(b) { try { if (b) localStorage.setItem(IB_KEY, JSON.stringify(b)); else localStorage.removeItem(IB_KEY); } catch (e) {} }
   function ibToday_() { const d = new Date(), p = n => String(n).padStart(2, '0'); return String(d.getFullYear()).slice(2) + p(d.getMonth() + 1) + p(d.getDate()); }
-  function ibFmt_(b, ord) { return 'INV-' + b.day + '-' + b.u + String(ord).padStart(4, '0'); }
-  function ibLeft_(b) { return b ? Math.max(0, b.to - b.next + 1) : 0; }
-  function ibOk_(b) { return !!(b && b.day === ibToday_() && b.next <= b.to); }
-  function ibPeek_() { const b = ibLoad_(); return ibOk_(b) ? ibFmt_(b, b.next) : ''; }
+  function ibCodes_(b) { return (b && Array.isArray(b.codes)) ? b.codes : []; }
+  function ibLeft_(b) { return b ? Math.max(0, ibCodes_(b).length - (Number(b.next) || 0)) : 0; }
+  function ibOk_(b) { return !!(b && b.day === ibToday_() && Array.isArray(b.codes) && ibCodes_(b).length > (Number(b.next) || 0)); }
+  function ibPeek_() { const b = ibLoad_(); return ibOk_(b) ? String(b.codes[b.next] || '') : ''; }
   let _ibBusy = false;
   function ibReserve_() {
     if (_ibBusy) return;
@@ -706,9 +706,9 @@
     try {
       runServerQuiet('invBlockReserve', 20, csDev_()).then(function (r) {
         _ibBusy = false;
-        if (!r || !r.success || !r.from) return;
+        if (!r || !r.success || !(r.codes && r.codes.length)) return;
         if (ibOk_(ibLoad_())) { try { runServerQuiet('invBlockRelease', r.id); } catch (e) {} return; }
-        ibSave_({ id: r.id, day: r.day, u: r.u, from: r.from, to: r.to, next: r.from });
+        ibSave_({ id: r.id, day: r.day, u: r.u, codes: r.codes, next: 0 });
       }).catch(function () { _ibBusy = false; });
     } catch (e) { _ibBusy = false; }
   }
@@ -719,10 +719,10 @@
       ibReserve_();
       return '';
     }
-    const id = ibFmt_(b, b.next);
-    b.next += 1;
+    const id = String(b.codes[b.next] || '');
+    b.next = (Number(b.next) || 0) + 1;
     ibSave_(b);
-    if (b.next > b.to) { try { runServerQuiet('invBlockConsume', b.id, b.to); } catch (e) {} ibReserve_(); }
+    if (b.next >= ibCodes_(b).length) { try { runServerQuiet('invBlockConsume', b.id, ibCodes_(b).length); } catch (e) {} ibReserve_(); }
     else if (ibLeft_(b) <= 4) ibReserve_();
     return id;
   }
@@ -732,8 +732,9 @@
   function ibGiveBack_(id) {
     const b = ibLoad_();
     if (!ibOk_(b) || !id) return;
-    if (ibFmt_(b, b.next - 1) !== id) return;
-    b.next -= 1; ibSave_(b);
+    const i = (Number(b.next) || 0) - 1;
+    if (i < 0 || String(b.codes[i] || '') !== String(id)) return;
+    b.next = i; ibSave_(b);
   }
 
   function csLoad_() { CS.v = 0; CS.gen = 0; CS.inv = ''; CS.syncHash = ''; try { const o = JSON.parse(localStorage.getItem(csLs_()) || 'null'); CS.v = (o && Number(o.v)) || 0; CS.gen = (o && Number(o.gen)) || 0; CS.inv = (o && String(o.inv || '')) || ''; CS.n = (o && Number(o.n)) || 0; CS.syncHash = (o && String(o.syncHash || '')) || ''; } catch (e) {} }

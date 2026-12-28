@@ -1,5 +1,5 @@
-var C = 'nafe-android-shell-v71b';
-var FILES = ['index.html','app1.js','app2.js','config.js','shim.js','manifest.webmanifest','pos-scan.js','receipt-lines-safe.js','pos-scan-worker.js','zxing.min.js'];
+var C = 'nafe-android-shell-v76';
+var FILES = ['index.html','app1.js','app2.js','config.js','shim.js','manifest.webmanifest','pos-scan.js','receipt-lines-safe.js','pos-scan-worker.js','zxing.min.js','css/base.css','js/sections/attendance.js','js/sections/attendance.fallback.js','js/manifest.json','js/loader.js'];
 var CDN = ['https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js','https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'];
 
 self.addEventListener('install', function (e) {
@@ -52,5 +52,10 @@ self.addEventListener('fetch', function (e) {
   if (!same && !cdn) return;
   if (r.mode === 'navigate') { e.respondWith(networkFirst(r, 'index.html')); return; }
   if (cdn) { e.respondWith(fromCache(r).then(function (c) { return c || fetch(r).then(function (x) { var y = x.clone(); caches.open(C).then(function (k) { k.put(r, y); }); return x; }); })); return; }
-  e.respondWith(cacheFirst(r, u.pathname.split('/').pop()));
+  /* 154: الكاش لملفاتنا اللي في FILES بس — أي مسار تاني (زي ملفات تحديث الوحدات) يروح للشبكة.
+     قبل كده المفتاح كان اسم الملف بس، فأي modules.json من أي مسار كان بياخد نسخة التطبيق. */
+  var sc = '/'; try { sc = new URL(self.registration.scope).pathname; } catch (err) {}
+  var rel = (u.pathname.indexOf(sc) === 0) ? u.pathname.slice(sc.length) : '';
+  if (FILES.indexOf(rel) < 0) return;
+  e.respondWith(cacheFirst(r, rel));
 });
