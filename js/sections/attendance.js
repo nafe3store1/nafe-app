@@ -317,6 +317,7 @@
         if (!front && !back) { try { api('attNoPhotoData', EMP, r.id); } catch (e) {} }
         if (noteTxt_) { try { await api('attPunchNoteData', EMP, r.id, noteTxt_); } catch (e) {} }
       }
+      try { if (r.pending) { var _d = new Date(); var _k = 'nf_attpend_' + _d.getFullYear() + '-' + ('0' + (_d.getMonth() + 1)).slice(-2) + '-' + ('0' + _d.getDate()).slice(-2); localStorage.setItem(_k, String(Date.now())); } } catch (_e) {}
       var extra = ''; /* 150: مفيش أي كلام عن الصور */
       attEmpScreen('<span style="color:' + (r.pending ? 'var(--gold)' : 'var(--success)') + ';">' + esc(r.msg || 'تم') + '</span>' + extra);
     } catch (e) {

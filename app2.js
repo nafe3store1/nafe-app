@@ -962,6 +962,42 @@
   async function empAbsFromAtt() { const n = $('empAEmp').value; if (!n) return toast('اختار الموظف', true); const r = await runServer('getAttendanceSummaryData', n, '', STATE.password); if (srvFail_(r, 'خطأ')) return; $('empADays').value = r.absent; empAbsPreview(); toast('غياب محسوب من الحضور: ' + r.absent + ' يوم (حضور مؤكد ' + r.present + ' من ' + r.expectedDays + ')'); }
   async function openTrash() { showLoader('جاري التحميل...'); const r = await runServer('listTrashData', STATE.password); hideLoader(); if (srvFail_(r, 'خطأ')) return; STATE.trash = r.list; openModal('🗑️ المحذوفات (' + r.list.length + ')', '<div style="font-size:12px;opacity:.8;margin-bottom:6px;">أي صنف أو عميل بيتحذف بيتحفظ هنا ويتسترجع بضغطة.</div>' + (r.list.map((x, k) => `<div style="border-bottom:1px solid var(--border);padding:6px 0;font-size:13px;">${esc(x.type)} · <b>${esc(x.name)}</b> · <small>${esc(x.t)}</small> <button class="btn btn-sm btn-gold" onclick="restoreTrash(${k})">استرجاع</button></div>`).join('') || 'السلة فاضية')); }
   async function restoreTrash(k) { const x = (STATE.trash || [])[k]; if (!x) return; closeModal(); bgSave('الاسترجاع', 'restoreTrashData', [x.id], { ok: () => { loadProducts(); loadCustomers(); } }); }
+  /* 166: شاشة «السجل» كاملة من القائمة — قبل كده مكانها كان جوه «اقتراحات النظام» بس */
+  window.nfAdminLogScreen = async function () {
+    try { var n = document.getElementById('mainNav'); if (n) n.classList.remove('open'); } catch (e) {}
+    if (typeof nfScreenOpen !== 'function') return;
+    nfScreenOpen('adminlog', '📜 سجل الإدارة', '<div id="nfLogBody" style="padding:12px;font-size:13px;">⏳ جاري تحميل السجل...</div>');
+    var body = document.getElementById('nfLogBody');
+    try {
+      var r = await runServer('getAdminLog', STATE.password);
+      if (!r || r.success === false) {
+        body.innerHTML = '<div style="color:var(--danger);line-height:1.8;">تعذر تحميل السجل: ' + esc((r && (r.message || r.__err)) || 'مفيش رد من السيرفر') + '</div>'
+          + '<button class="btn w-100" style="margin-top:10px;" onclick="nfAdminLogScreen()">🔄 جرّب تاني</button>';
+        return;
+      }
+      var rows = Array.isArray(r.rows) ? r.rows : (Array.isArray(r.list) ? r.list : []);
+      var head = '<div style="background:var(--surface-2);border-radius:8px;padding:10px;margin-bottom:10px;line-height:1.9;">'
+        + 'عدد العمليات: <b>' + esc(String(r.total != null ? r.total : rows.length)) + '</b><br>'
+        + (r.ok ? '<span style="color:var(--success);">✅ السجل سليم ومتسلسل (بصمة لكل سطر)</span>' : '<span style="color:var(--danger);">⚠️ تم العبث بالسجل عند السطر ' + esc(String(r.badAt || '')) + '</span>')
+        + '</div>'
+        + '<input type="text" id="nfLogQ" placeholder="🔎 دوّر في السجل (اسم، عملية، تفاصيل)" style="width:100%;margin-bottom:8px;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);" oninput="nfAdminLogFilter()">';
+      var list = rows.slice(-300).reverse().map(function (x) {
+        return '<div class="nf-log-row" style="border-bottom:1px solid var(--border);padding:6px 0;font-size:12px;">'
+          + '<b>' + esc(String(x.u || '')) + '</b> • ' + esc(String(x.a || '')) + ' ' + esc(String(x.d || ''))
+          + '<div style="color:var(--muted);font-size:11px;" dir="ltr">' + esc(String(x.t || '')) + '</div></div>';
+      }).join('');
+      body.innerHTML = head + '<div id="nfLogList">' + (list || '<div style="opacity:.7;">مفيش عمليات مسجلة</div>') + '</div>';
+    } catch (e) {
+      body.innerHTML = '<div style="color:var(--danger);">تعذر تحميل السجل: ' + esc((e && e.message) || 'خطأ') + '</div>';
+    }
+  };
+  window.nfAdminLogFilter = function () {
+    var q = String((document.getElementById('nfLogQ') || {}).value || '').trim().toLowerCase();
+    var box = document.getElementById('nfLogList'); if (!box) return;
+    var rows = box.querySelectorAll('.nf-log-row');
+    for (var i = 0; i < rows.length; i++) rows[i].style.display = (!q || rows[i].textContent.toLowerCase().indexOf(q) >= 0) ? '' : 'none';
+  };
+
   async function openAdminLog() { showLoader('جاري التحميل...'); const r = await runServer('getAdminLog', STATE.password); hideLoader(); if (srvFail_(r, 'خطأ')) return; openModal('📜 سجل الإدارة (' + r.total + ')', `<div style="font-size:12px;margin-bottom:6px;color:${r.ok ? 'var(--gold)' : 'var(--danger)'};">${r.ok ? '✅ السجل سليم ومتسلسل (بصمة لكل سطر)' : '⚠️ تم العبث بالسجل عند السطر ' + r.badAt}</div>` + (r.rows.map(x => `<div style="font-size:12px;border-bottom:1px solid var(--border);padding:3px 0;"><b>${esc(x.u)}</b> • ${esc(x.a)} ${esc(x.d)}<div style="color:var(--muted);">${esc(x.t)}</div></div>`).join('') || 'لا يوجد')); }
   async function openInsights() {
     showLoader('جاري التحليل...'); const r = await runServer('getSmartInsights', STATE.password); hideLoader(); if (srvFail_(r, 'خطأ')) return;
@@ -1622,7 +1658,7 @@
   'use strict';
   if (window.__nfQR) return; window.__nfQR = 1;
 
-  var NF_QR_UNLIM = false;
+  var NF_QR_UNLIM = true;   /* 165: خالد طلب الميزة — السيرفر جاهز (setUnlimitedStockData + عمود «ستوك غير محدود») */
   var _orig = window.oaCreate;
   var _item = null, _warned = false;
 
@@ -1675,7 +1711,9 @@
     var it = _item;
     closeModal(); showLoader('جاري تسجيل الصنف في المخزن...');
     var r = null;
-    try { r = await runServer('saveOrUpdateProduct', code, cat, name, cost || 0, price, '', qty, 0, '', STATE.password, 0, '', unlim ? 'نعم' : ''); } catch (e) { r = null; }
+    /* 165: «غير محدود» هو الوسيط الـ16 (unlimited) — قبل كده كان بيتبعت في خانة «الموديلات» فالخيار ماكانش بيوصل للسيرفر */
+    var _qrArgs = [code, cat, name, cost || 0, price, '', qty, 0, '', STATE.password, 0, '', '', '', '', unlim ? 'نعم' : ''];
+    try { r = await runServer.apply(null, ['saveOrUpdateProduct'].concat(_qrArgs)); } catch (e) { r = null; }
     hideLoader();
     if (!r || !r.success) { toast('تعذر تسجيل الصنف' + (r && r.message ? ' — ' + r.message : ''), true); return openQR_(it ? [it] : bad_()); }
     try { await loadProducts(); } catch (e) {}
@@ -2497,11 +2535,26 @@
     return b;
   }
   function shopOpen() { try { return !!(STATE.shift && STATE.shift.isOpen); } catch (e) { return false; } }
-  function punchedIn() { return !!(SYNC.me && SYNC.me.open); }
+  /* 166: «معلّق للموافقة» يعتبر مسجّل — الزرار مايفضلش ظاهر بعد ما يبصم والطلب مستني موافقة */
+  function pendKey_() { var d = new Date(); var k = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); return 'nf_attpend_' + k; }
+  function pendToday_() { try { return !!localStorage.getItem(pendKey_()); } catch (e) { return false; } }
+  function punchedIn() { return !!(SYNC.me && (SYNC.me.open || SYNC.me.pending || pendToday_())); }
   function paint() {
     var b = bigBtn(); if (!b) return;
     var show = shopOpen() && !punchedIn();
     b.style.display = show ? 'block' : 'none';
+    try {
+      var old = document.getElementById('attBigNote');
+      if (!show && shopOpen() && pendToday_() && !(SYNC.me && SYNC.me.open)) {
+        if (!old) {
+          old = document.createElement('div'); old.id = 'attBigNote';
+          old.style.cssText = 'margin:0 0 10px;padding:10px 12px;border-radius:12px;background:rgba(245,158,11,.15);border:1px solid #f59e0b;color:#fbbf24;font-size:13px;font-weight:700;';
+          if (b.parentNode) b.parentNode.insertBefore(old, b.nextSibling);
+        }
+        old.textContent = '⏳ حضورك اتسجل ومستني موافقة المدير';
+        old.style.display = 'block';
+      } else if (old) old.style.display = 'none';
+    } catch (e) {}
   }
 
   /* ---------- مزامنة حالة الحضور (خفيفة: مرة كل دقيقة) ---------- */
@@ -2521,7 +2574,7 @@
           else { SYNC.me = null; return; }
         }
         var me = await call('attMe', SYNC.tok);
-        if (me && me.ok) { SYNC.me = me.today || {}; SYNC.at = Date.now(); }
+        if (me && me.ok) { SYNC.me = me.today || {}; if (pendToday_()) SYNC.me.pending = true; SYNC.at = Date.now(); }
         else if (me && (me.code === 'AUTH' || me.code === 'EXPIRED')) { SYNC.tok = ''; SYNC.me = null; }
       } catch (e) {}
       finally { SYNC.busy = false; paint(); }
@@ -2912,7 +2965,10 @@
     var loggedIn = ls && getComputedStyle(ls).display === 'none';
     var hasPass = false;
     try { hasPass = !!(STATE && STATE.password); } catch (e) {}
-    if (loggedIn && hasPass) {
+    var ast = String(window.__nfAuth || '');
+    var waited = Date.now() - (window.__nfFastAt || (window.__nfFastAt = Date.now()));
+    /* 166: الجلسة اتأكدت — من STATE.password أو من تأكيد السيرفر نفسه */
+    if ((hasPass || ast === 'ok') && ast !== 'auth') {
       if (window.__nfSoft) {
         banner('📴 أوفلاين — البيع شغال من الكاش، بنحاول نتأكد…', false);
         startRetry();
@@ -2923,18 +2979,18 @@
       if (window.__nfRetryT) { clearInterval(window.__nfRetryT); window.__nfRetryT = 0; }
       return;
     }
-    if (Date.now() - (window.__nfFastAt || (window.__nfFastAt = Date.now())) > 12000 && !hasPass) {
-      var ast = String(window.__nfAuth || '');
-      if (ast === 'auth' || ast === 'none' || ast === '') {
-        /* السيرفر رفض الجلسة صراحة (جهاز محظور/مشال أو الباسورد اتغير) — شاشة الدخول */
-        try { if (ls) ls.style.display = 'flex'; } catch (e) {}
-        banner('تعذر التحقق — سجّل دخول من جديد', false, true);
-        clearInterval(t);
-        return;
-      }
-      /* نت أو السيرفر ما ردّش — البيع يفضل مفتوح على الكاش */
-      banner('📴 مفيش تأكيد من السيرفر — البيع شغال من الكاش، بنحاول تاني…', false);
-      startRetry();
+    /* 166: الشريط الأحمر للرفض الصريح بس — مش للانتظار ولا للشبكة */
+    if (ast === 'auth' || ast === 'none') {
+      if (waited < 5000) return;
+      try { if (ls) ls.style.display = 'flex'; } catch (e) {}
+      banner('تعذر التحقق — سجّل دخول من جديد', false, true);
+      clearInterval(t);
+      return;
+    }
+    /* لسه بيتحقق (ast فاضي) أو الشبكة بايظة — مفيش قفل للبيع ومفيش شاشة دخول */
+    if (waited > 6000) {
+      if (waited > 20000) { banner('📴 مفيش تأكيد من السيرفر — البيع شغال من الكاش، بنحاول تاني…', false); startRetry(); }
+      else banner('⏳ بتحقق من الجلسة… البيع شغال', false);
     }
   }, 700);
 })();

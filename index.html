@@ -66,6 +66,7 @@ try{ if(localStorage.getItem('swCleanup')!=='141'){
   <button class="nav-btn" onclick="switchTab('notes',this)">💬 الملاحظات</button>
   <button class="nav-btn admin-only" onclick="switchTab('coupons',this)">🎟️ الكوبونات</button>
   <button class="nav-btn admin-only" onclick="switchTab('admin',this)">⚙️ الإدارة</button>
+  <button class="nav-btn admin-only" onclick="try{var n=document.getElementById('mainNav');if(n)n.classList.remove('open');}catch(e){} nfAdminLogScreen()">📜 السجل</button>
 </nav>
 
 <main>
