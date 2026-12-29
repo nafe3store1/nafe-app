@@ -102,6 +102,15 @@
     runServer('checkAutoLogin', getDeviceId()).then(auto => { if (auto?.success) applyAuthSession(auto); }).catch(() => {});
   };
 
+  /* 162: إعادة محاولة التحقق في الخلفية — البيع يفضل شغال على الكاش لو النت قطع */
+  window.nfReVerify = function () {
+    try { if (STATE && STATE.password) return Promise.resolve(true); } catch (e) {}
+    return runServer('checkAutoLogin', getDeviceId()).then(function (a) {
+      if (a && a.success) { applyAuthSession(a); return true; }
+      return false;
+    }).catch(function () { return false; });
+  };
+
   function applyBrandingToUI(s) {
     if (!s) return;
     const ph = formatPhoneClient(s.storePhone || '');

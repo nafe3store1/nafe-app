@@ -2892,6 +2892,17 @@
   else document.addEventListener('DOMContentLoaded', function () { setTimeout(fastOpen, 60); });
   setTimeout(fastOpen, 400);
 
+  /* 162: محاولة تأكيد في الخلفية — من غير ما نلمس البيع */
+  function startRetry() {
+    if (window.__nfRetryT) return;
+    window.__nfRetryT = setInterval(function () {
+      if (typeof window.nfReVerify !== 'function') return;
+      window.nfReVerify().then(function (ok) {
+        if (ok) { window.__nfSoft = 0; clearInterval(window.__nfRetryT); window.__nfRetryT = 0; }
+      });
+    }, 30000);
+  }
+
   /* لما التحقق يخلص (شاشة الدخول تفضل مخفية بعد الدخول الحقيقي) */
   var t = setInterval(function () {
     if (!window.__nfFastOpened) { clearInterval(t); return; }
@@ -2900,15 +2911,28 @@
     var hasPass = false;
     try { hasPass = !!(STATE && STATE.password); } catch (e) {}
     if (loggedIn && hasPass) {
+      if (window.__nfSoft) {
+        banner('📴 أوفلاين — البيع شغال من الكاش، بنحاول نتأكد…', false);
+        startRetry();
+        return;
+      }
       banner('✅ الجلسة اتأكدت', true);
       clearInterval(t);
+      if (window.__nfRetryT) { clearInterval(window.__nfRetryT); window.__nfRetryT = 0; }
       return;
     }
     if (Date.now() - (window.__nfFastAt || (window.__nfFastAt = Date.now())) > 12000 && !hasPass) {
-      /* التحقق اتأخر أو فشل — نرجّع شاشة الدخول بدل ما نسيب المستخدم معلّق */
-      try { if (ls) ls.style.display = 'flex'; } catch (e) {}
-      banner('تعذر التحقق — سجّل دخول من جديد', false, true);
-      clearInterval(t);
+      var ast = String(window.__nfAuth || '');
+      if (ast === 'auth' || ast === 'none' || ast === '') {
+        /* السيرفر رفض الجلسة صراحة (جهاز محظور/مشال أو الباسورد اتغير) — شاشة الدخول */
+        try { if (ls) ls.style.display = 'flex'; } catch (e) {}
+        banner('تعذر التحقق — سجّل دخول من جديد', false, true);
+        clearInterval(t);
+        return;
+      }
+      /* نت أو السيرفر ما ردّش — البيع يفضل مفتوح على الكاش */
+      banner('📴 مفيش تأكيد من السيرفر — البيع شغال من الكاش، بنحاول تاني…', false);
+      startRetry();
     }
   }, 700);
 })();

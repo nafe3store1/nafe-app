@@ -5,9 +5,11 @@
   function sess(){ try { return JSON.parse(LS.getItem('nafe_sess')||'null'); } catch(_) { return null; } }
   var NETOFF = false;
   function setNet(o){ if (NETOFF !== o) { NETOFF = o; window.NAFE_OFFLINE = o; try { window.dispatchEvent(new Event('nafe-net')); } catch(_){} } }
+  /* 162: مفتاح الجهاز (dtk) بيتبعت مع كل طلب — بيه السيرفر يجدّد الجلسة صامت لما التوكن يخلص، من غير PIN */
+  function devKey(){ var s = sess(); return (s && s.dtk) ? String(s.dtk) : ''; }
   function post(body){
     var ctl = window.AbortController ? new AbortController() : null, t = ctl ? setTimeout(function(){ ctl.abort(); }, 40000) : null;
-    return fetch(API, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, signal: ctl ? ctl.signal : undefined, body: JSON.stringify(Object.assign({api:'nafe', device: dev()}, body)) }).then(function(r){ return r.json(); }).then(function(j){ if (t) clearTimeout(t); setNet(false); return j; }, function(e){ if (t) clearTimeout(t); setNet(true); var er = new Error('أوفلاين: مفيش اتصال بالنت'); er.offline = true; throw er; });
+    return fetch(API, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, signal: ctl ? ctl.signal : undefined, body: JSON.stringify(Object.assign({api:'nafe', device: dev(), dtk: devKey()}, body)) }).then(function(r){ return r.json(); }).then(function(j){ if (t) clearTimeout(t); setNet(false); return j; }, function(e){ if (t) clearTimeout(t); setNet(true); var er = new Error('أوفلاين: مفيش اتصال بالنت'); er.offline = true; throw er; });
   }
   function rcKey(fn, a){ var s = fn + '|' + JSON.stringify(a || []), h = 5381, i; for (i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return 'nf_rc_' + fn + '_' + (h >>> 0).toString(36); }
   function rcPut(fn, a, r){ try { var j = JSON.stringify({ t: Date.now(), r: r }); if (j.length < 900000) { LS.setItem(rcKey(fn, a), j); if (fn === 'getProductsData') LS.setItem('nf_lastsync', String(Date.now())); } } catch(_){} }
@@ -19,16 +21,22 @@
     if (fn === 'loginEmployee') {
       return post({ fn:'login', pin:String(args[1]||''), name:String(args[0]||'') }).then(function(r){
         if(!r || !r.success) return { success:false, message: (r&&r.message)||'فشل الدخول' };
-        var o = { success:true, userName:r.name, password:'__PW__', isMaster:!!r.isMaster, storeSettings:r.settings||{}, shiftStatus:r.shift||{}, token:r.token, role:r.role };
+        var o = { success:true, userName:r.name, password:'__PW__', isMaster:!!r.isMaster, storeSettings:r.settings||{}, shiftStatus:r.shift||{}, token:r.token, dtk:r.dtk||'', role:r.role };
         LS.setItem('nafe_sess', JSON.stringify(o)); try { LS.setItem('nf_tok', r.token); LS.setItem('nf_name', r.name); } catch(_){} return o;
       });
     }
     if (fn === 'checkAutoLogin') {
-      if(!s || !s.token) return Promise.resolve({ success:false });
-      return post({ fn:'shift', token:s.token }).catch(function(e){ if (e && e.offline) return { success:true, __off:true }; throw e; }).then(function(r){
-        if(r && r.__off){ return s; }
-        if(r && r.success){ try { LS.setItem('nf_tok', s.token); LS.setItem('nf_name', s.userName||''); } catch(_){} s.shiftStatus = r.shift || s.shiftStatus; s.storeSettings = r.settings || s.storeSettings; return s; }
-        LS.removeItem('nafe_sess'); return { success:false };
+      if(!s || !s.token){ window.__nfAuth = 'none'; return Promise.resolve({ success:false }); }
+      return post({ fn:'shift', token:s.token }).catch(function(e){
+        /* شبكة/قطع: مش سبب لمسح الجلسة */
+        if (e && e.offline) return { __off:true };
+        return { __net:true, message:String((e && e.message) || '') };
+      }).then(function(r){
+        if(r && (r.__off || r.__net)){ window.__nfAuth = 'net'; window.__nfSoft = 1; return Object.assign({}, s, { success:true, __soft:true, __off:!!r.__off }); }
+        if(r && r.success){ window.__nfAuth = 'ok'; window.__nfSoft = 0; try { LS.setItem('nf_tok', s.token); LS.setItem('nf_name', s.userName||''); } catch(_){} s.shiftStatus = r.shift || s.shiftStatus; s.storeSettings = r.settings || s.storeSettings; return s; }
+        /* الجلسة تتمسح بس لما السيرفر يرفضها صراحة */
+        if(r && r.code === 'AUTH'){ window.__nfAuth = 'auth'; window.__nfSoft = 0; LS.removeItem('nafe_sess'); return { success:false }; }
+        window.__nfAuth = 'net'; window.__nfSoft = 1; return Object.assign({}, s, { success:true, __soft:true });
       });
     }
     if (fn === 'getAppUrlData') return Promise.resolve({ url: location.origin + location.pathname });
