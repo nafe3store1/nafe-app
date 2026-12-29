@@ -689,6 +689,7 @@
       + 'بداية اليوم: <b>' + esc(s.workStart || '') + '</b> • نهاية اليوم: <b>' + esc(s.workEnd || '') + '</b><br>'
       + 'سماح التأخير: <b>' + esc(s.graceMin || '') + '</b> دقيقة • أيام الراحة: <b>' + esc(s.offDays || '') + '</b>'
       + '</div>'
+      + '<button class="btn btn-sm btn-gold w-100" style="margin-bottom:10px;" onclick="try{window.openPayrollSettings()}catch(e){}">⚙️ الحوافز والخصومات</button>'
       + '<div style="font-weight:700;margin-bottom:6px;">إعدادات الموظفين</div>'
       + '<div class="table-wrap"><table><thead><tr><th>الموظف</th><th>راتب</th><th>أيام</th><th>من</th><th>إلى</th><th>راحة</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
   }

@@ -44,7 +44,7 @@ try{ if(localStorage.getItem('swCleanup')!=='141'){
     <div><div style="font-weight:700;font-size:14px;" id="hdrStoreName" onclick="refreshInPage()">نافع ستور</div><div class="brand-sub" id="hdrUserInfo" onclick="refreshInPage()">مرحباً بك</div></div>
   </div>
   <div class="header-actions">
-    <div class="shift-pill" style="cursor:pointer;" onclick="openMySales()">📈 مبيعاتي</div><div class="shift-pill" style="cursor:pointer;" onclick="openMyPay()">💰 راتبي</div><div id="owedBell" class="shift-pill" style="display:none;cursor:pointer;" onclick="openOwed()">💸 <span id="owedCnt">0</span></div><div id="reqBell" class="shift-pill" style="display:none;cursor:pointer;" onclick="openReqMatches()">🙋 <span id="reqCnt">0</span></div><div id="smartBell" class="shift-pill admin-only" style="display:none;cursor:pointer;" onclick="openSmartPanel()">🔔 <span id="smartCnt">0</span></div><div id="shiftBadge" class="shift-pill shift-closed" onclick="openShiftModal()">🔴 المحل مقفول</div>
+    <div class="shift-pill" style="cursor:pointer;" onclick="openMySales()">📈 مبيعاتي</div><div class="shift-pill" style="cursor:pointer;" onclick="openPaySlip()">💰 راتبي</div><div id="owedBell" class="shift-pill" style="display:none;cursor:pointer;" onclick="openOwed()">💸 <span id="owedCnt">0</span></div><div id="reqBell" class="shift-pill" style="display:none;cursor:pointer;" onclick="openReqMatches()">🙋 <span id="reqCnt">0</span></div><div id="smartBell" class="shift-pill admin-only" style="display:none;cursor:pointer;" onclick="openSmartPanel()">🔔 <span id="smartCnt">0</span></div><div id="shiftBadge" class="shift-pill shift-closed" onclick="openShiftModal()">🔴 المحل مقفول</div>
     <button class="btn btn-danger btn-sm" onclick="doLogout()">خروج</button>
   </div>
 </header>
@@ -53,15 +53,16 @@ try{ if(localStorage.getItem('swCleanup')!=='141'){
 <nav id="mainNav">
   <button class="nav-btn active" onclick="switchTab('pos',this)">🛒 نقطة البيع</button>
   <button class="nav-btn" onclick="switchTab('sales',this)">📊 المبيعات والفواتير</button>
-  <button class="nav-btn" onclick="switchTab('inventory',this)">📦 المخزن</button>
-  <button class="nav-btn" onclick="switchTab('damaged',this)">🛠️ التوالف</button>
-  <button class="nav-btn admin-only" onclick="switchTab('purchases',this)">📥 المشتريات</button>
   <button class="nav-btn" onclick="switchTab('cash',this)">💳 الكاش وفوري</button>
+  <button class="nav-btn" id="navAttMain" onclick="try{var n=document.getElementById('mainNav');if(n)n.classList.remove('open');}catch(e){} nfAttOpenLazy()">⏰ حضور وانصراف</button>
+  <button class="nav-btn" onclick="switchTab('inventory',this)">📦 المخزن</button>
+  <button class="nav-btn" onclick="switchTab('shortages',this)">⚠️ النواقص</button>
+  <button class="nav-btn admin-only" onclick="switchTab('purchases',this)">📥 المشتريات</button>
   <button class="nav-btn" onclick="switchTab('customers',this)">👥 العملاء</button>
   <button class="nav-btn admin-only" onclick="switchTab('suppliers',this)">🏢 الموردين</button>
   <button class="nav-btn admin-only" onclick="switchTab('profits',this)">💹 الأرباح</button>
   <button class="nav-btn admin-only" id="navReq" onclick="switchTab('requests',this)">📋 الطلبات <span id="reqBadge" style="display:none;background:#e53935;color:#fff;border-radius:10px;padding:0 6px;font-size:.75em;margin-right:4px;">0</span></button>
-  <button class="nav-btn" onclick="switchTab('shortages',this)">⚠️ النواقص</button>
+  <button class="nav-btn" onclick="switchTab('damaged',this)">🛠️ التوالف</button>
   <button class="nav-btn" onclick="switchTab('notes',this)">💬 الملاحظات</button>
   <button class="nav-btn admin-only" onclick="switchTab('coupons',this)">🎟️ الكوبونات</button>
   <button class="nav-btn admin-only" onclick="switchTab('admin',this)">⚙️ الإدارة</button>
@@ -239,6 +240,7 @@ try{ if(localStorage.getItem('swCleanup')!=='141'){
       <div class="stat-card"><div class="stat-label">إجمالي رصيد فوري</div><div class="stat-val" id="cwFawryTotal">0 ج.م</div></div>
       <div class="stat-card"><div class="stat-label">إجمالي الكاش والمحافظ</div><div class="stat-val" id="cwWalletsTotal">0 ج.م</div></div>
       <div class="stat-card"><div class="stat-label">حصالة العمولات</div><div class="stat-val" style="color:var(--gold);" id="cwComBal">0 ج.م</div></div>
+      <div class="stat-card"><div class="stat-label">إجمالي عمولات الشهر</div><div class="stat-val" style="color:var(--success);" id="cwComMonth">0 ج.م</div></div>
       <div class="stat-card"><div class="stat-label">إجمالي ما في المحل</div><div class="stat-val" style="color:var(--success);" id="cwFawryProfit">0 ج.م</div></div>
     </div>
     <div class="grid-2">
@@ -462,7 +464,7 @@ try{ if(localStorage.getItem('swCleanup')!=='141'){
 /* 123: علامة النسخة + اسم الكاش الشغال (في تبويب الأدمن) */
 (function () {
   try {
-    window.NF_BUILD = '156';
+    /* NF_BUILD مصدره الوحيد config.js — مفيش رقم مكتوب هنا */
     var addBadge = function () {
       try {
         var admin = document.getElementById('tab-admin');
@@ -470,9 +472,9 @@ try{ if(localStorage.getItem('swCleanup')!=='141'){
         var d = document.createElement('div');
         d.id = 'nfVerBadge';
         d.style.cssText = 'font-size:12px;opacity:.85;padding:6px 8px;margin:6px 0;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);';
-        d.textContent = 'النسخة: 160';
+        d.textContent = 'النسخة: ' + (window.NF_BUILD || '؟');
         admin.insertBefore(d, admin.firstChild);
-        var paint = function (cn) { try { d.textContent = 'النسخة: 160 • الكاش: ' + cn; } catch (e) {} };
+        var paint = function (cn) { try { d.textContent = 'النسخة: ' + (window.NF_BUILD || '؟') + ' • الكاش: ' + cn; } catch (e) {} };
         try { if (window.caches && caches.keys) caches.keys().then(function (ks) { paint(ks && ks.length ? ks.join('، ') : 'مفيش كاش'); }, function () {}); } catch (e) {}
       } catch (e) {}
     };

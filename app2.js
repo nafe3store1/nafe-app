@@ -86,8 +86,9 @@
     try { loadNoteMoney(); } catch (_) {}
     if (!STATE.suppliers || !STATE.suppliers.length) runServer('getSuppliersData').then(sr => { if (sr && sr.success) { STATE.suppliers = sr.suppliers || []; try { populateDynamicWalletDropdowns(); } catch (_) {} } }).catch(() => {});
     const res = pre || await runServer('getCashDashboardData', STATE.password); if (!res?.success) return;
-    $('cwFawryTotal').innerText = `${res.fawry.totalActual.toFixed(2)} ج.م`; $('cwWalletsTotal').innerText = `${res.wallets.totalActual.toFixed(2)} ج.م`;
-    $('cwComBal').innerText = `${res.commissions.currentBalance.toFixed(2)} ج.م`; $('cwFawryProfit').innerText = `${Number(res.totalInShopNow || 0).toFixed(2)} ج.م`;
+    $('cwFawryTotal').innerText = `${Number((res.fawry||{}).totalActual||0).toFixed(2)} ج.م`; $('cwWalletsTotal').innerText = `${Number((res.wallets||{}).totalActual||0).toFixed(2)} ج.م`;
+    $('cwComBal').innerText = `${Number((res.commissions||{}).currentBalance||0).toFixed(2)} ج.م`;
+    if ($('cwComMonth')) $('cwComMonth').innerText = `${Number((res.commissions||{}).monthTotalEarned || 0).toFixed(2)} ج.م`; $('cwFawryProfit').innerText = `${Number(res.totalInShopNow || 0).toFixed(2)} ج.م`;
     $('fawryCash').value = res.fawry.machineCash; $('fawryAir').value = res.fawry.airtime; $('fawryMain').value = res.fawry.mainBalance; $('fawryCap').value = res.fawry.capital;
     if ($('fawryExpectedNow')) $('fawryExpectedNow').innerText = Number(res.fawry.expectedFawryNow || 0).toFixed(2);
     STATE.fawryNet = Number(res.fawry.expectedFawryNow || 0) - Number(res.fawry.capital || 0); if ($('cwComBal2')) $('cwComBal2').innerText = Number(res.commissions.currentBalance || 0).toFixed(2) + ' ج.م'; setTimeout(() => { try { fawryLive_(); } catch (e) {} }, 0);
@@ -398,6 +399,82 @@
   function openChangeSeller(id, cur) { const opts = (window.SELLERS_USERS || []).map(u => '<option value="' + esc(u) + '"' + (u === cur ? ' selected' : '') + '>' + esc(u) + '</option>').join(''); openModal('تغيير البائع - ' + esc(id), '<div style="margin-bottom:8px;">البائع الحالي: <b>' + esc(cur) + '</b></div><div class="form-row"><label>البائع الجديد</label><select id="newSellerSel">' + opts + '</select></div><div style="font-size:12px;opacity:.75;margin-bottom:8px;">بيتغير اسم البائع بس. المبالغ والمخزون والنقاط مش بتتغير، وبيتسجل في سجل الإدارة (البائع القديم والجديد ومين غيّر).</div><button class="btn btn-gold w-100" onclick="doChangeSeller(\'' + jsAttr(id) + '\')">حفظ</button>'); }
   async function doChangeSeller(id) { const ns = ($('newSellerSel') || {}).value; if (!ns) return; const r = await runServer('changeSaleSeller', id, ns, STATE.password); if (srvFail_(r, 'خطأ')) return; toast('تم تغيير البائع'); closeModal(); loadSellersReport(); }
   var MYSALES_EXTRAS = [];
+  /* ===== كشف الراتب الموحّد: مبيعات + حافز + خصومات بالأسباب + الصافي ===== */
+  const PAY_LBL = { percent: 'نسبة من المبيعات', per_sale: 'مبلغ لكل فاتورة', monthly: 'مبلغ شهري ثابت' };
+  const LATE_LBL = { off: 'بدون خصم', hour: 'أجر ساعة × ساعات التأخير', block: 'مبلغ لكل فترة تأخير', minute: 'مبلغ لكل دقيقة' };
+  async function openPaySlip(month) {
+    showLoader('جاري تجهيز الكشف...');
+    const r = await runServer('getMyPayrollData', month || '');
+    hideLoader();
+    if (srvFail_(r, 'تعذر تحميل الكشف')) return;
+    if (r.none) return nfScreenOpen('payslip', '💰 كشف راتبي', '<div style="padding:8px;line-height:1.9;">مفيش بيانات راتب لحسابك.</div>');
+    const n = v => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const inc = r.incType === 'percent' ? (r.incValue + '% من المبيعات') : r.incType === 'per_sale' ? (n(r.incValue) + ' ج لكل فاتورة (' + r.invoiceCount + ' فاتورة)') : 'مبلغ شهري ثابت';
+    const late = r.lateMode === 'hour' ? ('أجر ساعة ' + n(r.hourlyRate) + ' ج × ' + (r.lateMin / 60).toFixed(2) + ' ساعة') : r.lateMode === 'block' ? ('فترات تأخير') : ('دقائق × معدل');
+    const deds = (r.manual || []).map(m => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:3px 0;border-bottom:1px solid var(--border);"><span>${esc(m.reason || 'خصم')} <small style="opacity:.6">${esc(m.date)}</small></span><b style="color:var(--danger);"><span dir="ltr">− ${n(m.amount)}</span></b></div>`).join('') || '<div style="font-size:12px;opacity:.6;">مفيش خصومات يدوية</div>';
+    nfScreenOpen('payslip', '💰 كشف راتبي — ' + esc(r.name) + ' (' + esc(r.month) + ')',
+      `<div style="font-size:13px;line-height:1.9;">
+        <div style="background:var(--surface-2);padding:9px;border-radius:8px;margin-bottom:8px;">
+          <b>المبيعات:</b> ${n(r.sales)} ج · <b>${r.invoiceCount}</b> فاتورة · حضور <b>${r.presentDays}</b> يوم
+        </div>
+        <div><b style="color:var(--gold);">الحافز</b> <small style="opacity:.7">(${esc(PAY_LBL[r.incType] || '')})</small></div>
+        <div style="display:flex;justify-content:space-between;"><span>${esc(inc)}</span><b style="color:var(--success);"><span dir="ltr">+ ${n(r.incentive)}</span></b></div>
+        <div style="margin-top:8px;"><b style="color:var(--gold);">الخصومات</b></div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 0;border-bottom:1px solid var(--border);"><span>غياب ${r.absences} يوم × ${n(r.daily)}</span><b style="color:var(--danger);"><span dir="ltr">− ${n(r.absenceDed)}</span></b></div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 0;border-bottom:1px solid var(--border);"><span>تأخير ${r.lateMin} دقيقة <small style="opacity:.6">(${esc(late)})</small></span><b style="color:var(--danger);"><span dir="ltr">− ${n(r.lateDed)}</span></b></div>
+        ${deds}
+        <div style="margin-top:8px;"><b style="color:var(--gold);">الراتب</b></div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;"><span>الأساسي (${n(r.salary)} ÷ ${r.workDays} يوم)</span><b>${n(r.salary)}</b></div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;"><span>سلف / بضاعة / مدفوع سابقاً</span><b style="color:var(--danger);"><span dir="ltr">− ${n((r.advances || 0) + (r.goods || 0) + (r.paid || 0))}</span></b></div>
+        <div style="margin-top:8px;background:var(--surface-2);padding:10px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:12px;opacity:.8;">الصافي المستحق</span><b style="color:var(--gold);font-size:20px;">${n(r.net)} ج</b></div>
+        ${Number(r.salary || 0) <= 0 ? '<div style="margin-top:8px;background:rgba(245,158,11,.10);border:1px solid rgba(245,158,11,.45);border-radius:8px;padding:8px;font-size:11.5px;line-height:1.7;">راتبك مش متسجل في الشيت — كلّم المدير يحدده، وبعدها الحساب هيظهر كامل.</div>' : ''}
+        <div style="font-size:11px;opacity:.65;margin-top:6px;">الإجمالي قبل السلف: ${n(r.gross)} ج · كل الأرقام من سجلات الحضور والفواتير</div>
+      </div>`);
+  }
+  window.openPaySlip = openPaySlip;
+
+  /* ===== إعداد الحوافز والخصومات (للمدير) ===== */
+  async function openPayrollSettings() {
+    showLoader('...'); const r = await runServer('getPayrollSettingsData'); hideLoader();
+    if (srvFail_(r, 'تعذر تحميل الإعدادات')) return;
+    const s = r.settings || {}, emps = r.employees || [];
+    const opt = (v, cur, lbl) => `<option value="${v}"${String(cur) === v ? ' selected' : ''}>${lbl}</option>`;
+    const empRows = emps.map(e => `<div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:8px;margin-bottom:7px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:700;"><span>${esc(e.name)}</span><span style="opacity:.65;font-weight:400;font-size:10.5px;">راتب ${Number(e.salary || 0).toLocaleString('en-US')} · ${e.workDays || 0} يوم</span></div>
+      <div class="flex-gap" style="margin-top:6px;align-items:center;">
+        <select id="pinc_${esc(e.name)}" style="flex:1;font-size:11.5px;padding:6px;">${opt('', e.incType, 'زي العام')}${opt('percent', e.incType, 'نسبة %')}${opt('per_sale', e.incType, 'مبلغ/فاتورة')}${opt('monthly', e.incType, 'شهري')}</select>
+        <input type="number" id="pinv_${esc(e.name)}" value="${esc(e.incValue)}" placeholder="—" style="width:70px;font-size:11.5px;padding:6px;">
+        <button class="btn btn-sm btn-gold" onclick="saveEmpPayroll('${jsAttr(e.name)}')">حفظ</button>
+      </div></div>`).join('') || '<div style="font-size:12px;opacity:.7;">مفيش موظفين</div>';
+    nfScreenOpen('payroll', '⚙️ الحوافز والخصومات',
+      `<div class="form-row"><label>نوع الحافز العام</label><select id="psType">${opt('percent', s.incentiveType, 'نسبة من المبيعات')}${opt('per_sale', s.incentiveType, 'مبلغ ثابت لكل فاتورة')}${opt('monthly', s.incentiveType, 'مبلغ شهري ثابت')}</select></div>
+       <div class="form-row"><label>قيمة الحافز (٪ أو جنيه)</label><input type="number" id="psRate" value="${esc(s.incentiveRate)}"></div>
+       <div class="form-row"><label>خصم التأخير</label><select id="psLate">${opt('hour', s.lateDeductMode, 'أجر ساعة × ساعات التأخير')}${opt('block', s.lateDeductMode, 'مبلغ لكل فترة تأخير')}${opt('minute', s.lateDeductMode, 'مبلغ لكل دقيقة')}${opt('off', s.lateDeductMode, 'بدون خصم تأخير')}</select></div>
+       <div class="flex-gap form-row"><div style="flex:1;"><label>مدة الفترة (دقيقة)</label><input type="number" id="psBlk" value="${esc(s.lateDeductBlockMin)}"></div>
+       <div style="flex:1;"><label>المبلغ لكل فترة</label><input type="number" id="psPer" value="${esc(s.lateDeductPerBlock)}"></div></div>
+       <div class="flex-gap form-row"><div style="flex:1;"><label>سماحية التأخير (دقيقة)</label><input type="number" id="psGrace" value="${esc(s.graceMin)}"></div>
+       <div style="flex:1;"><label>أيام العمل في الشهر</label><input type="number" id="psDays" value="${esc(s.workDaysPerMonth)}"></div></div>
+       <div style="font-size:11px;opacity:.75;margin:6px 0 10px;line-height:1.7;">مثال: راتب 5000 و26 يوم = أجر الساعة 24.04 ج، وكل 15 دقيقة تأخير = 6.01 ج</div>
+       <button class="btn btn-gold w-100" onclick="savePayrollSettings()">حفظ الإعداد العام</button>
+       <h4 style="margin-top:14px;">تخصيص لموظف (اختياري)</h4>
+       <div>${empRows}</div>`);
+  }
+  window.openPayrollSettings = openPayrollSettings;
+  async function savePayrollSettings() {
+    const patch = { incentiveType: $('psType').value, incentiveRate: $('psRate').value, lateDeductMode: $('psLate').value, lateDeductBlockMin: $('psBlk').value, lateDeductPerBlock: $('psPer').value, graceMin: $('psGrace').value, workDaysPerMonth: $('psDays').value };
+    showLoader('...'); const r = await runServer('savePayrollSettingsData', patch); hideLoader();
+    toast((r && r.message) || 'اتحفظ', !(r && r.success));
+    if (r && r.success) openPayrollSettings();
+  }
+  window.savePayrollSettings = savePayrollSettings;
+  async function saveEmpPayroll(name) {
+    const patch = { incType: ($('pinc_' + name) || {}).value || '', incValue: ($('pinv_' + name) || {}).value || '' };
+    showLoader('...'); const r = await runServer('saveEmpPayrollData', name, patch); hideLoader();
+    toast((r && r.message) || 'اتحفظ', !(r && r.success));
+  }
+  window.saveEmpPayroll = saveEmpPayroll;
+
   async function openMySales(per) { per = per || 'today'; const r = await runServer('getMySalesData', per, '', STATE.password); if (srvFail_(r, 'خطأ')) return; const lbl = { today: 'النهاردة', month: 'الشهر ده', all: 'الكل' }; const tabs = ['today', 'month', 'all'].map(k => '<button class="btn btn-sm' + (k === r.period ? ' btn-gold' : '') + '" onclick="openMySales(\'' + k + '\')">' + lbl[k] + '</button>').join(' '); const rows = r.items.map(it => '<div style="display:flex;justify-content:space-between;gap:8px;padding:8px 4px;border-bottom:1px solid var(--border);font-size:15px;"><span>' + esc(it.name) + '</span><b style="color:var(--gold);">' + it.qty + '</b></div>').join('') || '<div style="text-align:center;color:var(--muted);padding:14px;">مفيش مبيعات مسجلة باسمك في الفترة دي</div>'; let extra = ''; MYSALES_EXTRAS.forEach(f => { try { extra += f(r) || ''; } catch (e) {} }); openModal('📈 مبيعاتي - ' + esc(r.user), '<div class="flex-gap" style="margin-bottom:8px;">' + tabs + '</div><div style="font-size:15px;margin-bottom:8px;">إجمالي القطع: <b style="color:var(--gold);">' + r.totalQty + '</b> | عدد الأصناف: <b>' + r.kinds + '</b></div>' + rows + extra + '<div style="font-size:11px;opacity:.7;margin-top:6px;">بتظهر مبيعاتك أنت بس. المرتجع مش محسوب.</div>'); }
   function openQuick() {
     let el = $('quickPos'); if (!el) { el = document.createElement('div'); el.id = 'quickPos'; el.style.cssText = 'position:fixed;inset:0;z-index:800;background:var(--bg,#0b1220);overflow:auto;padding:10px;'; document.body.appendChild(el); }
@@ -902,9 +979,26 @@
   async function showBackupKey() { const r = await runServer('getBackupKeyData', STATE.password); if (!r.success) { toast(r.message, true); return; } openModal('🔑 مفتاح تشفير النسخ الاحتياطية', `<div style="font-size:13px;margin-bottom:8px;">النسخ بتخزن كلمات السر والتوكن مشفّرة بالمفتاح ده. من غيره ما تقدرش تسترجع الأسرار. انسخه واحفظه في مكان آمن (مدير كلمات سر) وماتبعتوش في الشات.</div><input type="text" readonly id="bkKeyBox" value="${esc(r.key)}" onclick="this.select()" style="direction:ltr;width:100%;">`); }
   async function submitEmpAbsence() { showLoader('جاري التسجيل...'); const r = await runServer('empAbsenceData', $('empAEmp').value, $('empADays').value, $('empANote').value, STATE.password); hideLoader(); toast(r.message, !r.success); }
   const PERM_BTN = { doRefund: 'sales.refund', refundFromProfile: 'sales.refund', openDamageModal: 'stock.damaged', openTransferStockModal: 'stock.transfer', deleteNote: 'notes.delete', openEditNoteModal: 'note.edit', openNoteModal: 'note.add', sendNoteReply: 'note.add', openShortageModal: 'shortages.add', saveFawryAudit: 'cash.audit', saveWalletsAudit: 'cash.audit', addCommission: 'cash.commission', addCommissionFromCash: 'cash.commission', confirmOpenShift: 'shift.open', confirmCloseShift: 'shift.close', quickBackup: 'backup.quick', submitInvoice: 'pos.sell' };
+  /* ===== شاشة كاملة بدل المودال: هيدر بعنوان وزرار رجوع، مفيش ✕ ومفيش خلفية معتمة ===== */
+  function nfScreenOpen(id, title, html) {
+    let el = document.getElementById('nfScreen_' + id);
+    if (!el) { el = document.createElement('div'); el.id = 'nfScreen_' + id; document.body.appendChild(el); }
+    el.style.cssText = 'position:fixed;inset:0;z-index:2100;background:var(--bg);display:flex;flex-direction:column;';
+    el.innerHTML = '<div style="position:sticky;top:0;background:var(--surface);border-bottom:1px solid var(--border);padding:10px 12px;display:flex;align-items:center;gap:10px;z-index:2;">'
+      + '<button class="btn btn-sm" onclick="nfScreenClose(\'' + id + '\')">↩ رجوع</button>'
+      + '<b style="color:var(--gold);font-size:15px;">' + title + '</b></div>'
+      + '<div style="flex:1;overflow-y:auto;padding:12px;">' + html + '</div>';
+    el.style.display = 'flex';
+    return el;
+  }
+  window.nfScreenOpen = nfScreenOpen;
+  function nfScreenClose(id) { const el = document.getElementById('nfScreen_' + id); if (el) { el.style.display = 'none'; } }
+  window.nfScreenClose = nfScreenClose;
+
   function applyPermsDom() {
     const pm = STATE.myPerms; if (!pm || STATE.isMaster) return; try { applyViewOnly(); } catch (e) {}
-    document.querySelectorAll('.nav-btn').forEach(b => { const m = (b.getAttribute('onclick') || '').match(/switchTab\('(\w+)'/); if (m) { const lv = pm['page.' + m[1]]; b.style.display = (lv && lv !== 'لا') ? '' : 'none'; } });
+    document.querySelectorAll('.nav-btn').forEach(b => { const m = (b.getAttribute('onclick') || '').match(/switchTab\('(\w+)'/); if (m) { const lv = pm['page.' + m[1]]; b.style.display = (lv && lv !== 'لا') ? '' : 'none'; return; }
+      const dp = b.getAttribute('data-perm'); if (dp) { const lv2 = pm['page.' + dp]; b.style.display = (!lv2 || lv2 !== 'لا') ? '' : 'none'; } });
     document.querySelectorAll('[onclick]').forEach(b => { const oc = b.getAttribute('onclick') || '', m = oc.match(/^(\w+)\(/); if (!m) return; const k = PERM_BTN[m[1]]; if (k && pm[k] === 'لا') b.style.display = 'none'; if (/^openProductModal\('./.test(oc) && pm['product.edit'] === 'لا') b.style.display = 'none'; if (/^openCustomerModal\('./.test(oc) && pm['customer.edit'] === 'لا') b.style.display = 'none'; });
   }
   function applyViewOnly() {
@@ -1998,7 +2092,8 @@
   function escA_(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function openAbs_() {
     if (typeof openModal !== 'function') return;
-    var txt = absOffer_(); if (!txt) return;
+    var txt = absOffer_();
+    if (!txt && !((typeof STATE !== 'undefined' && STATE && STATE.absList || []).length)) return;
     var m = txt.match(/(\d+)\s*عميل/), p = txt.match(/خصم\s*(\d+)\s*%/), d = txt.match(/\+(\d+)\s*يوم/);
     var meta = (typeof STATE !== 'undefined' && STATE && STATE.absMeta) || {};
     var L = (typeof STATE !== 'undefined' && STATE && STATE.absList) || [];
@@ -2010,12 +2105,14 @@
       return '<div style="background:var(--surface-2);padding:8px;border-radius:8px;margin-bottom:6px;">'
         + '<div style="display:flex;justify-content:space-between;gap:6px;"><b>' + escA_(nm) + '</b><b style="color:var(--gold);">غايب ' + escA_(x.days) + ' يوم</b></div>'
         + '<div style="font-size:12px;opacity:.8;" dir="ltr">' + escA_(ph) + '</div>'
+        + (x.reason ? '<div style="font-size:11px;color:var(--gold);margin-top:2px;">' + escA_(x.reason) + '</div>' : '')
         + '<div class="flex-gap" style="margin-top:6px;flex-wrap:wrap;">'
-        + (wa ? '<a class="btn btn-sm btn-success" href="' + wa + '" target="_blank" rel="noopener">📲 ذكّره واتساب</a>' : '')
+        + (wa ? '<a class="btn btn-sm btn-success" href="' + wa + '" target="_blank" rel="noopener">📱 ذكّره واتساب</a>' : '')
+        + '<button class="btn btn-sm btn-gold" onclick="absSendCode(\'' + ph.replace(/'/g, '') + '\')">🎟️ كود الخصم ' + escA_(meta.pct || (p ? p[1] : 15)) + '%</button>'
         + (typeof oaOpen === 'function' ? '<button class="btn btn-sm" onclick="closeModal();oaOpen(\'' + ph.replace(/'/g, '') + '\')">🧾 حسابه</button>' : '')
         + '</div></div>';
     }).join('');
-    var body = '<div style="max-height:60vh;overflow-y:auto;">'
+    var body = '<div>'
       + '<div style="background:var(--surface-2);padding:10px;border-radius:8px;margin-bottom:8px;text-align:center;">'
       + '<div style="font-size:30px;font-weight:900;">' + (L.length || (m ? m[1] : 0)) + '</div>'
       + '<div>عميل مش جاي من أكتر من ' + (meta.days || (d ? d[1] : '30')) + ' يوم</div>'
@@ -2023,8 +2120,24 @@
       + '</div>'
       + (rows || '<div style="font-size:12px;opacity:.85;">القائمة لسه بتتحمّل — اقفل وافتح تاني.</div>')
       + '</div>';
-    openModal('🔥 عميل غايبين +' + (meta.days || (d ? d[1] : '30')) + ' يوم', body);
+    nfScreenOpen('absent', '🔥 عملاء غايبين +' + (meta.days || (d ? d[1] : '30')) + ' يوم', body);
   }
+  /* كود خصم الرجوع: كوبون حقيقي بيتصدر من السيرفر بالطلب، وبيتبعت في رسالة الواتساب */
+  async function absSendCode(ph) {
+    ph = String(ph || '').replace(/\D/g, '');
+    if (!ph) return;
+    const row = ((STATE.absList || []).find(x => String(x.phone || '').replace(/\D/g, '') === ph)) || {};
+    const nm = row.name || 'عميل';
+    showLoader('جاري تجهيز كود الخصم...');
+    let r = null;
+    try { r = await runServer('absCouponData', ph, STATE.password); } finally { hideLoader(); }
+    if (!r || !r.success) return toast((r && r.message) || 'تعذر إصدار الكود', true);
+    const st = (STATE.settings && (STATE.settings.storeName || STATE.settings.store)) || 'نافع ستور';
+    const txt = 'أهلاً ' + nm + ' 👋 وحشتنا في ' + st + ' — عندك خصم ' + r.pct + '% لما ترجع. كودك: ' + r.code + ' (يستخدم مرة واحدة)' + (r.expiry ? ' · صالح لحد ' + r.expiry : '');
+    try { window.open(waLink_(ph, txt), '_blank'); } catch (e) {}
+    toast('✅ الكود ' + r.code + ' اتبعت في واتساب' + (r.reuse ? ' (كان متصدر قبل كده)' : ''), false);
+  }
+  window.absSendCode = absSendCode;
   window.nfAbsOpen_ = openAbs_;
 
   function paint_() {
