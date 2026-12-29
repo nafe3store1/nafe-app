@@ -7,9 +7,21 @@
   function setNet(o){ if (NETOFF !== o) { NETOFF = o; window.NAFE_OFFLINE = o; try { window.dispatchEvent(new Event('nafe-net')); } catch(_){} } }
   /* 162: مفتاح الجهاز (dtk) بيتبعت مع كل طلب — بيه السيرفر يجدّد الجلسة صامت لما التوكن يخلص، من غير PIN */
   function devKey(){ var s = sess(); return (s && s.dtk) ? String(s.dtk) : ''; }
+  /* 167: سجل محلي لأحداث الأوفلاين — مش بيتبعت تليجرام ومش بيطلع للمستخدم كخطأ */
+  function offLog(fn, why){ try { var k = 'nf_offlog', a = []; try { a = JSON.parse(LS.getItem(k) || '[]'); } catch(_) { a = []; } a.push({ t: Date.now(), fn: String(fn || ''), why: String(why || '').slice(0, 120) }); if (a.length > 20) a = a.slice(-20); LS.setItem(k, JSON.stringify(a)); } catch(_) {} try { console.warn('[nf-offline]', fn, why); } catch(_) {} }
+  function postOnce(body){
+    var t0 = Date.now();
+    var ctl = window.AbortController ? new AbortController() : null, t = ctl ? setTimeout(function(){ ctl.abort(); }, 25000) : null;
+    return fetch(API, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, signal: ctl ? ctl.signal : undefined, body: JSON.stringify(Object.assign({api:'nafe', device: dev(), dtk: devKey()}, body)) }).then(function(r){
+      return r.json().then(function(j){ return j; }, function(){ var er = new Error('رد غير متوقع من السيرفر'); er.server = true; throw er; });
+    }).then(function(j){ if (t) clearTimeout(t); setNet(false); return j; }, function(e){ if (t) clearTimeout(t); var er = (e && e.server) ? e : new Error('أوفلاين: مفيش اتصال بالنت'); er.offline = !er.server; er.elapsed = Date.now() - t0; throw er; });
+  }
+  /* محاولة تانية سريعة لو الفشل جه بسرعة (نت قطع/تقطيع) — من غير ما العميل يستنى دقيقة */
   function post(body){
-    var ctl = window.AbortController ? new AbortController() : null, t = ctl ? setTimeout(function(){ ctl.abort(); }, 40000) : null;
-    return fetch(API, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, signal: ctl ? ctl.signal : undefined, body: JSON.stringify(Object.assign({api:'nafe', device: dev(), dtk: devKey()}, body)) }).then(function(r){ return r.json(); }).then(function(j){ if (t) clearTimeout(t); setNet(false); return j; }, function(e){ if (t) clearTimeout(t); setNet(true); var er = new Error('أوفلاين: مفيش اتصال بالنت'); er.offline = true; throw er; });
+    return postOnce(body).catch(function(e){
+      if (!e || e.server || (e.elapsed && e.elapsed > 8000)) throw e;
+      return new Promise(function(r){ setTimeout(r, 800); }).then(function(){ return postOnce(body); });
+    });
   }
   function rcKey(fn, a){ var s = fn + '|' + JSON.stringify(a || []), h = 5381, i; for (i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return 'nf_rc_' + fn + '_' + (h >>> 0).toString(36); }
   function rcPut(fn, a, r){ try { var j = JSON.stringify({ t: Date.now(), r: r }); if (j.length < 900000) { LS.setItem(rcKey(fn, a), j); if (fn === 'getProductsData') LS.setItem('nf_lastsync', String(Date.now())); } } catch(_){} }
@@ -48,7 +60,17 @@
     var a = args.slice(0, args.length - 1);
     var isRead = /^get[A-Z]/.test(fn) && fn !== 'getAppUrlData';
     return post({ fn:'call', token:s.token, name:fn, args:a }).catch(function(e){
-      if (e && e.offline) { if (isRead) { var c = rcGet(fn, a); if (c !== null) return c; var er = new Error('أوفلاين: مفيش بيانات محفوظة للشاشة دي'); er.offline = true; throw er; } var er2 = new Error('أوفلاين: العملية دي محتاجة إنترنت'); er2.offline = true; throw er2; }
+      if (e && e.offline) {
+        /* 167: مفيش throw للأوفلاين — الشاشة بتشوف حالة واضحة وتقدر تجرب تاني، والحدث يتسجل محليًا */
+        if (isRead) {
+          var c = rcGet(fn, a);
+          if (c !== null) { window.__nfStale = 1; try { offLog(fn, 'كاش قديم'); } catch(_) {} return c; }
+          offLog(fn, 'مفيش كاش');
+          return { success:false, soft:true, offline:true, code:'OFFLINE_NOCACHE', fn:fn, message:'مفيش نت ومفيش بيانات محفوظة للشاشة دي — جرّب تاني' };
+        }
+        offLog(fn, 'عملية محتاجة نت');
+        return { success:false, soft:true, offline:true, code:'OFFLINE_WRITE', fn:fn, message:'مفيش نت — العملية دي محتاجة إنترنت، جرّب تاني' };
+      }
       throw e;
     }).then(function(r){
       if (isRead && r && r.success !== false && r.code !== 'AUTH') rcPut(fn, a, r);

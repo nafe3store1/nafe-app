@@ -3044,6 +3044,8 @@
       /* أخطاء الشبكة/السكربتات الخارجية مش مفيدة — بنسيبها */
       if (/Script error\.?$/i.test(m)) return;
       if (/Failed to fetch|NetworkError|Load failed|net::ERR/i.test(m)) return;
+      /* 167: أحداث الأوفلاين مش أخطاء — تتسجل محليًا بس ومش تتبعت تليجرام */
+      if (/أوفلاين|مفيش بيانات محفوظة|مفيش نت|OFFLINE_(NOCACHE|WRITE)/.test(m)) { try { console.info('[nf-offline]', m); } catch (x) {} return; }
       send({ msg: m, file: String(file || '').replace(/^.*\//, ''), line: line || '', col: col || '', stack: String(stack || '').slice(0, 600) });
     } catch (e) {}
   }
