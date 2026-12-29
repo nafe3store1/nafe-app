@@ -137,6 +137,8 @@
 
   function applyAuthSession(d) {
     try { AUTH.ok = true; AUTH.verified = true; AUTH.at = Date.now(); authSave_(d); } catch (e) {}
+    try { window.__nfAuth = 'ok'; window.__nfSoft = 0; } catch (e) {}
+    try { if (typeof window.nfBar === 'function') window.nfBar('✅ الجلسة اتأكدت', true); } catch (e) {}
     STATE.user = d.userName; STATE.password = d.password; STATE.isMaster = d.isMaster;
     POS_SCAN.start(STATE.user, STATE.isMaster);
     STATE.settings = d.storeSettings || {}; STATE.shift = d.shiftStatus || {};

@@ -39,10 +39,15 @@
     try { var j = JSON.stringify(r); return j.length > 400 ? j.slice(0, 400) + '…' : j; } catch (e) { return String(r); }
   }
   function errBox_(title, r) {
+    /* 163: التفاصيل الخام للمدير بس — الموظف/الكاشير يشوف السبب بكلام مفهوم من غير JSON */
+    var dev = '';
+    try {
+      var isAdm = !!(window.STATE && STATE.isMaster);
+      if (isAdm) dev = '<details style="margin-top:4px;"><summary style="cursor:pointer;opacity:.8;">التفاصيل (للمدير)</summary>'
+        + '<div dir="ltr" style="font-family:monospace;font-size:11px;word-break:break-all;opacity:.85;">' + esc(rawShort_(r)) + '</div></details>';
+    } catch (e) {}
     return '<div style="background:rgba(239,68,68,.12);border:1px solid var(--danger);border-radius:8px;padding:8px;margin-bottom:10px;font-size:12px;line-height:1.7;">'
-      + '<b>' + esc(title) + '</b>'
-      + '<details style="margin-top:4px;"><summary style="cursor:pointer;opacity:.8;">التفاصيل (للمطوّر)</summary>'
-      + '<div dir="ltr" style="font-family:monospace;font-size:11px;word-break:break-all;opacity:.85;">' + esc(rawShort_(r)) + '</div></details></div>';
+      + '<b>' + esc(title) + '</b>' + dev + '</div>';
   }
   function box(html) { openModal('🕒 الحضور', '<div style="max-height:70vh;overflow-y:auto;">' + html + '</div>'); }
 
@@ -65,6 +70,11 @@
       }
       EMP = r.token || r.tk || r.session || '';
       var isAdm = !!(r.admin || r.isAdmin || r.adm || r.admin === 1);
+      if (window.__QR) {
+        var _q = String(window.__QR); window.__QR = '';
+        try { await attQrPunch_(_q); } catch (e2) {}
+        return;
+      }
       if (isAdm) { ADM = EMP; return attAdminScreen(); }
       return attEmpScreen('');
     } catch (e) {
@@ -136,7 +146,14 @@
     try { me = await api('attMe', EMP); } catch (e) { me = { __err: (e && e.message) || 'خطأ' }; }
     hideLoader();
     var pendFlag_ = false;
-    try { if (me && me.ok) { var pp_ = await api('attMyPendingData', EMP); if (pp_ && pp_.ok && pp_.pending) pendFlag_ = true; } } catch (e) {}
+    /* 163: النداء ده مش مسموح على السيرفر (بيرجع «غير مدعوم» وبياكل ثانيتين كل مرة) — بنجربه مرة واحدة بس */
+    try {
+      if (me && me.ok && window.__nfAttPend !== 0) {
+        var pp_ = await api('attMyPendingData', EMP);
+        if (pp_ && pp_.ok && pp_.pending) pendFlag_ = true;
+        else if (pp_ && String(pp_.msg || '').indexOf('غير مدعوم') >= 0) window.__nfAttPend = 0;
+      }
+    } catch (e) {}
     var t = {}, nm = STATE.user || '', warn = '';
     if (me && me.ok) { nm = me.name || nm; t = me.today || {}; }
     else {
@@ -164,9 +181,69 @@
       + '<div class="form-row" style="margin:8px 0 0;"><input type="text" id="attNoteIn" maxlength="200" placeholder="✍️ ملاحظة (اختياري) — مثال: جيت متأخر بسبب المواصلات" style="width:100%;"></div>'
       + '<button class="btn w-100" style="margin-top:8px;" onclick="nfAttMyDays()">📅 أيامي وراتبي</button>'
       + '<button class="btn w-100" style="margin-top:6px;opacity:.85;" onclick="nfAttTablet()">📱 تسجيل من جهاز المحل</button>'
+      + '<button class="btn w-100" style="margin-top:6px;background:var(--gold);color:#111;font-weight:800;" onclick="nfAttQrScan()">📷 امسح كيو ار المحل</button>'
     );
     PENDING = '';
   }
+
+
+  /* ---------- 164: كيو ار الحضور (إضافة) ---------- */
+  var QR_TIMER = 0, QR_EXP = 0;
+  function attQrUrl_(tk) { return location.origin + location.pathname + '?qr=' + encodeURIComponent(tk); }
+  function attQrImg_(text, sz) {
+    try { if (typeof qrcode === 'undefined') return ''; var q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createImgTag(sz || 6, 6); } catch (e) { return ''; }
+  }
+  function attQrPaint_(tk, exp, ttl) {
+    var el = document.getElementById('attQrBox'); if (!el) return;
+    var img = attQrImg_(attQrUrl_(tk), 6);
+    el.innerHTML = '<div style="background:#fff;display:inline-block;padding:10px;border-radius:12px;">' + (img || '<div style="color:#111;padding:20px;">مفيش مكتبة كيو ار</div>') + '</div>'
+      + '<div style="margin-top:12px;font-size:13px;">الكود بيتجدد لوحده · <b id="attQrLeft">--</b></div>'
+      + '<div style="font-size:11px;opacity:.65;margin-top:4px;word-break:break-all;" dir="ltr">' + esc(tk) + '</div>'
+      + '<button class="btn w-100" style="margin-top:10px;" onclick="nfAttQrRefresh()">🔄 كود جديد الآن</button>'
+      + '<div style="font-size:11.5px;opacity:.75;margin-top:10px;line-height:1.8;">الموظف يفتح التطبيق على تليفونه ← «حضور وانصراف» ← «📷 امسح كيو ار المحل»<br>أو يمسح الكود بكاميرا الموبايل العادية وهيفتح التطبيق لوحده.</div>';
+    QR_EXP = Number(exp) || 0;
+    if (QR_TIMER) clearInterval(QR_TIMER);
+    QR_TIMER = setInterval(function () {
+      var left = Math.max(0, Math.round((QR_EXP - Date.now()) / 1000));
+      var b = document.getElementById('attQrLeft'); if (b) b.textContent = left + ' ثانية';
+      if (left <= 4) { clearInterval(QR_TIMER); QR_TIMER = 0; attQrRefresh_(); }
+    }, 1000);
+  }
+  async function attQrRefresh_() {
+    var el = document.getElementById('attQrBox'); if (!el) return;
+    if (!EMP) { el.innerHTML = errBox_('لازم تدخل الحضور الأول', {}); return; }
+    var r = await api('attQrIssueData', EMP);
+    if (!r || r.__err || !r.ok) { el.innerHTML = errBox_('تعذر توليد الكود: ' + ((r && (r.msg || r.__err)) || 'مفيش رد'), r); return; }
+    attQrPaint_(r.token, r.exp, r.ttl);
+  }
+  window.nfAttQrRefresh = function () { attQrRefresh_(); };
+  window.nfAttQrShow = function () {
+    if (QR_TIMER) { clearInterval(QR_TIMER); QR_TIMER = 0; }
+    nfScreenOpen('attqr', '🖥️ كيو ار الحضور', '<div id="attQrBox" style="text-align:center;padding:14px;">⏳ جاري توليد الكود...</div>');
+    attQrRefresh_();
+  };
+  window.nfAttQrClose = function () { if (QR_TIMER) { clearInterval(QR_TIMER); QR_TIMER = 0; } nfScreenClose('attqr'); };
+  async function attQrPunch_(tk) {
+    var r = await api('attQrPunchData', tk, EMP, attDevId_(), nfDevice_(), '');
+    var ok = !!(r && r.ok);
+    var msg = (r && (r.msg || r.__err)) || (ok ? 'تم التسجيل' : 'تعذر التسجيل');
+    box('<div style="font-size:16px;font-weight:800;color:' + (ok ? 'var(--success)' : 'var(--danger)') + ';">' + (ok ? '✅ ' : '⚠️ ') + esc(msg) + '</div>'
+      + (ok ? '<div style="font-size:12px;opacity:.8;margin-top:6px;">النوع: ' + esc(r.kind === 'out' ? 'انصراف' : 'حضور') + (r.qrAge !== undefined ? ' · عمر الكود ' + r.qrAge + ' ثانية' : '') + '</div>' : '')
+      + '<button class="btn w-100" style="margin-top:10px;" onclick="attOpen()">🔄 تحديث شاشة الحضور</button>');
+  }
+  window.nfAttQrScan = function () {
+    if (typeof Html5Qrcode === 'undefined') { toast('افتح كاميرا الموبايل وامسح الكود اللي على شاشة المحل — هيفتح التطبيق لوحده', false); return; }
+    nfScreenOpen('attqrscan', '📷 مسح كيو ار المحل', '<div id="attQrReader" style="width:100%;"></div><div style="font-size:12px;opacity:.75;margin-top:8px;text-align:center;">وجّه الكاميرا ناحية الكود اللي على شاشة المحل</div>');
+    try {
+      var sc = new Html5Qrcode('attQrReader'); window.__attQrScanner = sc;
+      sc.start({ facingMode: 'environment' }, { fps: 10, qrbox: 240 }, function (txt) {
+        try { sc.stop(); } catch (e) {}
+        nfScreenClose('attqrscan');
+        var tk = String(txt || ''); try { var u = new URL(tk); var q = u.searchParams.get('qr'); if (q) tk = q; } catch (e) {}
+        attQrPunch_(tk);
+      }, function () {});
+    } catch (e) { toast('تعذر فتح الكاميرا', true); }
+  };
 
   /* ---------- الجهاز + الكاميرا ---------- */
   function attDevId_() {
@@ -324,7 +401,8 @@
     var tabs = '<div class="flex-gap" style="margin-bottom:10px;flex-wrap:wrap;">'
       + btnTab('pend', '⏳ معلّق', tab) + btnTab('dev', '📱 الأجهزة', tab) + btnTab('att', '🚪 المحاولات', tab) + btnTab('for', '➕ تسجيل لموظف', tab) + btnTab('set2', '⏰ أوقات الدوام', tab) + btnTab('net', '🌐 الشبكة', tab)
       + btnTab('codes', '🔑 الأكواد', tab) + btnTab('today', '📋 النهارده', tab)
-      + btnTab('month', '📊 الشهر', tab) + btnTab('cfg', '⚙️ الإعدادات', tab) + '</div>';
+      + btnTab('month', '📊 الشهر', tab) + btnTab('cfg', '⚙️ الإعدادات', tab)
+      + '<button class="btn btn-sm" style="background:var(--gold);color:#111;font-weight:800;" onclick="nfAttQrShow()">🖥️ كيو ار الحضور</button>' + '</div>';
     var body = tab === 'pend' ? adminPend() : tab === 'dev' ? adminDev() : tab === 'att' ? adminAttempts() : tab === 'for' ? adminPunchFor() : tab === 'set2' ? adminTimes() : tab === 'net' ? adminNet(d)
       : tab === 'codes' ? adminCodes() : tab === 'today' ? adminToday(d) : tab === 'month' ? adminMonth(d) : adminCfg(d);
     box(tabs + body);

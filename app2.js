@@ -2860,6 +2860,8 @@
     if (ok) { barHideWhenIdle(); }
   }
 
+  /* 163: الشريط الأحمر كان بيفضل ظاهر بعد الدخول — لازم يتشال أول ما الجلسة تتأكد */
+  window.nfBar = banner;
   function fastOpen() {
     if (window.__nfFastOpened) return;
     var snap = null;
