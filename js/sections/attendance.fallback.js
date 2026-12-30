@@ -292,7 +292,7 @@
       else { /* 150: مفيش أي رسالة عن الصور */ }
     });
   }
-  window.nfAttPunchNow = async function () {
+  window.nfAttPunchNow = async function (wantKind) {
     if (window.__attPunchBusy) return;
     window.__attPunchBusy = 1;
     try {
@@ -305,7 +305,7 @@
       var noteTxt_ = ''; try { noteTxt_ = String((($('attNoteIn') || {}).value) || '').trim(); } catch (e) { noteTxt_ = ''; }
       var ip = ''; try { ip = await nfIp_(); } catch (e) { ip = ''; }
       var loc = null; try { loc = await nfLoc_(); } catch (e2) { loc = null; }
-      var r = await api('attPunch2', EMP, ip, attDevId_(), nfDevice_(), loc);
+      var r = await api('attPunch2', EMP, ip, attDevId_(), nfDevice_(), loc, (wantKind === 'in' || wantKind === 'out') ? wantKind : '');
       hideLoader();
       if (!r || r.__err || !r.ok) {
         return attEmpScreen(errBox_('تعذر التسجيل: ' + ((r && (r.msg || r.__err)) || 'مفيش رد'), r));
@@ -1237,8 +1237,8 @@
       + '<div style="font-weight:700;margin-bottom:4px;">👤 ' + esc(name()) + '</div>'
       + '<div style="font-size:13px;margin-bottom:8px;">' + line + '</div>'
       + '<div style="display:flex;gap:8px;">'
-      + '<button class="btn btn-lg" style="' + base + 'background:#16a34a;' + (isIn ? 'opacity:.45;' : '') + '" ' + (isIn ? 'disabled' : 'onclick="nfAttPunchNow()"') + '>✅ حضور</button>'
-      + '<button class="btn btn-lg" style="' + base + 'background:#dc2626;' + (isIn ? '' : 'opacity:.45;') + '" ' + (isIn ? 'onclick="nfAttPunchNow()"' : 'disabled') + '>⏹️ انصراف</button>'
+      + '<button class="btn btn-lg" style="' + base + 'background:#16a34a;' + (isIn ? 'opacity:.45;' : '') + '" ' + (isIn ? 'disabled' : 'onclick="nfAttPunchNow(\'in\')"') + '>✅ حضور</button>'
+      + '<button class="btn btn-lg" style="' + base + 'background:#dc2626;' + (isIn ? '' : 'opacity:.45;') + '" ' + (isIn ? 'onclick="nfAttPunchNow(\'out\')"' : 'disabled') + '>⏹️ انصراف</button>'
       + '</div></div>';
   }
   var DIVIDER = '<div style="margin:16px 0 12px;border-top:2px dashed var(--border);"></div>'
@@ -1256,8 +1256,8 @@
           var isIn = /🟢 حاضر من/.test(h) || /⏳ عندك تسجيل/.test(h);
           var base = 'flex:1;font-size:17px;padding:14px;color:#fff;font-weight:800;border-radius:10px;border:0;';
           var two = '<div style="display:flex;gap:8px;margin:0 0 8px;">'
-            + '<button class="btn btn-lg" style="' + base + 'background:#16a34a;' + (isIn ? 'opacity:.45;' : '') + '" ' + (isIn ? 'disabled' : 'onclick="nfAttPunchNow()"') + '>✅ حضور</button>'
-            + '<button class="btn btn-lg" style="' + base + 'background:#dc2626;' + (isIn ? '' : 'opacity:.45;') + '" ' + (isIn ? 'onclick="nfAttPunchNow()"' : 'disabled') + '>⏹️ انصراف</button>'
+            + '<button class="btn btn-lg" style="' + base + 'background:#16a34a;' + (isIn ? 'opacity:.45;' : '') + '" ' + (isIn ? 'disabled' : 'onclick="nfAttPunchNow(\'in\')"') + '>✅ حضور</button>'
+            + '<button class="btn btn-lg" style="' + base + 'background:#dc2626;' + (isIn ? '' : 'opacity:.45;') + '" ' + (isIn ? 'onclick="nfAttPunchNow(\'out\')"' : 'disabled') + '>⏹️ انصراف</button>'
             + '</div>';
           h = h.replace(/<button class="btn btn-lg w-100"[^>]*onclick="nfAttPunchNow\(\)"[^>]*>[\s\S]*?<\/button>/, two);
         }
