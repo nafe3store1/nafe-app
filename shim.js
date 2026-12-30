@@ -31,6 +31,8 @@
   function evict_(){ try { var ks=[], i, k; for (i=0;i<LS.length;i++){ k=LS.key(i); if(!k||k.indexOf('nf_rc_')!==0) continue; var o=null; try{ o=JSON.parse(LS.getItem(k)||'null'); }catch(_){} ks.push({k:k,t:(o&&o.t)||0}); } ks.sort(function(a,b){return a.t-b.t;}); ks.slice(0,Math.max(5,Math.ceil(ks.length/4))).forEach(function(x){ try{ LS.removeItem(x.k); }catch(_){} }); } catch(_){} }
   function rcPut(fn, a, r){ try { var j = JSON.stringify({ t: Date.now(), r: r }); if (j.length < 900000) { try { LS.setItem(rcKey(fn, a), j); } catch(q) { evict_(); try { LS.setItem(rcKey(fn, a), j); } catch(_) {} } if (fn === 'getProductsData') LS.setItem('nf_lastsync', String(Date.now())); } } catch(_){} }
   /* 172: إحصائيات اللي متخزن محليًا — بتتعرض في «صحة النظام» */
+  /* 174: بيرجّع آخر نسخة محفوظة لأي دالة (بغض النظر عن الوسائط) — للعرض أوفلاين */
+  window.__nfCacheAny = function(fn){ try { var best=null, bt=0, i, k, o; for(i=0;i<LS.length;i++){ k=LS.key(i); if(!k||k.indexOf('nf_rc_'+fn+'_')!==0) continue; try{ o=JSON.parse(LS.getItem(k)||'null'); }catch(_){ continue; } if(o&&o.t>bt){ bt=o.t; best=o.r; } } return best; } catch(_){ return null; } };
   window.__nfCacheStats = function(){ var out=[], i, k; try { for (i=0;i<LS.length;i++){ k=LS.key(i); if(!k||k.indexOf('nf_rc_')!==0) continue; var raw=LS.getItem(k)||'', o=null; try{ o=JSON.parse(raw); }catch(_){} var fn=String(k).slice(6).replace(/_[a-z0-9]+$/,''); out.push({ fn:fn, t:(o&&o.t)||0, bytes:raw.length }); } } catch(_){} out.sort(function(a,b){return b.t-a.t;}); return out; };
   function rcGet(fn, a){ try { var o = JSON.parse(LS.getItem(rcKey(fn, a)) || 'null'); return o ? o.r : null; } catch(_) { return null; } }
   window.addEventListener('online', function(){ NETOFF = false; });

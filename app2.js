@@ -686,7 +686,24 @@
   async function custCardLoad_(ph) {
     const el = $('posCustCard'); if (!el) return; if (sqOffline_()) { el.innerHTML = ''; return; }
     const r = await runServerQuiet('getCustSummaryData', ph, STATE.password); if (formatPhoneClient($('posCustPhone').value.trim()) !== ph) return;
-    if (!r || !r.success) { el.innerHTML = '<div style="background:rgba(245,158,11,.15);border:1px solid #f59e0b;color:#fde68a;padding:5px 8px;border-radius:8px;margin-bottom:6px;font-size:12px;">⚠️ ملخص العميل مش ظاهر — <span style="cursor:pointer;text-decoration:underline;color:var(--gold);" onclick="custCardLoad_(\'' + jsAttr(ph) + '\')">🔄 إعادة المحاولة</span></div>'; return; }
+    if (!r || !r.success) {
+      /* 174: أوفلاين — نعرض الملخص المحفوظ (إجمالي الفواتير + آخر تعامل + الأرشيف + النقاط) */
+      try {
+        var offS = (typeof window.__nfCacheAny === 'function') ? window.__nfCacheAny('getCustArchiveSummaryAll') : null;
+        var ent = null;
+        if (offS && offS.list) { for (var oi = 0; oi < offS.list.length; oi++) { if (formatPhoneClient(offS.list[oi].phone) === ph) { ent = offS.list[oi]; break; } } }
+        if (ent) {
+          var N2 = function (x) { return Number(x || 0).toLocaleString('en-US'); };
+          el.innerHTML = '<div style="background:rgba(245,158,11,.15);border:1px solid #f59e0b;color:#fde68a;padding:5px 8px;border-radius:8px;margin-bottom:6px;font-size:11px;">⚠️ أوفلاين — ملخص محفوظ' + (offS.at ? ' من ' + esc(offS.at) : '') + '</div>'
+            + '<div style="background:var(--surface-2);padding:6px 8px;border-radius:8px;margin-bottom:6px;font-size:12px;line-height:1.9;">'
+            + '🛒 <b>' + N2(ent.invCount) + '</b> فاتورة • صافي <b>' + N2(ent.invValue) + '</b> ج'
+            + (ent.archLines ? '<br>🗄️ أرشيف قديم: <b>' + N2(ent.archLines) + '</b> قطعة • <b>' + N2(ent.archValue) + '</b> ج' : '')
+            + (ent.lastAny ? '<br>📅 آخر تعامل: <b>' + esc(ent.lastAny) + '</b>' : '')
+            + '<br>⭐ النقاط: <b>' + N2(ent.pts) + '</b></div>';
+          return;
+        }
+      } catch (e) {}
+      el.innerHTML = '<div style="background:rgba(245,158,11,.15);border:1px solid #f59e0b;color:#fde68a;padding:5px 8px;border-radius:8px;margin-bottom:6px;font-size:12px;">⚠️ ملخص العميل مش ظاهر — <span style="cursor:pointer;text-decoration:underline;color:var(--gold);" onclick="custCardLoad_(\'' + jsAttr(ph) + '\')">🔄 إعادة المحاولة</span></div>'; return; }
     if (!r.known) { el.innerHTML = ''; return; }
     const N = x => Number(x || 0).toLocaleString('en-US'), alert_ = [];
     if (r.onAccount > 0) alert_.push('⚠️ عليه <b>' + N(r.onAccount) + ' ج</b> على الحساب (' + r.onAccountCount + ')');
@@ -859,7 +876,7 @@
       if (!STATE.password) return;
       _prefBusy = true;
       /* 173: كل القراءات ما عدا الأرشيف — الأرشيف بيفضل بيتقري عند الطلب بس */
-      var fns = ['getProductsData','getAllCustomers','getCashDashboardData','getCashExpectedData','getCashLedgerData','getSuppliersData','getMyPermsData','getPermissionsData','getFixedExpensesData','getMoneySectionsData','getItemHistoryData','getProductScoresData','getFreeItemsData','getSkuGroupsData','getSharedSkuGroupsData','getDamagedData','getRequestsData','getRequestsBadgeData','getRequestMatchesData','getRecentEntriesData','getRecentInvoicesBundle','getRecentVouchersData','getNoteMoneyData','getMyPayData','getPayrollSettingsData','getTopBarData','getAutoOffersInfoData','getSmartInsights','getSmartSuggestions','getExternalLinksData','getEmpLookupData','getAdminLog','getTelegramConfigData'];
+      var fns = ['getProductsData','getAllCustomers','getCashDashboardData','getCashExpectedData','getCashLedgerData','getSuppliersData','getMyPermsData','getPermissionsData','getFixedExpensesData','getMoneySectionsData','getItemHistoryData','getProductScoresData','getFreeItemsData','getSkuGroupsData','getSharedSkuGroupsData','getDamagedData','getRequestsData','getRequestsBadgeData','getRequestMatchesData','getRecentEntriesData','getRecentInvoicesBundle','getRecentVouchersData','getNoteMoneyData','getMyPayData','getPayrollSettingsData','getTopBarData','getAutoOffersInfoData','getSmartInsights','getSmartSuggestions','getExternalLinksData','getEmpLookupData','getAdminLog','getTelegramConfigData','getCustArchiveSummaryAll'];
       var map = {}, i;
       /* 3 في نفس الوقت — أسرع من واحد ورا التاني، وأخف من الكل مرة واحدة */
       for (i = 0; i < fns.length; i += 3) {
@@ -3240,7 +3257,7 @@
     } catch (e) { toast('تعذر فتح ملف العميل', true); }
   };
   /* 171: حارس تطابق البناء — لو الصفحة جت من الشبكة والملفات من الكاش، امسح الكاش وحدّث مرة واحدة */
-  window.NF_APP2_BUILD = '173';
+  window.NF_APP2_BUILD = '174';
   (function () {
     try {
       var pageB = String(window.NF_BUILD || ''), appB = String(window.NF_APP2_BUILD || '');
