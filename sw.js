@@ -1,4 +1,4 @@
-var C = 'nafe-android-shell-v95';
+var C = 'nafe-android-shell-v96';
 var FILES = ['index.html','app1.js','app2.js','config.js','shim.js','manifest.webmanifest','pos-scan.js','receipt-lines-safe.js','pos-scan-worker.js','zxing.min.js','css/base.css','js/sections/attendance.js','js/sections/attendance.fallback.js','js/manifest.json','js/loader.js'];
 var CDN = ['https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js','https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js','https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'];
 /* 171: الملفات الأساسية تتجاب من الشبكة الأول (زي index.html) — قبل كده الصفحة كانت بتتحدث والجافاسكريبت يفضل من الكاش */
