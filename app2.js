@@ -208,6 +208,23 @@
   }
   async function addCommissionFromCash() { const amt = Number($('cxAmt').value); if (!(amt > 0)) return toast('اكتب مبلغ العمولة', true); if (!confirm('تسجيل عمولة ' + amt + ' ج؟')) return; showLoader('جاري الإيداع...'); const r = await runServer('addCashCommission', amt, $('cxNote').value, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { try { vch(r); } catch (e) {} loadCashDashboard(); renderCashExpected(); } }
   async function loadCashMoves() { const el = $('cashMovesList'); if (!el) return; const r = await runServerQuiet('getCashLedgerData', STATE.password); if (!r || !r.success) { el.textContent = 'تعذر التحميل'; return; } const f = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); el.innerHTML = r.list.length ? r.list.map(m => '<div style="border-bottom:1px solid #334155;padding:4px 0;display:flex;justify-content:space-between;gap:6px;"><span><b>' + esc(m.id) + '</b> • ' + esc(m.kind) + '<br><span style="color:var(--muted);">' + esc(m.note) + ' • ' + esc(m.d) + ' ' + esc(m.tm) + '</span></span><b style="color:' + (m.bal ? 'var(--muted)' : (m.amt < 0 ? 'var(--danger)' : 'var(--success)')) + ';white-space:nowrap;">' + (m.bal ? '' : (m.amt > 0 ? '+' : '')) + f(m.amt) + '</b></div>').join('') + (r.total > r.list.length ? '<div style="color:var(--muted);">آخر ' + r.list.length + ' من ' + r.total + '</div>' : '') : 'مفيش حركات'; }
+  /* 170: حفظ مباشر للكاش باليد ورأس المال (مفيش صف جرد — التعديل يتسجل في سجل الإدارة) */
+  async function saveMainWallet_() {
+    try {
+      if (!$('cashPhys') || !$('cashCap')) return;
+      const ph = numAr($('cashPhys').value), cap = numAr($('cashCap').value);
+      const cur = (window.__cx && window.__cx.physical != null) ? Number(window.__cx.physical) : null;
+      const curCap = (window.__cx && window.__cx.opening && window.__cx.opening.original != null) ? Number(window.__cx.opening.original) : null;
+      const msg = 'حفظ أرقام المحفظة الأساسية؟\nالكاش باليد: ' + (cur != null ? cur + ' ← ' : '') + ph + ' ج\nرأس مال أول الشهر: ' + (curCap != null ? curCap + ' ← ' : '') + cap + ' ج\n\nمفيش صف جرد ومفيش حركة كاش — التعديل بيتسجل في سجل الإدارة.';
+      if (!confirm(msg)) return;
+      showLoader('جاري حفظ أرقام المحفظة الأساسية...');
+      const r = await runServer('saveMainWalletData', { cashPhysical: ph, cashCap: cap });
+      hideLoader();
+      toast((r && r.message) || 'تعذر الحفظ', !(r && r.success));
+      if (r && r.success) { try { if ($('cashCap')) $('cashCap').value = r.cashCap; } catch (e) {} loadCashDashboard(); }
+    } catch (e) { hideLoader(); toast('تعذر الحفظ', true); }
+  }
+  window.saveMainWallet_ = saveMainWallet_;
   async function saveWalletsAudit() { const ph_ = numAr($('cashPhys').value) || 0, ws_ = (STATE.dynamicWallets || []).reduce((a, w) => a + (Number(w.balance) || 0), 0), nm_ = Number(String(($('nmTotalIn') || {}).textContent || '').replace(/[^0-9.]/g, '')) || 0, tot_ = Math.round((ph_ + ws_ + nm_) * 100) / 100, sig_ = ph_ + '|' + (STATE.dynamicWallets || []).map(w => (w.number || w.name) + ':' + w.balance).join(',') + '|' + nm_; if (STATE.lastAuditSig === sig_ && Date.now() - (STATE.lastAuditAt || 0) < 180000) return toast('الجرد ده اتثبت بنفس الأرقام من لحظات. مش هتثبته تاني', true); if (!confirm('تثبيت جرد الكاش والمحافظ؟\nكاش باليد: ' + ph_ + '\nالمحافظ: ' + Math.round(ws_ * 100) / 100 + (nm_ ? '\nفلوس مكتوبة مضمّنة (بتتحسب): ' + nm_ : '') + '\nالمعدود الإجمالي: ' + tot_)) return; STATE.lastAuditSig = sig_; STATE.lastAuditAt = Date.now(); showLoader('جاري تثبيت جرد الكاش والمحافظ...'); const r = await runServer('saveWalletsAuditData', { cashPhysical: numAr($('cashPhys').value), cashCap: $('cashCap').value, walletsList: STATE.dynamicWallets, base: STATE.cashBase }, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { loadCashDashboard(); vch(r); } else if (r.stale) { STATE.lastAuditSig = ''; loadCashDashboard(); } }
   async function doTransferFunds() {
     const pick = (s, i) => { const v = $(s).value; return v === 'CUSTOM' ? 'CUSTOM:' + ($(i).value || '').trim() : v; };
