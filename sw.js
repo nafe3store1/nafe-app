@@ -1,4 +1,4 @@
-var C = 'nafe-android-shell-v91';
+var C = 'nafe-android-shell-v92';
 var FILES = ['index.html','app1.js','app2.js','config.js','shim.js','manifest.webmanifest','pos-scan.js','receipt-lines-safe.js','pos-scan-worker.js','zxing.min.js','css/base.css','js/sections/attendance.js','js/sections/attendance.fallback.js','js/manifest.json','js/loader.js'];
 var CDN = ['https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js','https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'];
 
@@ -57,5 +57,6 @@ self.addEventListener('fetch', function (e) {
   var sc = '/'; try { sc = new URL(self.registration.scope).pathname; } catch (err) {}
   var rel = (u.pathname.indexOf(sc) === 0) ? u.pathname.slice(sc.length) : '';
   if (FILES.indexOf(rel) < 0) return;
-  e.respondWith(cacheFirst(r, rel));
+  /* 171: شبكة أولاً لملفات القشرة — الكاش بديل للأوفلاين بس (كان cache-first فبيخلي JS قديم يفضل شغال بعد النشر) */
+  e.respondWith(networkFirst(r, rel));
 });

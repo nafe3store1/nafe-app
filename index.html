@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="nf-build" content="171">
   <script>
 try{ if(localStorage.getItem('swCleanup')!=='141'){
   if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations){
@@ -266,7 +267,7 @@ try{ if(localStorage.getItem('swCleanup')!=='141'){
       <div class="card">
         <div class="card-header"><span class="card-title">📱 جرد الكاش والمحافظ (عدد غير محدود)</span></div>
         <div id="cashTilesBox"></div>
-        <div id="mainWalletRow" style="background:var(--surface-2);padding:8px;border-radius:8px;border:1px solid var(--border);display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px;"><input type="text" value="💵 كاش باليد" readonly style="flex:1.2;min-width:110px;padding:7px;opacity:.85;"><input type="text" value="" readonly placeholder="—" style="flex:1.2;min-width:115px;padding:7px;opacity:.45;"><input type="text" inputmode="decimal" id="cashPhys" placeholder="الرصيد" style="flex:1;min-width:85px;padding:7px;font-weight:700;color:var(--success);" oninput="window.__physTouched=1;recalcDynamicWalletsLive()" onkeyup="window.__physTouched=1;recalcDynamicWalletsLive()" onchange="recalcDynamicWalletsLive()"><button class="btn btn-sm" disabled style="opacity:.35;" title="المحفظة الأساسية مش بتتشال">✕</button></div><div id="mainCapitalRow" style="background:var(--surface-2);padding:8px;border-radius:8px;border:1px solid var(--border);display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;"><input type="text" value="🏦 رأس مال أول الشهر" readonly style="flex:1.2;min-width:110px;padding:7px;opacity:.85;"><input type="text" value="" readonly placeholder="—" style="flex:1.2;min-width:115px;padding:7px;opacity:.45;"><input type="number" id="cashCap" placeholder="رأس المال" style="flex:1;min-width:85px;padding:7px;font-weight:700;color:var(--gold);"><button class="btn btn-sm btn-gold" onclick="saveMainWallet_()" title="حفظ الكاش باليد ورأس المال — مفيش صف جرد">💾 حفظ</button></div><div style="font-size:11px;color:var(--muted);margin:0 0 8px;line-height:1.7;">الحفظ ده بيعدّل الأرقام بس وبيسجّل التعديل في سجل الإدارة (قديم ← جديد). الجرد الفعلي بيفضل من زرار «تثبيت جرد الكاش والمحافظ» اللي تحت.</div>
+        <div id="mainWalletRow" style="background:var(--surface-2);padding:8px;border-radius:8px;border:1px solid var(--border);display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px;"><input type="text" value="💵 كاش باليد" readonly style="flex:1.2;min-width:110px;padding:7px;opacity:.85;"><input type="text" value="" readonly placeholder="—" style="flex:1.2;min-width:115px;padding:7px;opacity:.45;"><input type="text" inputmode="decimal" id="cashPhys" placeholder="الرصيد" style="flex:1;min-width:85px;padding:7px;font-weight:700;color:var(--success);" oninput="window.__physTouched=1;recalcDynamicWalletsLive()" onkeyup="window.__physTouched=1;recalcDynamicWalletsLive()" onchange="recalcDynamicWalletsLive()"><button class="btn btn-sm" disabled style="opacity:.35;" title="المحفظة الأساسية مش بتتشال">✕</button></div><div id="mainCapitalRow" style="background:var(--surface-2);padding:8px;border-radius:8px;border:1px solid var(--border);display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;"><input type="text" value="🏦 رأس مال أول الشهر" readonly style="flex:1.2;min-width:110px;padding:7px;opacity:.85;"><input type="text" value="" readonly placeholder="—" style="flex:1.2;min-width:115px;padding:7px;opacity:.45;"><input type="number" id="cashCap" placeholder="رأس المال" style="flex:1;min-width:85px;padding:7px;font-weight:700;color:var(--gold);"><button class="btn btn-sm btn-gold" onclick="if(window.saveMainWallet_)saveMainWallet_();else alert('التطبيق محتاج تحديث — اقفله وافتحه تاني')" title="حفظ الكاش باليد ورأس المال — مفيش صف جرد">💾 حفظ</button></div><div style="font-size:11px;color:var(--muted);margin:0 0 8px;line-height:1.7;">الحفظ ده بيعدّل الأرقام بس وبيسجّل التعديل في سجل الإدارة (قديم ← جديد). الجرد الفعلي بيفضل من زرار «تثبيت جرد الكاش والمحافظ» اللي تحت.</div>
         <div id="dynamicWalletsList" style="max-height:260px;overflow-y:auto;margin-bottom:6px;display:flex;flex-direction:column;gap:8px;"></div>
         <button class="btn btn-sm btn-gold w-100" style="margin-bottom:10px;" onclick="addDynamicWalletRow()">+ إضافة محفظة / خط</button>
         <div class="admin-only" style="border-top:1px solid var(--border);padding-top:10px;margin-bottom:10px;">
@@ -478,6 +479,23 @@ try{ if(localStorage.getItem('swCleanup')!=='141'){
     };
     setInterval(addBadge, 3000); addBadge();
   } catch (e) {}
+})();
+</script>
+<script>
+/* 171: منع تشغيل HTML جديد مع JS قديم من الكاش (نسختين مختلفتين في نفس الصفحة) */
+(function(){
+  try{
+    var m=document.querySelector('meta[name="nf-build"]');
+    var want=m?String(m.getAttribute('content')||''):'';
+    var got=window.NF_BUILD?String(window.NF_BUILD):'';
+    if(!want||!got||want===got) return;
+    var key='nfHeal_'+want;
+    try{ if(sessionStorage.getItem(key)==='1') return; sessionStorage.setItem(key,'1'); }catch(e){}
+    var jobs=[];
+    try{ if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations){ jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){ return Promise.all(rs.map(function(r){ return r.unregister(); })); })); } }catch(e){}
+    try{ if(window.caches&&caches.keys){ jobs.push(caches.keys().then(function(ks){ return Promise.all(ks.filter(function(k){ return k.indexOf('nafe-android-shell-')===0; }).map(function(k){ return caches.delete(k); })); })); } }catch(e){}
+    Promise.all(jobs).then(function(){ location.reload(); },function(){ location.reload(); });
+  }catch(e){}
 })();
 </script>
 </body>
