@@ -858,9 +858,16 @@
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       if (!STATE.password) return;
       _prefBusy = true;
-      var fns = ['getProductsData','getAllCustomers','getCashDashboardData','getSuppliersData','getMyPermsData','getFixedExpensesData','getItemHistoryData'];
-      var map = {};
-      for (var i = 0; i < fns.length; i++) { try { var r = await runServerQuiet(fns[i]); map[fns[i]] = !!(r && r.success !== false); } catch (e) { map[fns[i]] = false; } }
+      /* 173: كل القراءات ما عدا الأرشيف — الأرشيف بيفضل بيتقري عند الطلب بس */
+      var fns = ['getProductsData','getAllCustomers','getCashDashboardData','getCashExpectedData','getCashLedgerData','getSuppliersData','getMyPermsData','getPermissionsData','getFixedExpensesData','getMoneySectionsData','getItemHistoryData','getProductScoresData','getFreeItemsData','getSkuGroupsData','getSharedSkuGroupsData','getDamagedData','getRequestsData','getRequestsBadgeData','getRequestMatchesData','getRecentEntriesData','getRecentInvoicesBundle','getRecentVouchersData','getNoteMoneyData','getMyPayData','getPayrollSettingsData','getTopBarData','getAutoOffersInfoData','getSmartInsights','getSmartSuggestions','getExternalLinksData','getEmpLookupData','getAdminLog','getTelegramConfigData'];
+      var map = {}, i;
+      /* 3 في نفس الوقت — أسرع من واحد ورا التاني، وأخف من الكل مرة واحدة */
+      for (i = 0; i < fns.length; i += 3) {
+        var grp = fns.slice(i, i + 3);
+        await Promise.all(grp.map(function (fn) {
+          return Promise.resolve(runServerQuiet(fn)).then(function (r) { map[fn] = !!(r && r.success !== false); }, function () { map[fn] = false; });
+        }));
+      }
       _prefAt = Date.now();
       try { localStorage.setItem('nf_pref', JSON.stringify({ at: _prefAt, map: map })); } catch (e) {}
     } finally { _prefBusy = false; }
@@ -2616,6 +2623,26 @@
     var b = bigBtn(); if (!b) return;
     var show = shopOpen() && !punchedIn();
     b.style.display = show ? 'block' : 'none';
+    /* 173: «مش مسجل؟ بلّغ» — لو الزرار ظاهر وهو متأكد إنه سجل، يبلّغ المدير بدل ما يفضل يدوس */
+    try {
+      var rb = document.getElementById('attBigReport');
+      if (!show) { if (rb) rb.style.display = 'none'; }
+      else {
+        if (!rb) {
+          rb = document.createElement('div'); rb.id = 'attBigReport';
+          rb.style.cssText = 'margin:-4px 0 10px;text-align:center;';
+          rb.innerHTML = '<a href="javascript:void(0)" style="font-size:12px;color:var(--gold);text-decoration:underline;">مش مسجل؟ بلّغ المدير</a>';
+          rb.onclick = function () { nfAttReport_(); };
+          if (b.parentNode) b.parentNode.insertBefore(rb, b.nextSibling);
+        }
+        rb.style.display = 'block';
+      }
+    } catch (e) {}
+    function nfAttReport_() {
+      var note = '';
+      try { note = prompt('اكتب ملاحظتك (اختياري) — هتوصل للمدير:') || ''; } catch (e) { note = ''; }
+      try { runServerQuiet('attPunchIssueReport', note).then(function (r) { toast((r && r.message) || 'اتسجل البلاغ', !(r && r.success)); }, function () { toast('تعذر إرسال البلاغ — جرّب تاني', true); }); } catch (e) { toast('تعذر إرسال البلاغ', true); }
+    }
     try {
       var old = document.getElementById('attBigNote');
       if (!show && shopOpen() && pendToday_() && !(SYNC.me && SYNC.me.open)) {
@@ -3213,7 +3240,7 @@
     } catch (e) { toast('تعذر فتح ملف العميل', true); }
   };
   /* 171: حارس تطابق البناء — لو الصفحة جت من الشبكة والملفات من الكاش، امسح الكاش وحدّث مرة واحدة */
-  window.NF_APP2_BUILD = '172';
+  window.NF_APP2_BUILD = '173';
   (function () {
     try {
       var pageB = String(window.NF_BUILD || ''), appB = String(window.NF_APP2_BUILD || '');
