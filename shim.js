@@ -17,9 +17,12 @@
     }).then(function(j){ if (t) clearTimeout(t); setNet(false); return j; }, function(e){ if (t) clearTimeout(t); var er = (e && e.server) ? e : new Error('أوفلاين: مفيش اتصال بالنت'); er.offline = !er.server; er.elapsed = Date.now() - t0; throw er; });
   }
   /* محاولة تانية سريعة لو الفشل جه بسرعة (نت قطع/تقطيع) — من غير ما العميل يستنى دقيقة */
+  /* 171: عمليات الفلوس مش بتتعاد لوحدها — لو الرد ضاع بعد ما السيرفر نفّذ، الإعادة بتسجل الحركة مرتين */
+  var NO_RETRY = { transferCashFunds:1, withdrawCashCommission:1, addCashCommission:1, addCommissionToCash:1, paySupplierDebtData:1, saveWalletsAuditData:1, saveMainWalletData:1, saveFawryAuditData:1, onAcctCreateData:1, onAcctCancelData:1, onAcctSalaryData:1, savePurchaseInvoiceData:1, recordDamagedItem:1, moveDamagedData:1, transferWarehouseStockData:1, refundSale:1, openNewShift:1, closeCurrentShift:1, couponRedeem:1, applyCodeFast:1, restoreSmartBackup:1, restoreTrashData:1, deleteCustomer:1, adjustSupplierBalanceData:1, markOwedPaidData:1, approveOwedData:1 };
   function post(body){
     return postOnce(body).catch(function(e){
       if (!e || e.server || (e.elapsed && e.elapsed > 8000)) throw e;
+      if (body && body.name && NO_RETRY[body.name]) { var er2 = new Error('الاتصال قطع في نص العملية — مش هينفع نعيدها لوحدنا. راجع السجل/الرصيد الأول وبعدين جرّب تاني'); er2.noRetry = true; throw er2; }
       return new Promise(function(r){ setTimeout(r, 800); }).then(function(){ return postOnce(body); });
     });
   }

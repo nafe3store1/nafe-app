@@ -62,6 +62,10 @@
   let frQt_ = null;
   function frQuiet_() { clearTimeout(frQt_); frQt_ = setTimeout(async () => { if (!bgIdle_()) return; const r = await runServerQuiet('getFreeItemsData'); if (!r || !r.success || !bgIdle_()) return; const a = document.activeElement; if (a && a.closest && a.closest('#freeItemsBox') && a.tagName === 'INPUT') return; STATE.freeItems = r.items || []; STATE.freeLog = r.log || []; renderFreeKeep(); }, 1200); }
   function renderFreeKeep() { const keep = [...document.querySelectorAll('#freeItemsBox input[id^="frc"],#freeItemsBox input[id^="frs"]')].filter(e => e.value !== e.defaultValue).map(e => [e.id, e.value]); renderFreeItems(); keep.forEach(k => { const e = $(k[0]); if (e) e.value = k[1]; }); }
+  /* 171: قفل ضغط مزدوج لعمليات الفلوس — مفتاح لكل عملية، بيتفك في finally */
+  const NF_BUSY_ = {};
+  function nfBusy_(k) { try { if (NF_BUSY_[k]) { toast('العملية دي شغالة بالفعل — استنى النتيجة', true); return false; } NF_BUSY_[k] = 1; return true; } catch (e) { return true; } }
+  function nfBusyDone_(k) { try { delete NF_BUSY_[k]; } catch (e) {} }
   function showLoader(t = 'جاري المعالجة...') {
     if (/الدخول|فتح المحل|قفل اليومية|الأرشيف|النقل والتحقق|حساب ما سيتم|استرجاع|نسخة احتياطية/.test(t)) { $('loaderText').innerText = t; $('loader').style.display = 'flex'; return; }
     const c = $('saveChip'); c.innerText = '⏳ ' + t; c.style.display = 'block'; document.body.classList.add('saving');
@@ -444,7 +448,7 @@
     }).join('') + cpnRow_;
 
     const isG = $('posGuestCheck').checked, rate = Math.max(0.01, Number(STATE.settings.pointsRedeemRate || 1));
-    let pts = isG ? 0 : Math.max(0, parseFloat($('posRedeemPts')?.value) || 0), ptsCapMsg = '';
+    let pts = isG ? 0 : Math.max(0, numAr($('posRedeemPts')?.value) || 0), ptsCapMsg = '';
     if (pts > 0) { const capP = Math.max(0, Math.floor(Math.max(0, gross) / rate * 100 + 1e-6) / 100); if (pts > capP) { ptsCapMsg = 'اتخفض الخصم لـ ' + capP + ' نقطة (أقصى خصم = إجمالي الفاتورة)'; pts = capP; const rin = $('posRedeemPts'); if (rin && /^[0-9.٠-٩]*$/.test(String(rin.value).trim())) rin.value = capP ? String(capP) : ''; } }
     const prevDebt = (!isG && STATE.selectedCustPoints < 0) ? (Math.abs(STATE.selectedCustPoints) * rate) : 0;
     const netDue = Number((gross - (pts * rate) + prevDebt).toFixed(2));
@@ -458,7 +462,7 @@
       if (ptsCapMsg) msgs.push(ptsCapMsg);
       if (pts > Math.max(0, STATE.selectedCustPoints)) msgs.push(`سيُسجل (${Number((pts - Math.max(0, STATE.selectedCustPoints)).toFixed(2))} نقطة) بالسالب على العميل`);
       if (pv !== '' && pv !== undefined) {
-        const diff = Number(((parseFloat(pv) || 0) - netDue).toFixed(2));
+        const diff = Number(((numAr(pv) || 0) - netDue).toFixed(2));
         if (diff > 0) msgs.push(`باقي للعميل ${diff.toFixed(2)} ج.م = يُضاف (+${(diff / rate).toFixed(2)} نقطة)`);
         else if (diff < 0) msgs.push(`متبقي عليه ${Math.abs(diff).toFixed(2)} ج.م = يُسجل (${(diff / rate).toFixed(2)} نقطة بالسالب)`);
       }
@@ -554,18 +558,20 @@
     if (!STATE.cart.length) return toast('السلة فارغة!', true);
     if (STATE.cpnPend && STATE.couponUsed) { const vs_ = await cpnVerify_(); if (vs_ === 'fail') return; if (vs_ === 'changed') return toast('السيرفر عدّل الخصم لحد السعر الأدنى أو حد الكوبون. راجع الإجمالي واضغط إتمام تاني', true); }
     if (STATE.isMaster) { const lows_ = STATE.cart.filter(it => { if (it.isCustom || !(it.price > 0)) return false; const p_ = STATE.products.find(z => z.code === it.code), f_ = p_ ? Number(p_.floor) || 0 : 0; return f_ > 0 && (it.price - Math.min(it.price, Math.max(0, it.discount || 0))) < f_; }); if (lows_.length && !confirm('تحذير: ' + lows_.map(it => it.name).join('، ') + ' بسعر أقل من الحد المسموح. تكمل البيع؟')) return; }
-    const isG = $('posGuestCheck').checked, ph = isG ? '' : formatPhoneClient($('posCustPhone').value.trim()), name = isG ? '' : $('posCustName').value.trim(), pts = isG ? 0 : (parseFloat($('posRedeemPts').value) || 0), paid = isG ? '' : $('posAmountPaid').value;
+    const isG = $('posGuestCheck').checked, ph = isG ? '' : formatPhoneClient($('posCustPhone').value.trim()), name = isG ? '' : $('posCustName').value.trim(), pts = isG ? 0 : (numAr($('posRedeemPts').value) || 0), paid = isG ? '' : (String(($('posAmountPaid') || {}).value || '').trim() === '' ? '' : numAr($('posAmountPaid').value));
     const exTag_ = STATE._exFrom ? (' [استبدال:' + STATE._exFrom + ']') : '';
     const notes = ($('posNotes').value.trim() + exTag_).trim();
     const opId = 'OP' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), sold = warrantyApply_(JSON.parse(JSON.stringify(STATE.cart))), coupon = STATE.cart.some(x => x.isGift && !x.giftOffer) ? '' : (STATE.couponUsed || '');
     let tot = 0; sold.forEach(x => { const p = Number(x.price) || 0; tot += (p - Math.min(p, Math.max(0, Number(x.discount) || 0))) * Math.max(1, parseInt(x.qty, 10) || 1); });
+    /* 171: الإيصال الفوري يطبع الصافي بعد خصم النقاط والمديونية السابقة — مش الإجمالي */
+    const _rate_ = Math.max(0.01, Number((STATE.settings || {}).pointsRedeemRate || 1)), _prevDebt_ = (!isG && STATE.selectedCustPoints < 0) ? Math.abs(STATE.selectedCustPoints) * _rate_ : 0, netTot = Number((tot - (pts * _rate_) + _prevDebt_).toFixed(2));
     const oaId_ = STATE.oaPay || '';
     /* رقم الفاتورة: من البلوك المحجوز فورًا — مفيش انتظار للسيرفر */
     const preInv_ = ibTake_() || ((typeof CS !== 'undefined' && /^INV-(?:\d{6}-\d{6}|[0-9]{2}[A-Z][0-9]{2}[A-Z][0-9]{2}[A-Z][0-9])$/.test(String(CS.inv || ''))) ? String(CS.inv) : '');
     if (!preInv_ && typeof navigator !== 'undefined' && navigator.onLine === false) { return toast('الترقيم خلص وأنت أوفلاين — وصّل النت لحظة واحدة وهيكمل. السلة زي ما هي.', true); }
     STATE.pendingInv = preInv_;
-    try { rcptOpenInstant_(opId, sold, tot, { name: name, ph: ph, paid: paid, isG: isG, inv: preInv_ }); } catch (e) {}
-    sqAdd('processSalesInvoice', [ph, sold, pts, name, notes, STATE.user, isG, notes, paid, opId, (oaId_ || ''), (preInv_ || '')], (oaId_ ? 'دفع حساب ' : 'فاتورة ') + '' + tot.toFixed(2) + ' ج' + (name ? ' - ' + name : ''), { gift: !!($('posGift') && $('posGift').checked && $('posGiftRow').style.display !== 'none'), giftPct: ($('posGiftPct') && $('posGiftPct').value) || '', giftOpen: !!($('posGiftOpen') && $('posGiftOpen').checked), sold: sold, coupon: coupon, ph: ph, isG: isG, opId: opId, name: name, wasNew: !!(STATE.custHint && STATE.custHint.firstTime && !isG) });
+    try { rcptOpenInstant_(opId, sold, netTot, { name: name, ph: ph, paid: paid, isG: isG, inv: preInv_ }); } catch (e) {}
+    sqAdd('processSalesInvoice', [ph, sold, pts, name, notes, STATE.user, isG, notes, paid, opId, (oaId_ || ''), (preInv_ || '')], (oaId_ ? 'دفع حساب ' : 'فاتورة ') + '' + netTot.toFixed(2) + ' ج' + (name ? ' - ' + name : ''), { gift: !!($('posGift') && $('posGift').checked && $('posGiftRow').style.display !== 'none'), giftPct: ($('posGiftPct') && $('posGiftPct').value) || '', giftOpen: !!($('posGiftOpen') && $('posGiftOpen').checked), sold: sold, coupon: coupon, ph: ph, isG: isG, opId: opId, name: name, wasNew: !!(STATE.custHint && STATE.custHint.firstTime && !isG) });
     { const cn_ = ($('posCustNote').value || '').trim(); if (cn_ && !isG && ph) { runServerQuiet('addCustNoteData', ph, name, cn_, STATE.password); $('posCustNote').value = ''; if ($('posCustNotes')) $('posCustNotes').innerHTML = ''; } }
     clearCart(true); STATE._exFrom = ''; $('posNotes').value = ''; $('posRedeemPts').value = '0'; $('posAmountPaid').value = '';
   }

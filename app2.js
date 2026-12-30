@@ -180,7 +180,7 @@
     if ($('fawryTypedTotal')) $('fawryTypedTotal').innerText = tot.toFixed(2); if ($('fawryExpectedNow')) $('fawryExpectedNow').innerText = exp.toFixed(2);
     if (b) { b.className = 'badge ' + (Math.abs(d) < 0.05 ? 'badge-ok' : (d > 0 ? 'badge-warn' : 'badge-err')); b.innerText = Math.abs(d) < 0.05 ? 'مطابق ✅' : (d > 0 ? 'زايد ' + d.toFixed(2) + ' ج.م' : 'ناقص ' + Math.abs(d).toFixed(2) + ' ج.م'); }
   }
-  async function saveFawryAudit() { showLoader('جاري الحفظ...'); const r = await runServer('saveFawryAuditData', { fawryCash: $('fawryCash').value, fawryAir: $('fawryAir').value, fawryMain: $('fawryMain').value, fawryCap: $('fawryCap').value }, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { loadCashDashboard(); vch(r); } }
+  async function saveFawryAudit() { if (!nfBusy_('fawry')) return; showLoader('جاري الحفظ...'); try { const r = await runServer('saveFawryAuditData', { fawryCash: numAr($('fawryCash').value), fawryAir: numAr($('fawryAir').value), fawryMain: numAr($('fawryMain').value), fawryCap: numAr($('fawryCap').value) }, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { loadCashDashboard(); vch(r); } } catch (e) { hideLoader(); toast((e && e.message) || 'تعذر الحفظ', true); } finally { nfBusyDone_('fawry'); } }
   async function saveCashTol() { const r = await runServer('saveStoreSettings', { cashTolerance: $('cashTol').value }, STATE.password); toast(r.success ? 'تم حفظ الحد ✅' : r.message, !r.success); if (r.success) renderCashExpected(); }
   function numAr(v) { if (typeof v === 'number') return isFinite(v) ? v : 0; let t = String(v == null ? '' : v).replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 1632)).replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 1776)).replace(/\u066B|\u060C/g, '.').replace(/\u066C/g, '').replace(/,/g, '.').replace(/\s/g, ''); const n = parseFloat(t); return isFinite(n) ? n : 0; }
   function paintCashTiles() {
@@ -206,7 +206,23 @@
       + '<div style="font-size:12px;margin-top:6px;">الفرق المسموح (±ج): <input type="number" id="cashTol" value="' + r.tol + '" style="width:64px;"> <button class="btn btn-sm" onclick="saveCashTol()">حفظ</button></div>'
       + '<details id="cashMovesBox" ontoggle="if(this.open)loadCashMoves()"><summary style="cursor:pointer;color:var(--gold);font-size:13px;margin-top:6px;">📜 سجل الكاش والمحافظ هذا الشهر</summary><div id="cashMovesList" style="font-size:12px;">جاري التحميل...</div></details></div>';
   }
-  async function addCommissionFromCash() { const amt = Number($('cxAmt').value); if (!(amt > 0)) return toast('اكتب مبلغ العمولة', true); if (!confirm('تسجيل عمولة ' + amt + ' ج؟')) return; showLoader('جاري الإيداع...'); const r = await runServer('addCashCommission', amt, $('cxNote').value, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { try { vch(r); } catch (e) {} loadCashDashboard(); renderCashExpected(); } }
+  /* 171: زر «عمولة للكاش وللعمولات مع بعض» — السيرفر addCommissionToCash جاهز (صلاحية cash.commission، ويقبل السالب كقيد عكسي) */
+  async function addCommissionToCash_() {
+    const amt = numAr(($('comCashAmt') || {}).value), note = String((($('comCashNote') || {}).value) || '').trim();
+    if (!amt) return toast('اكتب مبلغ العمولة (تقدر تكتب بالسالب للعكس)', true);
+    const cur = (window.__cx && window.__cx.physical != null) ? Number(window.__cx.physical) : null;
+    if (!confirm('تسجيل عمولة ' + amt + ' ج في الكاش ولإجمالي عمولات الشهر؟' + (cur != null ? '\nالدرج: ' + cur + ' ← ' + (Math.round((cur + amt) * 100) / 100) + ' ج' : '') + '\n\nمفيش صف جرد — الحركة بتتسجل كإيداع عمولة في سجل الحركات.')) return;
+    if (!nfBusy_('comCash')) return;
+    showLoader('جاري تسجيل العمولة...');
+    try {
+      const r = await runServer('addCommissionToCash', amt, note, STATE.user);
+      toast((r && r.message) || 'تعذر التسجيل', !(r && r.success));
+      if (r && r.success) { if ($('comCashAmt')) $('comCashAmt').value = ''; if ($('comCashNote')) $('comCashNote').value = ''; loadCashDashboard(); try { renderCashExpected(); } catch (e) {} try { vch(r); } catch (e) {} }
+    } catch (e) { toast((e && e.message) || 'تعذر التسجيل', true); }
+    finally { hideLoader(); nfBusyDone_('comCash'); }
+  }
+  window.addCommissionToCash = addCommissionToCash_;
+  async function addCommissionFromCash() { return addCommissionToCash_(); }
   async function loadCashMoves() { const el = $('cashMovesList'); if (!el) return; const r = await runServerQuiet('getCashLedgerData', STATE.password); if (!r || !r.success) { el.textContent = 'تعذر التحميل'; return; } const f = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); el.innerHTML = r.list.length ? r.list.map(m => '<div style="border-bottom:1px solid #334155;padding:4px 0;display:flex;justify-content:space-between;gap:6px;"><span><b>' + esc(m.id) + '</b> • ' + esc(m.kind) + '<br><span style="color:var(--muted);">' + esc(m.note) + ' • ' + esc(m.d) + ' ' + esc(m.tm) + '</span></span><b style="color:' + (m.bal ? 'var(--muted)' : (m.amt < 0 ? 'var(--danger)' : 'var(--success)')) + ';white-space:nowrap;">' + (m.bal ? '' : (m.amt > 0 ? '+' : '')) + f(m.amt) + '</b></div>').join('') + (r.total > r.list.length ? '<div style="color:var(--muted);">آخر ' + r.list.length + ' من ' + r.total + '</div>' : '') : 'مفيش حركات'; }
   /* 170: حفظ مباشر للكاش باليد ورأس المال (مفيش صف جرد — التعديل يتسجل في سجل الإدارة) */
   async function saveMainWallet_() {
@@ -225,19 +241,24 @@
     } catch (e) { hideLoader(); toast('تعذر الحفظ', true); }
   }
   window.saveMainWallet_ = saveMainWallet_;
-  async function saveWalletsAudit() { const ph_ = numAr($('cashPhys').value) || 0, ws_ = (STATE.dynamicWallets || []).reduce((a, w) => a + (Number(w.balance) || 0), 0), nm_ = Number(String(($('nmTotalIn') || {}).textContent || '').replace(/[^0-9.]/g, '')) || 0, tot_ = Math.round((ph_ + ws_ + nm_) * 100) / 100, sig_ = ph_ + '|' + (STATE.dynamicWallets || []).map(w => (w.number || w.name) + ':' + w.balance).join(',') + '|' + nm_; if (STATE.lastAuditSig === sig_ && Date.now() - (STATE.lastAuditAt || 0) < 180000) return toast('الجرد ده اتثبت بنفس الأرقام من لحظات. مش هتثبته تاني', true); if (!confirm('تثبيت جرد الكاش والمحافظ؟\nكاش باليد: ' + ph_ + '\nالمحافظ: ' + Math.round(ws_ * 100) / 100 + (nm_ ? '\nفلوس مكتوبة مضمّنة (بتتحسب): ' + nm_ : '') + '\nالمعدود الإجمالي: ' + tot_)) return; STATE.lastAuditSig = sig_; STATE.lastAuditAt = Date.now(); showLoader('جاري تثبيت جرد الكاش والمحافظ...'); const r = await runServer('saveWalletsAuditData', { cashPhysical: numAr($('cashPhys').value), cashCap: $('cashCap').value, walletsList: STATE.dynamicWallets, base: STATE.cashBase }, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { loadCashDashboard(); vch(r); } else if (r.stale) { STATE.lastAuditSig = ''; loadCashDashboard(); } }
-  async function doTransferFunds() {
+  async function saveWalletsAudit() { const ph_ = numAr($('cashPhys').value) || 0, ws_ = (STATE.dynamicWallets || []).reduce((a, w) => a + (Number(w.balance) || 0), 0), nm_ = Number(String(($('nmTotalIn') || {}).textContent || '').replace(/[^0-9.]/g, '')) || 0, tot_ = Math.round((ph_ + ws_ + nm_) * 100) / 100, sig_ = ph_ + '|' + (STATE.dynamicWallets || []).map(w => (w.number || w.name) + ':' + w.balance).join(',') + '|' + nm_; if (STATE.lastAuditSig === sig_ && Date.now() - (STATE.lastAuditAt || 0) < 180000) return toast('الجرد ده اتثبت بنفس الأرقام من لحظات. مش هتثبته تاني', true); if (!confirm('تثبيت جرد الكاش والمحافظ؟\nكاش باليد: ' + ph_ + '\nالمحافظ: ' + Math.round(ws_ * 100) / 100 + (nm_ ? '\nفلوس مكتوبة مضمّنة (بتتحسب): ' + nm_ : '') + '\nالمعدود الإجمالي: ' + tot_)) return; STATE.lastAuditSig = sig_; STATE.lastAuditAt = Date.now(); if (!nfBusy_('audit')) return; showLoader('جاري تثبيت جرد الكاش والمحافظ...'); try { const r = await runServer('saveWalletsAuditData', { cashPhysical: numAr($('cashPhys').value), cashCap: numAr($('cashCap').value), walletsList: STATE.dynamicWallets, base: STATE.cashBase }, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { loadCashDashboard(); vch(r); } else { STATE.lastAuditSig = ''; STATE.lastAuditAt = 0; if (r.stale) loadCashDashboard(); } } catch (e) { hideLoader(); STATE.lastAuditSig = ''; STATE.lastAuditAt = 0; toast((e && e.message) || 'تعذر حفظ الجرد — جرّب تاني', true); } finally { nfBusyDone_('audit'); } }
+  async function doTransferFunds() { try {
     const pick = (s, i) => { const v = $(s).value; return v === 'CUSTOM' ? 'CUSTOM:' + ($(i).value || '').trim() : v; };
     const fromAcc = pick('trFrom', 'trFromOther'), toAcc = pick('trTo', 'trToOther');
+    if (!fromAcc || !toAcc) return toast('اختار «من» و«إلى» الأول', true);
+    if (fromAcc === toAcc) return toast('مش ينفع تحوّل لنفس الحساب', true);
+    const trAmt_ = numAr($('trAmt').value); if (!(trAmt_ > 0)) return toast('اكتب مبلغ أكبر من صفر', true);
+    if (!confirm('تحويل ' + trAmt_ + ' ج؟\nمن: ' + fromAcc + '\nإلى: ' + toAcc + ($('trDesc').value ? '\nالبيان: ' + $('trDesc').value : ''))) return;
+    if (!nfBusy_('transfer')) return;
     if (fromAcc === 'CUSTOM:' || toAcc === 'CUSTOM:') return toast('اكتب اسم الحساب اليدوي', true);
     if (toAcc.indexOf('SUPPLIER:') === 0) {
       if (!(fromAcc === 'drawer' || fromAcc === 'physicalCash' || fromAcc.indexOf('WALLET:') === 0)) return toast('سداد المورد يتم من الدرج أو الكاش أو محفظة فقط', true);
-      showLoader('جاري سداد المورد...'); const rs = await runServer('paySupplierDebtData', toAcc.slice(9), $('trAmt').value, fromAcc, $('trDesc').value || 'تحويل لسداد مورد', STATE.user); hideLoader(); toast(rs.message, !rs.success);
+      showLoader('جاري سداد المورد...'); const rs = await runServer('paySupplierDebtData', toAcc.slice(9), trAmt_, fromAcc, $('trDesc').value || 'تحويل لسداد مورد', STATE.user); hideLoader(); toast(rs.message, !rs.success);
       if (rs.success) { STATE.suppliers = null; loadCashDashboard(); loadSalesData(true); if (typeof vch === 'function') vch(rs); } return;
     }
-    showLoader('جاري التحويل...'); const r = await runServer('transferCashFunds', { fromAcc: fromAcc, toAcc: toAcc, amount: $('trAmt').value, desc: $('trDesc').value }, STATE.user, STATE.password); hideLoader(); toast(r.message, !r.success); if (r.success) { loadCashDashboard(); loadSalesData(true); vch(r); setTimeout(trRefreshBal_, 1500); } }
-  async function addCommission() { showLoader('جاري الإيداع...'); const r = await runServer('addCashCommission', $('comAddAmt').value, $('comAddNote').value, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { $('comAddAmt').value = ''; loadCashDashboard(); vch(r); } }
-  async function withdrawCommission() { showLoader('جاري الصرف...'); const r = await runServer('withdrawCashCommission', $('comWithAmt').value, $('comWithDest').value, '', STATE.user, STATE.password); hideLoader(); toast(r.message, !r.success); if (r.success) { $('comWithAmt').value = ''; loadCashDashboard(); vch(r); } }
+    showLoader('جاري التحويل...'); const r = await runServer('transferCashFunds', { fromAcc: fromAcc, toAcc: toAcc, amount: trAmt_, desc: $('trDesc').value }, STATE.user, STATE.password); hideLoader(); toast(r.message, !r.success); if (r.success) { loadCashDashboard(); loadSalesData(true); vch(r); setTimeout(trRefreshBal_, 1500); } } catch (e) { toast((e && e.message) || 'تعذر التحويل', true); } finally { nfBusyDone_('transfer'); } }
+  async function addCommission() { const amt_ = numAr($('comAddAmt').value); if (!amt_) return toast('اكتب مبلغ العمولة', true); if (!confirm('تسجيل عمولة ' + amt_ + ' ج في حصالة العمولات؟')) return; if (!nfBusy_('comAdd')) return; showLoader('جاري الإيداع...'); try { const r = await runServer('addCashCommission', amt_, $('comAddNote').value, STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { $('comAddAmt').value = ''; loadCashDashboard(); vch(r); } } catch (e) { hideLoader(); toast((e && e.message) || 'تعذر الإيداع', true); } finally { nfBusyDone_('comAdd'); } }
+  async function withdrawCommission() { const amt_ = numAr($('comWithAmt').value); if (!amt_) return toast('اكتب مبلغ الصرف', true); if (!confirm('صرف ' + amt_ + ' ج من العمولات إلى: ' + ($('comWithDest').value === 'expenses' ? 'مصاريف المحل' : 'فلوس الكاش') + '؟')) return; if (!nfBusy_('comWith')) return; showLoader('جاري الصرف...'); try { const r = await runServer('withdrawCashCommission', amt_, $('comWithDest').value, '', STATE.user, STATE.password); hideLoader(); toast(r.message, !r.success); if (r.success) { $('comWithAmt').value = ''; loadCashDashboard(); vch(r); } } catch (e) { hideLoader(); toast((e && e.message) || 'تعذر الصرف', true); } finally { nfBusyDone_('comWith'); } }
 
   async function loadCustomers(pre) { const r = pre || await runServer('getAllCustomers'); if (r.success) { STATE.customers = r.customers || []; renderCustomersTable(); } }
   function renderCustomersTable() {
@@ -301,7 +322,7 @@
   async function delCustNote(id, boxId, fp) { if (!confirm('هيتبعت طلب حذف للمدير. الملاحظة مش هتتمسح قبل موافقته. متأكد؟')) return; const r = await runServer('requestDelCustNoteData', id, STATE.password); toast(r.message, !r.success); renderCustNotes_(boxId, fp); }
   async function addCustNote360(fp, name) { const el = $('c360NoteNew'); const v = (el.value || '').trim(); if (!v) return toast('اكتب الملاحظة', true); const r = await runServer('addCustNoteData', fp, name, v, STATE.password); toast(r.message, !r.success); if (r.success) { el.value = ''; renderCustNotes_('c360Notes', fp); } }
   function openProfileInvoicePng(id) { const inv = STATE._profileInvoices?.[id]; if (!inv) return toast('بيانات الفاتورة غير متاحة', true); showThermalPngModal(inv, inv.items); }
-  async function refundFromProfile(idx, ph, name) { if (!confirm('تأكيد إرجاع هذا الصنف وتعديل نقاط العميل ورصيد الدرج؟')) return; showLoader('جاري تسجيل المرتجع...'); const r = await runServer('refundSale', idx, STATE.password); STATE._invCache = {}; hideLoader(); toast(r.message, !r.success); if (r.success) { STATE.allSalesCache = null; loadProducts(); loadSalesData(true); loadCustomers(); openCustomer360(ph, name); vch(r); } }
+  async function refundFromProfile(idx, ph, name) { if (!confirm('تأكيد إرجاع هذا الصنف وتعديل نقاط العميل ورصيد الدرج؟')) return; if (!nfBusy_('refund')) return; showLoader('جاري تسجيل المرتجع...'); try { const r = await runServer('refundSale', idx, STATE.password); STATE._invCache = {}; hideLoader(); toast(r.message, !r.success); if (r.success) { STATE.allSalesCache = null; loadProducts(); loadSalesData(true); loadCustomers(); openCustomer360(ph, name); vch(r); } } catch (e) { hideLoader(); toast((e && e.message) || 'تعذر تسجيل المرتجع', true); } finally { nfBusyDone_('refund'); } }
 
   function openCustomerModal(ph = '') {
     const fp = formatPhoneClient(ph), c = STATE.customers.find(x => formatPhoneClient(x.phone) === fp) || {};
@@ -1032,7 +1053,7 @@
   async function saveSmartSettings() { const r = await runServer('saveStoreSettings', { smartPointsThreshold: $('smThr').value, smartInactiveDays: $('smIdle').value, smartPendingDays: $('smPend').value, smartGiftMax: $('smGift').value, smartFirstDiscount: $('smFirst').value, smartTierSilver: $('smTs').value, smartTierGold: $('smTg').value, smartExpireDays: $('smExp').value, smartOfferAmount: $('smOa').value, smartOfferPct: $('smOp').value, nxtOn: $('nxOn').value, nxtPct: $('nxPct').value, nxtPctMin: $('nxPMin').value, nxtPctMax: $('nxPMax').value, nxtCap: $('nxCap').value, nxtDays: $('nxDays').value, nxtMin: $('nxMin').value, nxtUseMin: $('nxUse').value, tgNotifyOn: $('nxTg').value }, STATE.password); toast(r.message, !r.success); if (r.success) { STATE.settings = Object.assign(STATE.settings || {}, { nxtOn: $('nxOn').value, nxtPct: $('nxPct').value, nxtPctMin: $('nxPMin').value, nxtPctMax: $('nxPMax').value, nxtCap: $('nxCap').value, nxtDays: $('nxDays').value, nxtMin: $('nxMin').value, nxtUseMin: $('nxUse').value, tgNotifyOn: $('nxTg').value }); await loadSmart(false); openSmartPanel(); } }
   async function showBackupKey() { const r = await runServer('getBackupKeyData', STATE.password); if (!r.success) { toast(r.message, true); return; } openModal('🔑 مفتاح تشفير النسخ الاحتياطية', `<div style="font-size:13px;margin-bottom:8px;">النسخ بتخزن كلمات السر والتوكن مشفّرة بالمفتاح ده. من غيره ما تقدرش تسترجع الأسرار. انسخه واحفظه في مكان آمن (مدير كلمات سر) وماتبعتوش في الشات.</div><input type="text" readonly id="bkKeyBox" value="${esc(r.key)}" onclick="this.select()" style="direction:ltr;width:100%;">`); }
   async function submitEmpAbsence() { showLoader('جاري التسجيل...'); const r = await runServer('empAbsenceData', $('empAEmp').value, $('empADays').value, $('empANote').value, STATE.password); hideLoader(); toast(r.message, !r.success); }
-  const PERM_BTN = { doRefund: 'sales.refund', refundFromProfile: 'sales.refund', openDamageModal: 'stock.damaged', openTransferStockModal: 'stock.transfer', deleteNote: 'notes.delete', openEditNoteModal: 'note.edit', openNoteModal: 'note.add', sendNoteReply: 'note.add', openShortageModal: 'shortages.add', saveFawryAudit: 'cash.audit', saveWalletsAudit: 'cash.audit', addCommission: 'cash.commission', addCommissionFromCash: 'cash.commission', confirmOpenShift: 'shift.open', confirmCloseShift: 'shift.close', quickBackup: 'backup.quick', submitInvoice: 'pos.sell' };
+  const PERM_BTN = { doRefund: 'sales.refund', refundFromProfile: 'sales.refund', openDamageModal: 'stock.damaged', openTransferStockModal: 'stock.transfer', deleteNote: 'notes.delete', openEditNoteModal: 'note.edit', openNoteModal: 'note.add', sendNoteReply: 'note.add', openShortageModal: 'shortages.add', saveFawryAudit: 'cash.audit', saveWalletsAudit: 'cash.audit', addCommission: 'cash.commission', addCommissionFromCash: 'cash.commission', addCommissionToCash: 'cash.commission', confirmOpenShift: 'shift.open', confirmCloseShift: 'shift.close', quickBackup: 'backup.quick', submitInvoice: 'pos.sell' };
   /* ===== شاشة كاملة بدل المودال: هيدر بعنوان وزرار رجوع، مفيش ✕ ومفيش خلفية معتمة ===== */
   function nfScreenOpen(id, title, html) {
     let el = document.getElementById('nfScreen_' + id);
@@ -1192,7 +1213,7 @@
     const opts = STATE.dynamicWallets.map(w => `<option value="WALLET:${esc(w.id)}">📱 ${esc(w.name)}${w.number ? ` (${esc(w.number)})` : ''} - المتاح: ${w.balance} ج.م</option>`).join('');
     openModal(`سداد للمورد: ${s.name}`, `<div class="form-row"><label>المتبقي له</label><input type="text" value="${s.remainingDebt} ج.م" disabled></div><div class="form-row"><label>المبلغ المدفوع</label><input type="number" id="paySupAmt" max="${s.remainingDebt}"></div><div class="form-row"><label>جهة الدفع</label><select id="paySupSrc"><option value="drawer">درج المبيعات</option><option value="physicalCash">فلوس الكاش (باليد)</option>${opts}</select></div><div class="form-row"><input type="text" id="paySupNotes" placeholder="ملاحظات..."></div><button class="btn btn-success w-100" onclick="confirmPaySupplier('${jsAttr(s.id)}')">تأكيد السداد</button>`);
   }
-  async function confirmPaySupplier(id) { showLoader('جاري السداد...'); const r = await runServer('paySupplierDebtData', id, $('paySupAmt').value, $('paySupSrc').value, $('paySupNotes').value, STATE.user, STATE.password); hideLoader(); toast(r.message, !r.success); if (r.success) { closeModal(); loadSuppliers(); loadSalesData(true); loadCashDashboard(); vch(r); } }
+  async function confirmPaySupplier(id) { const amt_ = numAr($('paySupAmt').value); if (!(amt_ > 0)) return toast('اكتب مبلغ السداد', true); if (!nfBusy_('paySup')) return; showLoader('جاري السداد...'); try { const r = await runServer('paySupplierDebtData', id, amt_, $('paySupSrc').value, $('paySupNotes').value, STATE.user, STATE.password); hideLoader(); toast(r.message, !r.success); if (r.success) { closeModal(); loadSuppliers(); loadSalesData(true); loadCashDashboard(); vch(r); } } catch (e) { hideLoader(); toast((e && e.message) || 'تعذر السداد', true); } finally { nfBusyDone_('paySup'); } }
 
   const WA_BASE = 'https:' + String.fromCharCode(47, 47) + 'wa.me/';
   function waTpl_(k, d, o) { let x = String((STATE.settings && STATE.settings[k]) || '').trim() || d; Object.keys(o || {}).forEach(n => { x = x.split('{' + n + '}').join(o[n]); }); return x; }
@@ -3132,6 +3153,21 @@
       openCustomer360(ph, nm, true);
     } catch (e) { toast('تعذر فتح ملف العميل', true); }
   };
+  /* 171: حارس تطابق البناء — لو الصفحة جت من الشبكة والملفات من الكاش، امسح الكاش وحدّث مرة واحدة */
+  window.NF_APP2_BUILD = '171';
+  (function () {
+    try {
+      var pageB = String(window.NF_BUILD || ''), appB = String(window.NF_APP2_BUILD || '');
+      if (!pageB || !appB || pageB === appB) return;
+      var key = pageB + '>' + appB;
+      try { if (sessionStorage.getItem('nf_skew') === key) return; sessionStorage.setItem('nf_skew', key); } catch (_) {}
+      var go = function () { try { location.reload(); } catch (_) {} };
+      try {
+        if (window.caches && caches.keys) caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return String(k).indexOf('nafe-') === 0; }).map(function (k) { return caches.delete(k); })); }).then(go, go);
+        else go();
+      } catch (_) { go(); }
+    } catch (_) {}
+  })();
   window.openProfileInvoicePng = openProfileInvoicePng;
   window.refundFromProfile = refundFromProfile;
 

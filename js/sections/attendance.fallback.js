@@ -358,9 +358,12 @@
     } catch (e) { return ''; }
   }
   window.nfAttPunch = async function () {
+    if (window.__attPunchBusy) return;
     var c = ((document.getElementById('attCode') || {}).value || '').trim();
     if (!c) return toast('اكتب الكود أو امسحه الأول', true);
+    window.__attPunchBusy = 1;
     showLoader('جاري التسجيل...');
+    try {
     var ip = '', loc = null;
     try { ip = await nfIp_(); } catch (e) { ip = ''; }
     try { loc = await nfLoc_(); } catch (e) { loc = null; }
@@ -368,6 +371,7 @@
     var r = await api('attPunch', EMP, c, ip, dev, loc); hideLoader();
     if (!r || r.__err || !r.ok) { PENDING = c; return attEmpScreen('<span style="color:var(--danger);">' + esc((r && (r.msg || r.__err)) || 'تعذر التسجيل') + '</span>' + errBox_('رد السيرفر', r)); }
     attEmpScreen('<span style="color:var(--success);">' + esc(r.msg || 'تم') + '</span>');
+    } finally { window.__attPunchBusy = 0; hideLoader(); }
   };
   window.nfAttScan = function () {
     try {
