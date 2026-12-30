@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <meta name="nf-build" content="174">
+  <meta name="nf-build" content="175">
   <script>
 try{ if(localStorage.getItem('swCleanup')!=='141'){
   if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations){
@@ -33,7 +33,7 @@ try{ if(localStorage.getItem('swCleanup')!=='141'){
     <p id="loginStoreSub">نافع مكان تثق به • نظام الإدارة ونقاط البيع</p>
     <div class="form-row" style="text-align:right;"><label>اسم الموظف / الكاشير</label><div id="loginLoadHint" style="display:none;font-size:12px;color:var(--muted);margin-bottom:4px;">جاري تحميل قائمة الموظفين...</div><select id="loginUserSelect"><option value="المدير العام">المدير العام</option></select></div>
     <div class="form-row" style="text-align:right;"><label>كلمة المرور</label><input type="password" id="loginPassInput" placeholder="••••" onkeydown="if(event.key==='Enter') doLogin()"></div>
-    <button class="btn btn-gold w-100" onclick="doLogin()">تسجيل الدخول 🚀</button>
+    <button class="btn btn-gold w-100" onclick="doLogin()">تسجيل الدخول</button>
     <button type="button" id="bioLoginBtn" class="btn" style="margin-top:8px;" onclick="try{NafeApp.bioLogin()}catch(e){}">🔒 دخول بالبصمة</button>
     <script>try{if(!(window.NafeApp&&NafeApp.bioReady&&NafeApp.bioReady()))document.getElementById('bioLoginBtn').style.display='none';}catch(e){document.getElementById('bioLoginBtn').style.display='none';}</script>
   </div>

@@ -108,5 +108,5 @@
     return r.json();
   };
   window.google = { script: { run: mk(null, null), host: { close: function(){}, setHeight: function(){}, setWidth: function(){} } } };
-  try { var q = new URLSearchParams(location.search); var qr = q.get('qr'), st = q.get('st'); if (qr) window.__QR = qr; if (st) window.__ST = st; if (qr || st) history.replaceState(null, '', location.pathname); } catch(_) {}
+  try { var q = new URLSearchParams(location.search); var qr = q.get('qr'), st = q.get('st'); if (qr) { window.__QR = qr; try { sessionStorage.setItem('nf_qr_pending', qr); } catch(_e){} } if (st) window.__ST = st; if (qr || st) history.replaceState(null, '', location.pathname); } catch(_) {}
 })();

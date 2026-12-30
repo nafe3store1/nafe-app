@@ -3,10 +3,11 @@
     "attendance": {
       "version": 3,
       "file": "js/sections/attendance.js",
-      "sha256": "464d908e3752af483b8183b1bdc5ac9a1ee248a1e81e6f36fe05350511447d16",
-      "bytes": 88040,
+      "sha256": "78b559895c4a2082d58f4adca6cd327d9b273d64018eac220105cf2bc756ec7b",
+      "bytes": 90134,
       "fallback": "js/sections/attendance.fallback.js",
-      "fallbackSha256": "464d908e3752af483b8183b1bdc5ac9a1ee248a1e81e6f36fe05350511447d16"
+      "fallbackSha256": "78b559895c4a2082d58f4adca6cd327d9b273d64018eac220105cf2bc756ec7b",
+      "fallbackBytes": 90134
     }
   },
   "bad": [],

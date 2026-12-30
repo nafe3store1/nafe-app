@@ -70,8 +70,11 @@
       }
       EMP = r.token || r.tk || r.session || '';
       var isAdm = !!(r.admin || r.isAdmin || r.adm || r.admin === 1);
+      /* 175: لو الصفحة عملت reload بعد المسح بالكاميرا العادية، التوكن محفوظ في sessionStorage */
+      if (!window.__QR) { try { var _sq = sessionStorage.getItem('nf_qr_pending'); if (_sq) window.__QR = _sq; } catch (e0) {} }
       if (window.__QR) {
         var _q = String(window.__QR); window.__QR = '';
+        try { sessionStorage.removeItem('nf_qr_pending'); } catch (e3) {}
         try { await attQrPunch_(_q); } catch (e2) {}
         return;
       }
@@ -188,12 +191,14 @@
 
 
   /* ---------- 164: كيو ار الحضور (إضافة) ---------- */
-  var QR_TIMER = 0, QR_EXP = 0;
+  var QR_TIMER = 0, QR_EXP = 0, QR_SKEW = 0;   /* 175: QR_SKEW = فرق وقت السيرفر عن الجهاز */
   function attQrUrl_(tk) { return location.origin + location.pathname + '?qr=' + encodeURIComponent(tk); }
   function attQrImg_(text, sz) {
     try { if (typeof qrcode === 'undefined') return ''; var q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createImgTag(sz || 6, 6); } catch (e) { return ''; }
   }
-  function attQrPaint_(tk, exp, ttl) {
+  function attQrPaint_(tk, exp, ttl, serverNow) {
+    /* 175: العدّاد يتحسب بوقت السيرفر — ساعة الجهاز لو غلططة الشاشة كانت بتفضل على كود ميت */
+    QR_SKEW = (Number(serverNow) > 0) ? (Number(serverNow) - Date.now()) : 0;
     var el = document.getElementById('attQrBox'); if (!el) return;
     var img = attQrImg_(attQrUrl_(tk), 6);
     el.innerHTML = '<div style="background:#fff;display:inline-block;padding:10px;border-radius:12px;">' + (img || '<div style="color:#111;padding:20px;">مفيش مكتبة كيو ار</div>') + '</div>'
@@ -204,7 +209,7 @@
     QR_EXP = Number(exp) || 0;
     if (QR_TIMER) clearInterval(QR_TIMER);
     QR_TIMER = setInterval(function () {
-      var left = Math.max(0, Math.round((QR_EXP - Date.now()) / 1000));
+      var left = Math.max(0, Math.round((QR_EXP - (Date.now() + QR_SKEW)) / 1000));
       var b = document.getElementById('attQrLeft'); if (b) b.textContent = left + ' ثانية';
       if (left <= 4) { clearInterval(QR_TIMER); QR_TIMER = 0; attQrRefresh_(); }
     }, 1000);
@@ -214,9 +219,19 @@
     if (!EMP) { el.innerHTML = errBox_('لازم تدخل الحضور الأول', {}); return; }
     var r = await api('attQrIssueData', EMP);
     if (!r || r.__err || !r.ok) { el.innerHTML = errBox_('تعذر توليد الكود: ' + ((r && (r.msg || r.__err)) || 'مفيش رد'), r); return; }
-    attQrPaint_(r.token, r.exp, r.ttl);
+    attQrPaint_(r.token, r.exp, r.ttl, r.serverNow);
   }
   window.nfAttQrRefresh = function () { attQrRefresh_(); };
+  /* 175: لما الشاشة ترجع تبقى ظاهرة — جدّد الكود فورًا بدل ما يفضل كود ميت معروض */
+  try {
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && document.getElementById('attQrBox') && !QR_TIMER) attQrRefresh_();
+      else if (!document.hidden && document.getElementById('attQrBox')) {
+        var lft = Math.max(0, Math.round((QR_EXP - (Date.now() + QR_SKEW)) / 1000));
+        if (lft <= 4) attQrRefresh_();
+      }
+    });
+  } catch (e) {}
   window.nfAttQrShow = function () {
     if (QR_TIMER) { clearInterval(QR_TIMER); QR_TIMER = 0; }
     nfScreenOpen('attqr', '🖥️ كيو ار الحضور', '<div id="attQrBox" style="text-align:center;padding:14px;">⏳ جاري توليد الكود...</div>');
@@ -224,7 +239,18 @@
   };
   window.nfAttQrClose = function () { if (QR_TIMER) { clearInterval(QR_TIMER); QR_TIMER = 0; } nfScreenClose('attqr'); };
   async function attQrPunch_(tk) {
+    /* 175: لو مفيش جلسة حضور، ادخل بيها الأول بدل ما البصمة ترفض بسبب «انتهت الجلسة» */
+    try {
+      if (!EMP) { var lg_ = await api('attLogin', STATE.user, STATE.password); if (lg_ && lg_.ok) EMP = lg_.token || lg_.tk || lg_.session || ''; }
+    } catch (e) {}
     var r = await api('attQrPunchData', tk, EMP, attDevId_(), nfDevice_(), '');
+    /* 175: لو السيرفر قال الجلسة بايظة، جرّب دخول تاني وبصم مرة واحدة كمان */
+    if (r && !r.ok && r.code === 'AUTH') {
+      try {
+        var lg2_ = await api('attLogin', STATE.user, STATE.password);
+        if (lg2_ && lg2_.ok) { EMP = lg2_.token || lg2_.tk || lg2_.session || ''; r = await api('attQrPunchData', tk, EMP, attDevId_(), nfDevice_(), ''); }
+      } catch (e2) {}
+    }
     var ok = !!(r && r.ok);
     var msg = (r && (r.msg || r.__err)) || (ok ? 'تم التسجيل' : 'تعذر التسجيل');
     box('<div style="font-size:16px;font-weight:800;color:' + (ok ? 'var(--success)' : 'var(--danger)') + ';">' + (ok ? '✅ ' : '⚠️ ') + esc(msg) + '</div>'
@@ -240,6 +266,7 @@
         try { sc.stop(); } catch (e) {}
         nfScreenClose('attqrscan');
         var tk = String(txt || ''); try { var u = new URL(tk); var q = u.searchParams.get('qr'); if (q) tk = q; } catch (e) {}
+        try { sessionStorage.setItem('nf_qr_pending', tk); } catch (e4) {}
         attQrPunch_(tk);
       }, function () {});
     } catch (e) { toast('تعذر فتح الكاميرا', true); }
