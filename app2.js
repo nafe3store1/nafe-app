@@ -849,7 +849,23 @@
   async function fixedSave() { const a = [$('fxName').value, $('fxAmt').value, $('fxAct').checked]; const r = await runServer('saveFixedExpenseData', a[0], a[1], a[2], STATE.password); toast(r.message, !r.success); if (r.success) { closeModal(); openFixedExp(); } }
   async function loadItemStats() { const f = $('prFrom').value, t = $('prTo').value || f; if (!f) { toast('اختر الشهر', true); return; } $('itemStatsBox').innerHTML = 'جاري الحساب...'; const r = await runServer('getItemStatsData', f, t, STATE.password); if (!r || !r.success) { $('itemStatsBox').innerHTML = esc((r && r.message) || 'تعذر'); return; } const n = v => Number(v).toLocaleString('en-US'); $('itemStatsBox').innerHTML = '<h4>📈 ربح كل صنف (الأعلى ربح أولاً)</h4><div class="table-wrap"><table><thead><tr><th>الصنف</th><th>مرات</th><th>مبيعات</th><th>تكلفة</th><th>الربح</th></tr></thead><tbody>' + (r.profit.map(x => `<tr><td>${esc(x.name)}${x.unk ? ' <small title="بدون تكلفة معروفة">⚠️</small>' : ''}</td><td>${x.n}</td><td>${n(x.rev)}</td><td>${n(x.cost)}</td><td style="font-weight:700;color:${x.profit >= 0 ? 'var(--success)' : 'var(--danger)'};">${n(x.profit)}</td></tr>`).join('') || '<tr><td colspan="5">لا مبيعات</td></tr>') + '</tbody></table></div><div style="font-size:.8em;opacity:.8;">⚠️ = فيه مبيعات للصنف بدون تكلفة معروفة (الربح هنا أعلى من الحقيقي)</div><h4>🐌 الأصناف الراكدة (عندك مخزون ومش بتتباع)</h4><div class="table-wrap"><table><thead><tr><th>الصنف</th><th>المخزون</th><th>قيمته</th><th>من آخر بيع</th></tr></thead><tbody>' + (r.slow.map(x => `<tr><td>${esc(x.name)}</td><td>${x.stock}</td><td>${n(x.value)}</td><td>${x.days >= 9999 ? 'ما اتباعش' : x.days + ' يوم'}</td></tr>`).join('') || '<tr><td colspan="4">لا شيء</td></tr>') + '</tbody></table></div>'; }
   function tbTick() { offersRender(); const u = $('tbUrgent'); const ur = STATE.tbUrgent || []; if (u) { if (!ur.length) u.style.display = 'none'; else { const x = ur[0]; u.style.display = ''; u.onclick = null; u.innerHTML = '<div>' + esc(x.title) + (ur.length > 1 ? ' <small>(+' + (ur.length - 1) + ' كمان)</small>' : '') + '</div><div style="margin-top:4px;" class="flex-gap"><button class="btn btn-sm btn-success" onclick="tbAct(\'ok\')">✅ تأكيد</button><button class="btn btn-sm" onclick="tbAct(\'snooze\')">⏰ تأجيل</button><button class="btn btn-sm" onclick="tbAct(\'ignore\')">✖ تجاهل</button></div>'; } } const b = $('topBar'); if (b) b.style.display = ((STATE.offCards || []).length || ur.length) ? '' : 'none'; }
-  async function loadTopBar() { if (!STATE.password) return; const r = await runServerQuiet('getTopBarData'); if (!r || !r.success) return; STATE.tbOffers = r.offers || []; STATE.myDeds = r.myDeds || []; STATE.tbUrgent = STATE.isMaster ? (r.urgent || []) : []; STATE.absList = r.absList || []; STATE.absMeta = r.absMeta || {}; tbTick(); try { if (typeof absCard_ === 'function') absCard_(); } catch (e) {} }
+  async function loadTopBar() { if (!STATE.password) return; const r = await runServerQuiet('getTopBarData'); if (!r || !r.success) return; STATE.tbOffers = r.offers || []; STATE.myDeds = r.myDeds || []; STATE.tbUrgent = STATE.isMaster ? (r.urgent || []) : []; STATE.absList = r.absList || []; STATE.absMeta = r.absMeta || {}; tbTick(); try { if (typeof absCard_ === 'function') absCard_(); } catch (e) {} try { nfPrefetch_(); } catch (e) {} }
+  /* 172: تحميل مسبق لكل اللي الشاشات بتقراه — يتخزن محليًا وتفتح بيه أوفلاين */
+  var _prefAt = 0, _prefBusy = false;
+  async function nfPrefetch_(force) {
+    try {
+      if (_prefBusy) return; if (!force && Date.now() - _prefAt < 15 * 60000) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (!STATE.password) return;
+      _prefBusy = true;
+      var fns = ['getProductsData','getAllCustomers','getCashDashboardData','getSuppliersData','getMyPermsData','getFixedExpensesData','getItemHistoryData'];
+      var map = {};
+      for (var i = 0; i < fns.length; i++) { try { var r = await runServerQuiet(fns[i]); map[fns[i]] = !!(r && r.success !== false); } catch (e) { map[fns[i]] = false; } }
+      _prefAt = Date.now();
+      try { localStorage.setItem('nf_pref', JSON.stringify({ at: _prefAt, map: map })); } catch (e) {}
+    } finally { _prefBusy = false; }
+  }
+  window.nfPrefetch_ = nfPrefetch_;
   async function offerMgr() { if (!STATE.isMaster) return; const L = STATE.tbOffers || []; openModal('🔥 عروض الشريط', (L.map(o => `<div style="border-bottom:1px solid var(--border);padding:6px 0;font-size:13px;">${esc(o.text)} ${o.endMs ? '(لحد ' + new Date(o.endMs).toLocaleString('ar-EG') + ')' : ''} <button class="btn btn-sm btn-danger" onclick="offerStop(${o.row})">إيقاف</button></div>`).join('') || 'مفيش عروض') + '<div class="form-row" style="margin-top:8px;"><label>نص العرض</label><input type="text" id="ofTxt" maxlength="140"></div><div class="form-row"><label>مدته بالساعات (فاضي = بدون عد تنازلي)</label><input type="number" id="ofHrs"></div><button class="btn btn-gold w-100" onclick="offerSave()">إضافة</button><div class="form-row" style="margin-top:10px;"><label>⭐ كود الصنف المميز (فاضي = لا شيء)</label><input type="text" id="ofFeat"></div><button class="btn w-100" onclick="featuredSet()">حفظ الصنف المميز</button>'); }
   async function giftOfferMgr() { if (!STATE.isMaster) return; const r = await runServer('listGiftOffersData', STATE.password); const L = STATE.goList = (r && r.offers) || []; const op = (STATE.products || []).map(p => '<option value="' + esc(p.code) + '">' + esc(p.name) + ' (مخزون ' + p.stock + ')</option>').join('');
     openModal('🎁 عروض الهدايا', (L.map((o, gi) => `<div style="border-bottom:1px solid var(--border);padding:6px 0;font-size:13px;">🎁 ${esc(o.giftName)} × ${o.qty} • كود <b style="font-family:monospace;">${esc(o.code || '-')}</b> <button class="btn btn-sm" onclick="giftOfferImg(${gi})">🖼️ صورة QR</button> • ${o.trig.length ? 'مع ' + esc(o.trigNames.join('، ')) + ' (' + o.minQty + ' على الأقل)' : 'على أي فاتورة'} • ${o.startMs ? 'من ' + new Date(o.startMs).toLocaleString('ar-EG') + ' ' : ''}لحد ${new Date(o.endMs).toLocaleString('ar-EG')} <button class="btn btn-sm btn-danger" onclick="giftOfferStop('${esc(o.id)}')">إيقاف</button></div>`).join('') || 'مفيش عروض هدايا شغالة') +
@@ -2577,7 +2593,25 @@
   /* 166: «معلّق للموافقة» يعتبر مسجّل — الزرار مايفضلش ظاهر بعد ما يبصم والطلب مستني موافقة */
   function pendKey_() { var d = new Date(); var k = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); return 'nf_attpend_' + k; }
   function pendToday_() { try { return !!localStorage.getItem(pendKey_()); } catch (e) { return false; } }
-  function punchedIn() { return !!(SYNC.me && (SYNC.me.open || SYNC.me.pending || pendToday_())); }
+  /* 172: حالة حضور اليوم محفوظة على الجهاز — الشاشة ترسم منها فورًا، والسيرفر يراجع لما النت يبقى موجود */
+  function attDayStr_() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function attLSKey_() { var u = ''; try { u = (STATE && STATE.user) || ''; } catch (e) {} return 'nf_attstate_' + u + '_' + attDayStr_(); }
+  function attLocalGet_() { try { var o = JSON.parse(localStorage.getItem(attLSKey_()) || 'null'); if (!o || o.date !== attDayStr_()) return null; return o; } catch (e) { return null; } }
+  function attLocalSet_(open, since, out) {
+    try {
+      localStorage.setItem(attLSKey_(), JSON.stringify({ date: attDayStr_(), open: !!open, since: since || '', out: out || '', at: Date.now() }));
+      var today = attDayStr_(), i, k, del = [];
+      for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); if (k && k.indexOf('nf_attstate_') === 0 && k.indexOf(today) < 0) del.push(k); }
+      del.forEach(function (x) { try { localStorage.removeItem(x); } catch (e) {} });
+    } catch (e) {}
+  }
+  function attLocalClear_() { try { localStorage.removeItem(attLSKey_()); } catch (e) {} }
+  function punchedIn() {
+    var L = attLocalGet_();
+    if (L && L.open) return true;
+    if (SYNC.me && (SYNC.me.open || SYNC.me.pending)) return true;
+    return pendToday_();
+  }
   function paint() {
     var b = bigBtn(); if (!b) return;
     var show = shopOpen() && !punchedIn();
@@ -2613,7 +2647,9 @@
           else { SYNC.me = null; return; }
         }
         var me = await call('attMe', SYNC.tok);
-        if (me && me.ok) { SYNC.me = me.today || {}; if (pendToday_()) SYNC.me.pending = true; SYNC.at = Date.now(); }
+        if (me && me.ok) { SYNC.me = me.today || {}; if (pendToday_()) SYNC.me.pending = true; SYNC.at = Date.now();
+          /* 172: السيرفر هو الحكم لما يرد بنجاح — نظبط المحفوظ على كلامه */
+          attLocalSet_(!!SYNC.me.open, SYNC.me.since || '', SYNC.me.out || ''); }
         else if (me && (me.code === 'AUTH' || me.code === 'EXPIRED')) { SYNC.tok = ''; SYNC.me = null; }
       } catch (e) {}
       finally { SYNC.busy = false; paint(); }
@@ -2622,9 +2658,12 @@
   window.nfAttBigSync = function () { sync(true); };
 
   /* ---------- دوس الزرار الكبير ---------- */
-  function afterPunch_() {
+  function afterPunch_(kind) {
     /* 156: الإخفاء فورًا بعد نجاح التسجيل، وبعدها مزامنة تأكيد من السيرفر */
-    try { SYNC.me = { open: true }; SYNC.at = Date.now(); } catch (e) {}
+    /* 172: ونحفظ الحالة على الجهاز فورًا — الزرار يختفي حتى لو النت قطع بعد كده */
+    var isOut_ = String(kind || '') === 'out';
+    try { SYNC.me = { open: !isOut_ }; SYNC.at = Date.now(); } catch (e) {}
+    try { attLocalSet_(!isOut_, isOut_ ? '' : new Date().toTimeString().slice(0, 5), isOut_ ? new Date().toTimeString().slice(0, 5) : ''); } catch (e) {}
     try { paint(); } catch (e) {}
     try { setTimeout(function () { sync(true); }, 1200); } catch (e) {}
   }
@@ -2669,8 +2708,9 @@
     var _pn = window.nfAttPunchNow;
     if (typeof _pn === 'function') {
       window.nfAttPunchNow = function () {
+        var k_ = arguments[0];
         var r = _pn.apply(this, arguments);
-        try { if (r && typeof r.then === 'function') r.then(function () { SYNC.at = 0; setTimeout(function () { sync(true); }, 1200); }, function () {}); else { SYNC.at = 0; setTimeout(function () { sync(true); }, 1200); } } catch (e) {}
+        try { if (r && typeof r.then === 'function') r.then(function () { afterPunch_(k_); SYNC.at = 0; setTimeout(function () { sync(true); }, 1200); }, function () {}); else { afterPunch_(k_); SYNC.at = 0; setTimeout(function () { sync(true); }, 1200); } } catch (e) {}
         return r;
       };
     }
@@ -2735,7 +2775,8 @@
       + '<strong style="flex:1;text-align:center;color:var(--gold);font-size:15px;">🩺 صحة النظام</strong>'
       + '<button class="btn btn-sm btn-primary" onclick="nfHealthRun()">🔄 فحص</button>'
       + '</div>'
-      + '<div id="healthBody" style="font-size:13px;line-height:1.8;"></div>';
+      + '<div id="healthBody" style="font-size:13px;line-height:1.8;"></div>'
+      + '<div id="healthCache" style="font-size:12px;line-height:1.7;margin-top:10px;"></div>';
     pos.parentNode.appendChild(sec);
     return sec;
   }
@@ -2796,7 +2837,25 @@
     try { d = await call('systemHealthData', String(window.NF_BUILD || ''), (function () { try { return STATE.password; } catch (e) { return ''; } })()); }
     catch (e) { d = { __err: (e && e.message) || 'خطأ' }; }
     render(d);
+    try { paintCache_(); } catch (e) {}
   };
+  function paintCache_() {
+    var box = $i('healthCache'); if (!box) return;
+    var st = (typeof window.__nfCacheStats === 'function') ? window.__nfCacheStats() : [];
+    var pref = null; try { pref = JSON.parse(localStorage.getItem('nf_pref') || 'null'); } catch (e) { pref = null; }
+    var kb = 0; st.forEach(function (x) { kb += x.bytes; });
+    var rows = st.slice(0, 8).map(function (x) {
+      var mins = x.t ? Math.round((Date.now() - x.t) / 60000) : -1;
+      var ago = mins < 0 ? 'مش معروف' : (mins < 1 ? 'دلوقتي' : (mins < 60 ? mins + ' دقيقة' : Math.round(mins / 60) + ' ساعة'));
+      return '<div style="display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid var(--border);padding:3px 0;"><span>' + esc(x.fn) + '</span><span style="opacity:.8;">' + ago + ' · ' + Math.round(x.bytes / 1024) + ' ك</span></div>';
+    }).join('');
+    box.innerHTML = '<div style="background:var(--surface-2);padding:8px;border-radius:8px;">'
+      + '<div style="font-weight:800;margin-bottom:4px;">💾 البيانات المحفوظة (' + st.length + ' مجموعة · ' + Math.round(kb / 1024) + ' ك)</div>'
+      + (rows || '<div style="opacity:.85;">مفيش حاجة محفوظة لسه — افتح التطبيق والنت شغال مرة.</div>')
+      + '<div style="opacity:.8;margin-top:6px;">آخر تحميل مسبق: ' + (pref && pref.at ? new Date(pref.at).toLocaleString('ar-EG') : 'لسه ماحصلش') + '</div>'
+      + (pref && pref.map ? '<div style="opacity:.8;">ناقص: ' + (Object.keys(pref.map).filter(function (k) { return !pref.map[k]; }).join('، ') || 'مفيش') + '</div>' : '')
+      + '</div>';
+  }
   window.nfHealthOpen = function () { if (!isAdmin()) return; show(); window.nfHealthRun(); };
 
   /* بند القائمة — للإدارة بس */
@@ -3154,7 +3213,7 @@
     } catch (e) { toast('تعذر فتح ملف العميل', true); }
   };
   /* 171: حارس تطابق البناء — لو الصفحة جت من الشبكة والملفات من الكاش، امسح الكاش وحدّث مرة واحدة */
-  window.NF_APP2_BUILD = '171';
+  window.NF_APP2_BUILD = '172';
   (function () {
     try {
       var pageB = String(window.NF_BUILD || ''), appB = String(window.NF_APP2_BUILD || '');
