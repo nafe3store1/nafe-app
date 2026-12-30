@@ -1,0 +1,13 @@
+{
+  "build": "154",
+  "shell": "154",
+  "sections": {
+    "attendance": {
+      "version": "1",
+      "file": "js/sections/attendance.js",
+      "css": null
+    }
+  },
+  "bad": [],
+  "minShell": "152"
+}

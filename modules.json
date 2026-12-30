@@ -1,0 +1,18 @@
+{
+  "sections": {
+    "attendance": {
+      "version": 3,
+      "file": "js/sections/attendance.js",
+      "sha256": "78b559895c4a2082d58f4adca6cd327d9b273d64018eac220105cf2bc756ec7b",
+      "bytes": 90134,
+      "fallback": "js/sections/attendance.fallback.js",
+      "fallbackSha256": "78b559895c4a2082d58f4adca6cd327d9b273d64018eac220105cf2bc756ec7b",
+      "fallbackBytes": 90134
+    }
+  },
+  "bad": [],
+  "build": "154",
+  "minShell": "152",
+  "status": "running",
+  "message": ""
+}
