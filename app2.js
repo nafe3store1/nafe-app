@@ -1111,6 +1111,7 @@
   window.nfScreenClose = nfScreenClose;
 
   function applyPermsDom() {
+    try { const rb = $('repBtn'); if (rb) rb.style.display = (STATE.isMaster || (STATE.myPerms && STATE.myPerms['page.profits'] && STATE.myPerms['page.profits'] !== 'عرض فقط')) ? '' : 'none'; } catch (_) {}
     const pm = STATE.myPerms; if (!pm || STATE.isMaster) return; try { applyViewOnly(); } catch (e) {}
     document.querySelectorAll('.nav-btn').forEach(b => { const m = (b.getAttribute('onclick') || '').match(/switchTab\('(\w+)'/); if (m) { const lv = pm['page.' + m[1]]; b.style.display = (lv && lv !== 'لا') ? '' : 'none'; return; }
       const dp = b.getAttribute('data-perm'); if (dp) { const lv2 = pm['page.' + dp]; b.style.display = (!lv2 || lv2 !== 'لا') ? '' : 'none'; } });
@@ -3274,4 +3275,153 @@
   window.openProfileInvoicePng = openProfileInvoicePng;
   window.refundFromProfile = refundFromProfile;
 
+  /* ================= التقارير (للمدير فقط) — إضافة ================= */
+  function repOv_() { return $('repPageOv'); }
+  function repNum_(v) { return Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 0 }); }
+  function repToday_() { const d = new Date(), p = x => String(x).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
+  function repOpen_() {
+    if (repOv_()) return;
+    try { const lv = STATE.myPerms && STATE.myPerms['page.profits']; if (!STATE.isMaster && (!lv || lv === 'عرض فقط')) { toast('التقارير للمدير فقط', true); return; } } catch (_) {}
+    const o = document.createElement('div');
+    o.id = 'repPageOv';
+    o.style.cssText = 'position:fixed;inset:0;z-index:9200;background:var(--bg,#0b1120);color:var(--text,#f8fafc);overflow:auto;';
+    o.innerHTML =
+      '<div style="position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;padding:12px 12px;background:var(--surface,#111827);border-bottom:1px solid #334155;">' +
+      '<button class="btn btn-sm" onclick="repClose_()" style="font-size:18px;line-height:1;">‹</button>' +
+      '<div style="flex:1;"><div style="font-weight:800;font-size:17px;">التقارير</div><div style="font-size:11px;color:var(--muted);">أرباح الفترة · للمدير فقط</div></div>' +
+      '<button class="btn btn-sm" onclick="repCsv_()">⬇️ CSV</button>' +
+      '<button class="btn btn-sm btn-gold" onclick="repImg_()">🖼️ صورة</button>' +
+      '</div>' +
+      '<div style="padding:12px;">' +
+      '<div id="repChips" style="display:flex;gap:8px;margin-bottom:10px;">' +
+      '<button class="btn btn-sm" data-k="custom" onclick="repSet_(\'custom\')">مدة مخصصة</button>' +
+      '<button class="btn btn-sm" data-k="day" onclick="repSet_(\'day\')">اليوم</button>' +
+      '<button class="btn btn-sm" data-k="week" onclick="repSet_(\'week\')">الأسبوع</button>' +
+      '</div>' +
+      '<div style="display:flex;gap:8px;margin-bottom:10px;">' +
+      '<div style="flex:1;background:var(--surface,#111827);border:1px solid #334155;border-radius:12px;padding:8px 10px;"><div style="font-size:11px;color:var(--muted);">من</div><input type="date" id="repFrom" style="width:100%;background:transparent;border:0;color:inherit;font-size:14px;font-weight:700;" onchange="repLoad_()"></div>' +
+      '<div style="flex:1;background:var(--surface,#111827);border:1px solid #334155;border-radius:12px;padding:8px 10px;"><div style="font-size:11px;color:var(--muted);">إلى</div><input type="date" id="repTo" style="width:100%;background:transparent;border:0;color:inherit;font-size:14px;font-weight:700;" onchange="repLoad_()"></div>' +
+      '</div>' +
+      '<div id="repBox" style="min-height:120px;"></div>' +
+      '</div>';
+    document.body.appendChild(o);
+    try { history.pushState({ rep: 1 }, ''); window.addEventListener('popstate', repPop_); } catch (_) {}
+    STATE.repKind = 'custom'; STATE.repLast = null;
+    repSet_('custom', true);
+  }
+  function repPop_() { window.removeEventListener('popstate', repPop_); const o = repOv_(); if (o) o.remove(); }
+  function repClose_() { const o = repOv_(); if (o) o.remove(); try { history.back(); } catch (_) {} }
+  function repSet_(k, silent) {
+    STATE.repKind = k;
+    const f = $('repFrom'), t = $('repTo'), d = new Date();
+    const p = x => String(x).padStart(2, '0'), fmt = x => x.getFullYear() + '-' + p(x.getMonth() + 1) + '-' + p(x.getDate());
+    if (k === 'day') { f.value = repToday_(); t.value = repToday_(); }
+    else if (k === 'week') { const st = new Date(d.getTime() - ((d.getDay() + 1) % 7) * 86400000); f.value = fmt(st); t.value = repToday_(); }
+    else if (!f.value) { f.value = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-01'; t.value = repToday_(); }
+    document.querySelectorAll('#repChips button').forEach(b => { const on = b.getAttribute('data-k') === k; b.className = 'btn btn-sm' + (on ? ' btn-gold' : ''); });
+    if (!silent) repLoad_();
+  }
+  async function repLoad_() {
+    const f = $('repFrom').value, t = $('repTo').value || f; if (!f) return;
+    const box = $('repBox'); box.innerHTML = '<div style="padding:20px;text-align:center;color:var(--muted);">جاري الحساب...</div>';
+    const r = await runServer('getReportsData', f, t, STATE.password);
+    if (!r || !r.success) { box.innerHTML = '<div style="padding:16px;color:var(--danger);">' + esc((r && r.message) || 'تعذر الحساب') + '</div>'; return; }
+    STATE.repLast = r; repRender_(r);
+  }
+  function repCard_(k, v, d, gold) {
+    return '<div style="background:' + (gold ? 'linear-gradient(160deg,rgba(245,158,11,.18),rgba(245,158,11,.05))' : 'var(--surface,#111827)') + ';border:1px solid ' + (gold ? 'rgba(245,158,11,.5)' : '#334155') + ';border-radius:14px;padding:10px 12px;">' +
+      '<div style="font-size:11px;color:var(--muted);">' + esc(k) + '</div>' +
+      '<div style="font-size:20px;font-weight:800;margin-top:3px;' + (gold ? 'color:var(--gold);' : '') + '">' + v + '</div>' +
+      (d ? '<div style="font-size:10px;color:var(--muted);margin-top:2px;">' + esc(d) + '</div>' : '') + '</div>';
+  }
+  function repRender_(r) {
+    const T = r.totals, n = repNum_;
+    let h = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
+      repCard_('صافي المبيعات', n(T.sales - T.returns), n(T.sales) + ' − ' + n(T.returns) + ' مرتجع') +
+      repCard_('صافي الربح', n(T.profitWithFixed), 'هامش ' + n(T.margin) + '%', true) +
+      repCard_('الفواتير', n(T.invoices), n(T.items) + ' صنف') +
+      repCard_('المرتجعات', n(T.returns), '') +
+      repCard_('التكلفة', n(T.cost), T.noCostSales > 0 ? n(T.noCostSales) + ' بدون تكلفة' : 'كل الأصناف لها تكلفة') +
+      repCard_('المصروفات', n(T.expenses + T.salaries), T.fixed > 0 ? 'ثابتة ' + n(T.fixed) : 'من غير الثابتة') +
+      '</div>';
+    if (r.days.length) {
+      const mx = Math.max.apply(null, r.days.map(d => d.sales)) || 1;
+      h += '<div style="margin-top:12px;background:var(--surface,#111827);border:1px solid #334155;border-radius:14px;padding:10px 12px;">' +
+        '<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:8px;"><span>المبيعات اليومية</span><span>أعلى يوم ' + n(mx) + '</span></div>' +
+        '<div style="display:flex;align-items:flex-end;gap:3px;height:70px;">' +
+        r.days.map(d => '<div title="' + d.d + '" style="flex:1;height:' + Math.max(3, Math.round(d.sales / mx * 100)) + '%;background:linear-gradient(180deg,' + (d.sales === mx ? '#fbbf24,#f59e0b' : '#3b82f6,#1d4ed8') + ');border-radius:3px 3px 1px 1px;"></div>').join('') +
+        '</div></div>';
+      h += '<div style="margin-top:12px;font-size:13px;font-weight:800;margin-bottom:6px;">تفصيل الأيام</div><div style="background:var(--surface,#111827);border:1px solid #334155;border-radius:14px;overflow:hidden;">';
+      h += r.days.slice().reverse().map(d => '<div onclick="repDay_(\'' + d.d + '\')" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid rgba(51,65,85,.6);cursor:pointer;font-size:13px;">' +
+        '<span style="color:var(--muted);font-size:12px;min-width:74px;">' + d.d.slice(5).replace('-', '/') + '</span>' +
+        '<span style="flex:1;color:var(--muted);font-size:11.5px;text-align:left;padding:0 8px;">' + d.invoices + ' فاتورة · ربح ' + n(d.profit) + '</span>' +
+        '<b style="font-size:13.5px;">' + n(d.sales) + '</b><span style="color:var(--muted);margin-inline-start:6px;">›</span></div>').join('');
+      h += '</div>';
+    } else h += '<div style="padding:16px;color:var(--muted);">مفيش حركة في المدة دي.</div>';
+    if (r.topItems && r.topItems.length) {
+      h += '<div style="margin-top:12px;font-size:13px;font-weight:800;margin-bottom:6px;">أعلى الأصناف ربحًا</div><div style="background:var(--surface,#111827);border:1px solid #334155;border-radius:14px;overflow:hidden;">' +
+        r.topItems.slice(0, 6).map(i => '<div style="display:flex;justify-content:space-between;padding:9px 12px;border-bottom:1px solid rgba(51,65,85,.55);font-size:12.5px;"><span>' + esc(i.n) + ' <span style="color:var(--muted);font-size:11px;">' + i.qty + ' قطعة</span></span><b style="color:var(--gold);">' + n(i.profit) + '</b></div>').join('') + '</div>';
+    }
+    if (T.noCostSales > 0) h += '<div style="margin-top:12px;background:rgba(245,158,11,.10);border:1px solid rgba(245,158,11,.4);border-radius:12px;padding:10px 12px;font-size:11.5px;line-height:1.6;color:#fde3ad;">تنبيه: ' + n(T.noCostSales) + ' ج من المبيعات أصنافها من غير تكلفة مسجلة، فالربح أعلى من الحقيقي.</div>';
+    $('repBox').innerHTML = h;
+  }
+  async function repDay_(d) {
+    const box = $('repBox'); box.innerHTML = '<div style="padding:20px;text-align:center;color:var(--muted);">جاري التحميل...</div>';
+    const r = await runServer('getReportDayData', d, STATE.password);
+    if (!r || !r.success) { box.innerHTML = '<div style="padding:16px;color:var(--danger);">' + esc((r && r.message) || 'تعذر التحميل') + '</div>'; return; }
+    const o = r.day, n = repNum_;
+    let h = '<button class="btn btn-sm" onclick="repRender_(STATE.repLast)">› رجوع للفترة</button>' +
+      '<div style="margin-top:10px;font-size:15px;font-weight:800;">تقرير ' + esc(String(d).slice(8, 10) + '/' + String(d).slice(5, 7) + '/' + String(d).slice(0, 4)) + '</div>' +
+      '<div style="display:flex;margin-top:8px;background:var(--surface,#111827);border:1px solid #334155;border-radius:14px;overflow:hidden;">' +
+      [['مبيعات', n(o.sales)], ['مرتجعات', n(o.returns)], ['تكلفة', n(o.cost)], ['مصروفات', n(o.expenses + o.salaries)], ['ربح', n(o.profit)]].map((x, i) =>
+        '<div style="flex:1;padding:10px 4px;text-align:center;' + (i ? 'border-inline-start:1px solid rgba(51,65,85,.7);' : '') + '"><div style="font-size:10px;color:var(--muted);">' + x[0] + '</div><div style="font-size:16px;font-weight:800;' + (i === 4 ? 'color:var(--gold);' : '') + '">' + x[1] + '</div></div>').join('') +
+      '</div>';
+    if (r.items.length) {
+      h += '<div style="margin-top:12px;font-size:13px;font-weight:800;margin-bottom:6px;">الأصناف المباعة (' + r.items.length + ')</div><div style="background:var(--surface,#111827);border:1px solid #334155;border-radius:14px;overflow:hidden;">' +
+        r.items.map(i => '<div style="display:flex;justify-content:space-between;padding:9px 12px;border-bottom:1px solid rgba(51,65,85,.55);font-size:12.5px;"><span>' + esc(i.n) + ' <span style="color:var(--muted);font-size:11px;">×' + i.qty + '</span></span><span><b>' + n(i.sales) + '</b> <span style="color:var(--muted);font-size:11px;">ربح ' + n(i.profit) + '</span></span></div>').join('') + '</div>';
+    }
+    if (r.invoices.length) {
+      h += '<div style="margin-top:12px;font-size:13px;font-weight:800;margin-bottom:6px;">الفواتير (' + r.invoices.length + ')</div><div style="background:var(--surface,#111827);border:1px solid #334155;border-radius:14px;overflow:hidden;">' +
+        r.invoices.map(v => '<div style="display:flex;justify-content:space-between;padding:9px 12px;border-bottom:1px solid rgba(51,65,85,.55);font-size:12.5px;"><span>' + esc(v.id) + ' <span style="color:var(--muted);font-size:11px;">' + esc(v.cust || '') + '</span></span><span><b>' + n(v.amt) + '</b> <span style="font-size:10.5px;color:' + (String(v.st).indexOf('مرتجع') > -1 ? '#fca5a5' : '#6ee7b7') + ';">' + esc(v.st) + '</span></span></div>').join('') + '</div>';
+    }
+    box.innerHTML = h;
+  }
+  function repCsv_() {
+    const r = STATE.repLast; if (!r) { toast('اعرض تقرير الأول', true); return; }
+    const head = ['التاريخ', 'فواتير', 'أصناف', 'مبيعات', 'مرتجعات', 'صافي', 'تكلفة', 'مصروفات', 'ربح'];
+    const rows = [head].concat(r.days.map(d => [d.d, d.invoices, d.items, d.sales, d.returns, d.net, d.cost - d.costBack, d.expenses + d.salaries, d.profit]));
+    rows.push(['الإجمالي', r.totals.invoices, r.totals.items, r.totals.sales, r.totals.returns, r.totals.net, r.totals.cost - r.totals.costBack, r.totals.expenses + r.totals.salaries, r.totals.profit]);
+    const csv = '\ufeff' + rows.map(x => x.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    a.download = 'تقرير-' + r.from + '-' + r.to + '.csv'; a.click();
+  }
+  function repImg_() {
+    const r = STATE.repLast; if (!r) { toast('اعرض تقرير الأول', true); return; }
+    const T = r.totals, n = repNum_, W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const x = cv.getContext('2d');
+    const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0b1220'); g.addColorStop(1, '#13233a');
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.direction = 'rtl'; x.textAlign = 'right'; x.fillStyle = '#f8fafc';
+    x.font = 'bold 58px "Noto Sans Arabic UI",sans-serif'; x.fillText('تقرير الأرباح', W - 60, 110);
+    x.font = '30px "Noto Sans Arabic UI",sans-serif'; x.fillStyle = '#94a3b8'; x.fillText(r.from + ' ← ' + r.to, W - 60, 165);
+    const cards = [['صافي المبيعات', n(T.sales - T.returns)], ['صافي الربح', n(T.profitWithFixed)], ['الفواتير', n(T.invoices)], ['المرتجعات', n(T.returns)], ['التكلفة', n(T.cost - T.costBack)], ['المصروفات', n(T.expenses + T.salaries)]];
+    cards.forEach((c, i) => {
+      const col = i % 2, row = Math.floor(i / 2), cw = (W - 150) / 2, cx = W - 60 - col * (cw + 30) - cw, cy = 230 + row * 190;
+      x.fillStyle = i === 1 ? 'rgba(245,158,11,.16)' : 'rgba(255,255,255,.06)'; x.fillRect(cx, cy, cw, 160);
+      x.strokeStyle = i === 1 ? 'rgba(245,158,11,.55)' : 'rgba(255,255,255,.12)'; x.lineWidth = 2; x.strokeRect(cx, cy, cw, 160);
+      x.fillStyle = '#94a3b8'; x.font = '28px "Noto Sans Arabic UI",sans-serif'; x.fillText(c[0], cx + cw - 24, cy + 50);
+      x.fillStyle = i === 1 ? '#f2cf72' : '#f8fafc'; x.font = 'bold 60px "Noto Sans Arabic UI",sans-serif'; x.fillText(c[1], cx + cw - 24, cy + 122);
+    });
+    x.fillStyle = '#94a3b8'; x.font = '26px "Noto Sans Arabic UI",sans-serif';
+    x.fillText('نافع 12 · الأرقام من الشيت مباشرة', W - 60, H - 110);
+    if (T.noCostSales > 0) { x.fillStyle = '#ffd9d2'; x.font = '24px "Noto Sans Arabic UI",sans-serif'; x.fillText('تنبيه: ' + n(T.noCostSales) + ' ج مبيعات من غير تكلفة مسجلة', W - 60, H - 60); }
+    cv.toBlob(b => {
+      const f = new File([b], 'تقرير-' + r.from + '.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) { navigator.share({ files: [f], title: 'تقرير الأرباح' }).catch(() => {}); }
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'تقرير-' + r.from + '.png'; a.click(); }
+    }, 'image/png');
+  }
+
+  window.repOpen_ = repOpen_; window.repClose_ = repClose_; window.repSet_ = repSet_; window.repLoad_ = repLoad_; window.repDay_ = repDay_; window.repCsv_ = repCsv_; window.repImg_ = repImg_; window.repRender_ = repRender_;
 })();
