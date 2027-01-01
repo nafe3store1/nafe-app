@@ -1225,12 +1225,53 @@
   }
   function initProfits() { const d = new Date(), m = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); if (!$('prFrom').value) { $('prFrom').value = m; $('prTo').value = m; loadProfits(); } loadFreeItems(); }
   async function loadMoneySections() { const el = $('moneySecBox'); if (!el || !STATE.isMaster) return; const r = await runServerQuiet('getMoneySectionsData', STATE.password); if (!r || !r.success) { el.innerHTML = ''; return; } const f = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }), row = (k, v, c) => '<div style="display:flex;justify-content:space-between;font-size:13px;padding:2px 0;"><span style="color:var(--muted);">' + k + '</span><b' + (c ? ' style="color:' + c + '"' : '') + '>' + v + '</b></div>', b = r.by || {}, cm = r.com || {}, fw = r.fawry || {}, box = (t, body) => '<div style="background:var(--bg);border:1px solid #334155;border-radius:10px;padding:8px 10px;margin-bottom:6px;"><div style="font-weight:700;color:var(--gold);margin-bottom:4px;">' + t + '</div>' + body + '</div>'; el.innerHTML = '<div style="font-weight:700;margin-bottom:6px;">أقسام الفلوس (شهر ' + esc(r.month) + ') - أدمن فقط</div>' + box('🛒 المبيعات', row('مبيعات المنتجات', f(b['بيع منتج'] || 0), 'var(--success)') + row('مرتجعات', f((b['مرتجع'] || 0) + (b['عكس مرتجع'] || 0))) + row('مصروفات وصادر', f((b['مصروفات وصادر'] || 0) + (b['عكس مصروف'] || 0))) + row('سداد موردين', f(b['سداد مورد'] || 0)) + row('صافي الحركة', f(r.salesPool), 'var(--gold)') + '') + box('⚡ فوري', row('أول الشهر', f(fw.open)) + row('المتوقع', f(fw.exp)) + row('المعدود', f(fw.cnt)) + row(fw.diff > 0 ? 'أرباح فوري (تترحّل آخر الشهر)' : 'الفرق', (fw.diff > 0 ? '+' : '') + f(fw.diff), fw.diff > 0 ? 'var(--success)' : (fw.diff < 0 ? 'var(--danger)' : 'var(--success)')) + '<div style="font-size:10px;color:var(--muted);">⚠️ افتراض: زيادة فوري عن المتوقع = ربح للمحل.</div>') + box('💰 ربح الكاش (عمولات الإيداع)', row('عمولات هذا الشهر', f(cm.earned || 0), 'var(--success)') + row('اتسحب للكاش', f(cm.toCash || 0)) + row('اتصرف مصاريف', f(cm.toExp || 0)) + row('رصيد العمولات المتبقي', f(cm.balance || 0), 'var(--gold)') + '<div style="font-size:10px;color:var(--muted);">⚠️ افتراض: ربح الكاش = إيداعات العمولة، خارج المتوقع، منفصل عن المبيعات وفوري.</div>'); }
-  async function loadProfits() { loadMoneySections(); loadSellersReport();
+  async function loadProfits() { loadMoneySections(); loadSellersReport(); try { loadAdjBox_(); loadWholesaleBox_(); } catch (e) {}
     const f = $('prFrom').value, t = $('prTo').value || f; if (!f) { toast('اختر الشهر', true); return; }
     showLoader('جاري حساب الأرباح...'); const r = await runServer('getProfitsData', f, t, STATE.password); hideLoader();
     if (!r.success) { $('profitsBox').innerHTML = esc(r.message || 'تعذر الحساب'); return; }
     const n = v => Number(v).toLocaleString('en-US'), T = r.total, row = (o, b) => `<tr${b ? ' style="font-weight:800;color:var(--gold);"' : ''}><td>${esc(o.month || 'الإجمالي')}</td><td>${n(o.sales)}</td><td>${n(o.cost)}</td><td style="color:var(--success);font-weight:700;">${n(o.gross)}</td><td style="color:var(--danger);">${n(o.offers || 0)}</td><td style="color:var(--danger);">${n(o.deficit || 0)}</td><td>${n(o.expenses)}</td><td>${n(o.salaries)}</td><td>${n(o.fixed || 0)}</td><td style="font-weight:800;color:${o.net >= 0 ? 'var(--success)' : 'var(--danger)'};">${n(o.net)}</td></tr>`;
-    $('profitsBox').innerHTML = `<div class="table-wrap"><table><thead><tr><th>الشهر</th><th>المبيعات</th><th>تكلفة البضاعة</th><th>مجمل الربح</th><th>🎁 مصاريف عروض (هدايا)</th><th>📉 عجز هدايا</th><th>مصروفات</th><th>مرتبات</th><th>مصاريف ثابتة</th><th>صافي الربح</th></tr></thead><tbody>${r.months.map(o => row(o)).join('')}${r.months.length > 1 ? row(T, true) : ''}</tbody></table></div><div style="font-size:.8em;opacity:.85;margin-top:8px;">مبيعات بدون تكلفة معروفة (أصناف حرة): ${n(T.noCostSales)} ج.م (محسوبة بربح 100% في مجمل الربح)<br>سلف موظفين (غير محسوبة كمصروف): ${n(T.advances)} ج.م<br>${esc(r.note)}</div>`;
+    $('profitsBox').innerHTML = `<div class="table-wrap"><table><thead><tr><th>الشهر</th><th>المبيعات</th><th>تكلفة البضاعة</th><th>مجمل الربح</th><th>🎁 مصاريف عروض (هدايا)</th><th>📉 عجز هدايا</th><th>مصروفات</th><th>مرتبات</th><th>مصاريف ثابتة</th><th>صافي الربح</th></tr></thead><tbody>${r.months.map(o => row(o)).join('')}${r.months.length > 1 ? row(T, true) : ''}</tbody></table></div><div style="font-size:.8em;opacity:.85;margin-top:8px;">مبيعات بدون سعر جملة (مش محسوبة في الربح خالص): ${n(T.noCostSales)} ج.م<br>سلف موظفين (غير محسوبة كمصروف): ${n(T.advances)} ج.م<br>${esc(r.note)}</div>`;
+  }
+  /* ===== 179: زيادة/عجز + تحديد أسعار الجملة (للمدير فقط) ===== */
+  async function loadAdjBox_() {
+    const el = $('adjBox'); if (!el) return;
+    if (!STATE.isMaster) { el.innerHTML = ''; return; }
+    const r = await runServerQuiet('getAdjData', STATE.password);
+    if (!r || !r.success) { el.innerHTML = ''; return; }
+    const t = r.totals || {}, n = v => Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+    const box = (k, v, o, c) => '<div style="flex:1;min-width:140px;background:var(--bg);border:1px solid #334155;border-radius:10px;padding:8px 10px;"><div style="font-weight:700;color:var(--gold);">' + k + '</div><div style="font-size:18px;font-weight:800;color:' + c + ';">' + n(v) + ' ج.م</div><div style="font-size:11px;color:var(--muted);">لسه مش متسوى: ' + n(o) + ' ج.م</div></div>';
+    el.innerHTML = '<div style="font-weight:700;margin-bottom:6px;">زيادة / عجز</div><div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+      box('⬆️ زيادة', t.up, t.openUp, 'var(--success)') + box('⬇️ عجز', t.down, t.openDown, 'var(--danger)') + '</div>' +
+      '<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;"><input type="number" id="adjAmt" min="1" placeholder="المبلغ" style="flex:1;min-width:90px;"><input type="text" id="adjNote" placeholder="ملاحظة (اختياري)" style="flex:2;min-width:120px;"><button class="btn btn-sm btn-gold" onclick="addAdj_(\'زيادة\')">تسجيل زيادة</button><button class="btn btn-sm btn-danger" onclick="addAdj_(\'عجز\')">تسجيل عجز</button></div>' +
+      (r.list && r.list.length ? '<div style="margin-top:8px;font-size:12px;">' + r.list.slice(-12).reverse().map(x => '<div style="display:flex;justify-content:space-between;gap:6px;border-top:1px solid #1f2937;padding:4px 0;"><span>' + esc(x.kind) + ' ' + n(x.amount) + ' ج.م' + (x.note ? ' — ' + esc(x.note) : '') + '</span><span>' + (x.status === 'تمت التسوية' ? '✅ متسوى' : '<button class="btn btn-sm" onclick="settleAdj_(\'' + esc(x.id) + '\')">تسوية</button>') + '</span></div>').join('') + '</div>' : '');
+  }
+  async function addAdj_(kind) {
+    const a = $('adjAmt').value, nt = $('adjNote').value;
+    if (!(Number(a) > 0)) return toast('اكتب المبلغ', true);
+    showLoader('جاري الحفظ...'); const r = await runServer('addAdjData', kind, a, nt, STATE.password); hideLoader();
+    toast((r && r.message) || 'تم', !(r && r.success));
+    if (r && r.success) { $('adjAmt').value = ''; $('adjNote').value = ''; loadAdjBox_(); }
+  }
+  async function settleAdj_(id) {
+    showLoader('جاري الحفظ...'); const r = await runServer('settleAdjData', id, STATE.password); hideLoader();
+    toast((r && r.message) || 'تم', !(r && r.success)); if (r && r.success) loadAdjBox_();
+  }
+  async function loadWholesaleBox_() {
+    const el = $('wpBox'); if (!el) return;
+    if (!STATE.isMaster) { el.innerHTML = ''; return; }
+    const r = await runServerQuiet('getWholesaleListData', STATE.password);
+    if (!r || !r.success) { el.innerHTML = ''; return; }
+    const items = r.items || [];
+    if (!items.length) { el.innerHTML = '<div style="font-weight:700;color:var(--success);">✅ كل المنتجات ليها سعر جملة</div>'; return; }
+    el.innerHTML = '<div style="font-weight:700;margin-bottom:6px;">تحديد أسعار الجملة <span style="color:var(--muted);font-size:12px;">(' + items.length + ' منتج بدون سعر جملة — مش محسوبين في الربح)</span></div>' +
+      items.map(x => '<div style="display:flex;gap:6px;align-items:center;border-top:1px solid #1f2937;padding:5px 0;"><span style="flex:1;font-size:13px;">' + esc(x.name) + '<br><small style="color:var(--muted);">' + esc(String(x.code || '')) + '</small></span><input type="number" id="wp_' + esc(String(x.code)) + '" min="0" placeholder="سعر الجملة" style="width:95px;"><button class="btn btn-sm btn-gold" onclick="saveWholesale_(\'' + esc(String(x.code)) + '\')">حفظ</button></div>').join('');
+  }
+  async function saveWholesale_(code) {
+    const inp = $('wp_' + code); if (!inp) return;
+    const v = Number(inp.value); if (!(v > 0)) return toast('اكتب سعر الجملة', true);
+    showLoader('جاري الحفظ...'); const r = await runServer('setWholesalePriceData', code, v, STATE.password); hideLoader();
+    toast((r && r.message) || (r && r.success ? 'اتحفظ ✅' : 'تعذر الحفظ'), !(r && r.success));
+    if (r && r.success) { loadWholesaleBox_(); loadProfits(); }
   }
   function openAdjustSupplierModal(idx) {
     const s = STATE.suppliers[idx]; if (!s) return;
@@ -3258,7 +3299,7 @@
     } catch (e) { toast('تعذر فتح ملف العميل', true); }
   };
   /* 171: حارس تطابق البناء — لو الصفحة جت من الشبكة والملفات من الكاش، امسح الكاش وحدّث مرة واحدة */
-  window.NF_APP2_BUILD = '178';
+  window.NF_APP2_BUILD = '179';
   (function () {
     try {
       var pageB = String(window.NF_BUILD || ''), appB = String(window.NF_APP2_BUILD || '');
