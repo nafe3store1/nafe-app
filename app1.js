@@ -318,7 +318,7 @@
   function srchSkel_(w) { const m = { ب: 'b', ت: 't', ث: 's', ج: 'g', ح: 'h', خ: 'k', د: 'd', ذ: 'z', ر: 'r', ز: 'z', س: 's', ش: 's', ص: 's', ض: 'd', ط: 't', ظ: 'z', ع: '', غ: 'g', ف: 'f', ق: 'k', ك: 'k', ل: 'l', م: 'm', ن: 'n', ه: '', ة: '', ا: '', و: '', ي: '', ء: '', ؤ: '', ئ: '' }; let r = ''; if (/[\u0600-\u06FF]/.test(w)) { for (const ch of w) r += (m[ch] !== undefined ? m[ch] : (/[a-z0-9]/.test(ch) ? ch : '')); } else { r = w.replace(/ph/g, 'f').replace(/ck|c(?=[aou])/g, 'k').replace(/c/g, 's').replace(/sh|ch|j/g, 's').replace(/q/g, 'k').replace(/x/g, 'ks').replace(/v/g, 'f').replace(/p/g, 'b').replace(/[aeiouyhw]/g, ''); } return r.replace(/(.)\1+/g, '$1'); }
   function srchNear_(a, b) { const n = a.length, m = b.length, lim = n >= 7 ? 2 : (n >= 4 ? 1 : 0); if (!lim || Math.abs(n - m) > lim) return false; const d = []; for (let i = 0; i <= n; i++) { d[i] = [i]; } for (let j = 0; j <= m; j++) d[0][j] = j; for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) { let v = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, d[i - 2][j - 2] + 1); d[i][j] = v; } return d[n][m] <= lim; }
   function prodScore_(p, q) {
-    if (!p._h) { p._h = srchNrm_([p.name, p.code, p.category, p.kw, p.models, p.serial].join(' ')); p._hc = p._h.replace(/ /g, ''); p._t = Array.from(new Set(p._h.split(' ').filter(Boolean))); p._sk = p._t.map(t => /\d/.test(t) ? '' : srchSkel_(t)); }
+    if (!p._h) { p._h = srchNrm_([p.name, p.code, p.category, p.kw, p.models, p.serial, p.desc].join(' ')); p._hc = p._h.replace(/ /g, ''); p._t = Array.from(new Set(p._h.split(' ').filter(Boolean))); p._sk = p._t.map(t => /\d/.test(t) ? '' : srchSkel_(t)); }
     const qn = srchNrm_(q), w = qn.split(' ').filter(Boolean); if (!w.length) return 0;
     if (w.every(x => p._h.includes(x))) return 3;
     if (p._hc.includes(qn.replace(/ /g, ''))) return 2;
@@ -2126,11 +2126,11 @@
 
   function renderInventoryTable() {
     const q = ($('invSearch').value || '').toLowerCase().trim();
-    const list = STATE.products.filter(p => !q || p.name.toLowerCase().includes(q) || String(p.code).toLowerCase().includes(q)); const ps = ($('invSort') || {}).value; if (ps) list.sort((a, b) => ps === 'asc' ? (a.retailPrice - b.retailPrice) : (b.retailPrice - a.retailPrice));
+    const list = STATE.products.filter(p => !q || p.name.toLowerCase().includes(q) || String(p.code).toLowerCase().includes(q) || String(p.desc || '').toLowerCase().includes(q)); const ps = ($('invSort') || {}).value; if (ps) list.sort((a, b) => ps === 'asc' ? (a.retailPrice - b.retailPrice) : (b.retailPrice - a.retailPrice));
     $('inventoryTableBody').innerHTML = list.map(p => `
       <tr>
         <td style="width:26px;"><input type="checkbox" class="invChk" value="${jsAttr(p.code)}"></td>
-        <td><b>${esc(fmtSku(p.code))}</b>${reqTag_(p)}${STATE.isMaster ? ` <button class="btn btn-sm" title="تغيير SKU" onclick="changeSku('${jsAttr(p.code)}')">✏️</button>` : ''}</td><td>${esc(p.category)}</td><td>${esc(p.name)}${p.serial ? `<div style="font-size:11px;color:var(--muted);" dir="ltr">س: ${esc(p.serial)}</div>` : ''}</td>${STATE.isMaster ? `<td>${p.buyPrice ?? '-'}</td>` : ''}
+        <td><b>${esc(fmtSku(p.code))}</b>${reqTag_(p)}${STATE.isMaster ? ` <button class="btn btn-sm" title="تغيير SKU" onclick="changeSku('${jsAttr(p.code)}')">✏️</button>` : ''}</td><td>${esc(p.category)}</td><td>${esc(p.name)}${p.desc ? `<div style="font-size:11px;color:var(--muted);">${esc(p.desc)}</div>` : ''}${p.serial ? `<div style="font-size:11px;color:var(--muted);" dir="ltr">س: ${esc(p.serial)}</div>` : ''}</td>${STATE.isMaster ? `<td>${p.buyPrice ?? '-'}</td>` : ''}
         <td style="color:var(--success);font-weight:700;">${p.retailPrice}</td><td>${stkUnlim_(p) ? '<span class="badge badge-ok" title="ستوك غير محدود لغاية أول جرد">∞ غير محدود</span>' : `<span class="badge ${p.stock <= p.reorderLevel ? 'badge-err' : 'badge-ok'}">${p.stock}</span>`}</td><td>${p.warehouseStock}</td>
         <td class="flex-gap"><button class="btn btn-sm" onclick="openProductModal('${jsAttr(p.code)}')">تعديل</button><button class="btn btn-sm btn-primary" onclick="openTransferStockModal('${jsAttr(p.code)}')">مستودع</button><button class="btn btn-sm btn-danger" onclick="openDamageModal('${jsAttr(p.code)}')">تالف</button></td>
       </tr>`).join('');

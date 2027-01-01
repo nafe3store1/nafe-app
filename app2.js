@@ -4,7 +4,10 @@
     $('prSug').style.display = 'none'; $('prPickNote').innerHTML = `✏️ بتعدّل صنف موجود (#${esc(p.code)}). <a href="#" onclick="prUnpick();return false;" style="color:var(--gold);text-decoration:underline;">إلغاء وإضافته كصنف جديد</a>`;
   }
   function prUnpick() { $('prCode').disabled = false; $('prCode').value = ''; $('prPickNote').textContent = ''; }
-  async function saveProductForm() { const a = [$('prCode').value, $('prCat').value, $('prName').value, $('prBuy').value, $('prSell').value, $('prMinOffer').value, $('prStock').value, $('prRe').value, '', STATE.password, $('prWh').value, $('prKw').value, $('prMd').value]; const wCode = String($('prCode').value || '').trim(), wName = String($('prName').value || '').trim(), wVal = $('prWarranty') ? $('prWarranty').value : ''; closeModal(); bgSave('الصنف', 'saveOrUpdateProduct', a, { retry: true, ok: () => loadProducts() }); if ($('prWarranty')) saveWarranty_(wCode, wName, wVal); }
+  async function saveProductForm() { const a = [$('prCode').value, $('prCat').value, $('prName').value, $('prBuy').value, $('prSell').value, $('prMinOffer').value, $('prStock').value, $('prRe').value, '', STATE.password, $('prWh').value, $('prKw').value, $('prMd').value]; const wCode = String($('prCode').value || '').trim(), wName = String($('prName').value || '').trim(), wVal = $('prWarranty') ? $('prWarranty').value : '';
+    /* ربط التكلفة: لو الصنف داخل مجموعة «نفس التكلفة» والتكلفة اتغيرت — تأكيد قبل ما تتغير في الباقي */
+    if (wCode) { try { const chk = await runServerQuiet('prodCostCheckData', wCode, $('prBuy').value); if (chk && chk.needsConfirm) { const msg = 'التكلفة هتتغير من ' + chk.oldCost + ' لـ ' + chk.newCost + ' ج.م في المجموعة كلها، ومعاهم ' + chk.others.length + ' صنف:\n' + chk.others.map(o => '• ' + o.name + ' (كود ' + o.code + ') — تكلفة ' + (o.cost === null ? '—' : o.cost)).join('\n') + '\n\nموافق على تغييرهم كلهم؟'; if (!confirm(msg)) return; const ap = await runServer('prodCostApplyData', wCode, Number($('prBuy').value)); if (!ap || !ap.success) return toast((ap && ap.message) || 'تعذر تغيير التكلفة', true); toast(ap.message); } } catch (e) {} }
+    closeModal(); bgSave('الصنف', 'saveOrUpdateProduct', a, { retry: true, ok: () => loadProducts() }); if ($('prWarranty')) saveWarranty_(wCode, wName, wVal); }
   function openTransferStockModal(code) { const p = STATE.products.find(x => x.code === code); openModal(`نقل مخزون: ${p?.name || code}`, `<div class="form-row"><label>الاتجاه</label><select id="trStDir"><option value="to_shop">سحب من المستودع إلى المحل 📤</option><option value="to_warehouse">تخزين من المحل إلى المستودع 📥</option></select></div><div class="form-row"><label>الكمية</label><input type="number" id="trStQty" value="1" min="1"></div><button class="btn btn-primary w-100" onclick="confirmTransferStock('${jsAttr(code)}')">تنفيذ النقل</button>`); }
   async function confirmTransferStock(c) { showLoader('جاري النقل...'); const r = await runServer('transferWarehouseStockData', c, $('trStQty').value, $('trStDir').value, '', STATE.user); hideLoader(); toast(r.message, !r.success); if (r.success) { closeModal(); loadProducts(); } }
   function openDamageModal(code) { const p = STATE.products.find(x => x.code === code); openModal(`تسجيل تالف: ${p?.name || code}`, `<div class="form-row"><label>الكمية التالفة</label><input type="number" id="dmgQty" value="1" min="1"></div><div class="form-row"><label>السبب</label><input type="text" id="dmgReason"></div><button class="btn btn-danger w-100" onclick="confirmDamage('${jsAttr(code)}')">خصم من المخزن</button>`); }
@@ -1264,7 +1267,7 @@
     const items = r.items || [];
     if (!items.length) { el.innerHTML = '<div style="font-weight:700;color:var(--success);">✅ كل المنتجات ليها سعر جملة</div>'; return; }
     el.innerHTML = '<div style="font-weight:700;margin-bottom:6px;">تحديد أسعار الجملة <span style="color:var(--muted);font-size:12px;">(' + items.length + ' منتج بدون سعر جملة — مش محسوبين في الربح)</span></div>' +
-      items.map(x => '<div style="display:flex;gap:6px;align-items:center;border-top:1px solid #1f2937;padding:5px 0;"><span style="flex:1;font-size:13px;">' + esc(x.name) + '<br><small style="color:var(--muted);">' + esc(String(x.code || '')) + '</small></span><input type="number" id="wp_' + esc(String(x.code)) + '" min="0" placeholder="سعر الجملة" style="width:95px;"><button class="btn btn-sm btn-gold" onclick="saveWholesale_(\'' + esc(String(x.code)) + '\')">حفظ</button></div>').join('');
+      items.map(x => '<div style="display:flex;gap:6px;align-items:center;border-top:1px solid #1f2937;padding:5px 0;"><span style="flex:1;font-size:13px;">' + esc(x.name) + '<br><small style="color:var(--muted);">' + esc(String(x.code || '')) + ' · سعر البيع ' + (Number(x.price) || 0) + ' ج · اتباع ' + (Number(x.sales) || 0) + ' مرة</small></span><input type="number" id="wp_' + esc(String(x.code)) + '" min="0" placeholder="تكلفة الوحدة" style="width:95px;"><button class="btn btn-sm btn-gold" onclick="saveWholesale_(\'' + esc(String(x.code)) + '\')">حفظ</button></div>').join('');
   }
   async function saveWholesale_(code) {
     const inp = $('wp_' + code); if (!inp) return;
@@ -3467,3 +3470,101 @@
 
   window.repOpen_ = repOpen_; window.repClose_ = repClose_; window.repSet_ = repSet_; window.repLoad_ = repLoad_; window.repDay_ = repDay_; window.repCsv_ = repCsv_; window.repImg_ = repImg_; window.repRender_ = repRender_;
 })();
+
+
+/* ===== ربط المنتجات: نظامين — نفس المنتج / نفس التكلفة (2027-01-01) ===== */
+function openProdLink(mode) {
+  STATE.plMode = mode === 'C' ? 'C' : 'I'; STATE.plSel = [];
+  openModal('🔗 ربط المنتجات', `<div style="display:flex;gap:6px;margin-bottom:6px;">
+      <button class="btn btn-sm" id="plTabI" onclick="plMode('I')">① نفس المنتج</button>
+      <button class="btn btn-sm" id="plTabC" onclick="plMode('C')">② نفس التكلفة بس</button></div>
+    <div id="plHint" style="font-size:12px;opacity:.85;margin-bottom:6px;"></div>
+    <input type="text" id="plQ" placeholder="ابحث بالاسم أو الكود..." oninput="plFilter()" style="width:100%;margin-bottom:6px;">
+    <div id="plList" style="max-height:32vh;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:4px;"></div>
+    <div id="plSel" style="font-size:13px;margin:8px 0;"></div>
+    <div id="plPrev" style="font-size:12px;opacity:.9;margin:6px 0;line-height:1.7;"></div>
+    <div id="plCostRow" class="form-row" style="display:none;"><label>التكلفة اللي هتتنسخ على المجموعة (سعر الجملة)</label><input type="number" id="plCost" min="0" placeholder="سعر الشراء للوحدة"></div>
+    <button class="btn btn-gold w-100" id="plGo" onclick="plGo()">🔗 ربط المحدد</button>
+    <h4 style="margin-top:14px;">المجموعات المربوطة</h4><div id="plGroups" style="font-size:13px;">جاري التحميل...</div>`);
+  plMode(STATE.plMode);
+}
+function plMode(m) {
+  STATE.plMode = m === 'C' ? 'C' : 'I'; STATE.plSel = [];
+  const I = STATE.plMode === 'I';
+  const ti = $('plTabI'), tc = $('plTabC');
+  if (ti) ti.className = 'btn btn-sm' + (I ? ' btn-gold' : '');
+  if (tc) tc.className = 'btn btn-sm' + (I ? '' : ' btn-gold');
+  const h = $('plHint');
+  if (h) h.innerHTML = I
+    ? 'الأصناف اللي هي نفس المنتج: أول صنف بتعلّمه هو الأساسي (اسمه وكوده هما اللي يفضلوا)، وأسماء الباقي تتحول لوصف على المنتج، والكمية تتجمع عليه. مفيش حذف — كله ينفك ويرجع زي ما كان.'
+    : 'أصناف مختلفة بنفس سعر الجملة (زي كبل الشحن بأنواعه): التكلفة تتنسخ عليهم كلهم، ولو التكلفة اتغيرت في واحد التطبيق يطلب تأكيد قبل ما يغير الباقي. الأسماء والكود والكمية زي ما هي.';
+  const cr = $('plCostRow'); if (cr) cr.style.display = I ? 'none' : 'flex';
+  plList_(); plSel_(); plGroups();
+}
+function plList_() {
+  const box = $('plList'); if (!box) return;
+  const P = (STATE.products || []).filter(p => !(p.mergedInto) && String(p.code || '').trim());
+  if (!P.length) { box.innerHTML = '<div style="padding:8px;opacity:.7;">مفيش منتجات</div>'; return; }
+  box.innerHTML = P.slice(0, 600).map(p => {
+    const n = srchNrm_([p.name, p.code, p.category, p.kw, p.models, p.serial, p.desc].join(' '));
+    return `<label class="pli" data-n="${esc(n)}" style="display:block;padding:6px 4px;font-size:13px;border-bottom:1px solid #1f2937;cursor:pointer;"><input type="checkbox" style="float:right;margin:4px 0 0 8px;" value="${esc(p.code)}" onchange="plTick(this)"><div style="overflow-wrap:anywhere;"><b style="font-weight:600;">${esc(p.name)}</b> <small style="opacity:.6;">#${esc(p.code)}</small></div><div style="font-size:11px;opacity:.7;margin-top:2px;clear:none;">شراء ${p.buyPrice || 0} · متاح ${p.stock || 0}${p.desc ? ' · ' + esc(p.desc) : ''}</div></label>`;
+  }).join('');
+  plFilter();
+}
+function plFilter() { const q = (($('plQ') || {}).value || '').trim().toLowerCase(); document.querySelectorAll('#plList .pli').forEach(e => { e.style.display = !q || (e.dataset.n || '').indexOf(q) >= 0 ? 'flex' : 'none'; }); }
+function plTick(el) {
+  const c = String(el.value), s = STATE.plSel || (STATE.plSel = []);
+  const i = s.indexOf(c); if (el.checked && i < 0) s.push(c); else if (!el.checked && i >= 0) s.splice(i, 1);
+  plSel_();
+}
+function plSel_() {
+  const s = STATE.plSel || [], box = $('plSel'); if (!box) return;
+  if (!s.length) { box.innerHTML = '<span style="opacity:.7;">علّم صنفين على الأقل — أول واحد تعلّمه يبقى الأساسي.</span>'; const cr = $('plCost'); if (cr) cr.value = ''; const pv = $('plPrev'); if (pv) pv.innerText = ''; return; }
+  const nm = c => { const p = (STATE.products || []).find(x => x.code === c); return p ? p.name : c; };
+  box.innerHTML = s.map((c, i) => `<span style="display:inline-block;background:${i === 0 ? '#b8860b' : '#1f2937'};color:${i === 0 ? '#111' : '#fff'};border-radius:12px;padding:2px 8px;margin:2px;">${i === 0 ? '★ الأساسي: ' : (i + 1) + ') '}${esc(nm(c))} <a href="javascript:void(0)" onclick="plDrop('${esc(c)}')" style="color:${i === 0 ? '#111' : '#f87171'};font-weight:700;">×</a></span>`).join(' ');
+  if (STATE.plMode === 'C') { const p0 = (STATE.products || []).find(x => x.code === s[0]), cr = $('plCost'); if (cr && !cr.value && p0) cr.value = Number(p0.buyPrice) > 0 ? p0.buyPrice : ''; }
+  plPreview();
+}
+function plDrop(c) { STATE.plSel = (STATE.plSel || []).filter(x => x !== c); document.querySelectorAll('#plList .pli input').forEach(i => { if (i.value === c) i.checked = false; }); plSel_(); }
+async function plPreview() {
+  const s = STATE.plSel || [], pv = $('plPrev'); if (!pv) return;
+  if (s.length < 2) { pv.innerText = ''; return; }
+  pv.innerText = 'جاري الفحص...';
+  const r = await runServerQuiet('prodLinkPreviewData', s, STATE.plMode);
+  if (!r || !r.success) { pv.innerText = (r && r.message) || 'تعذر الفحص'; return; }
+  if (STATE.plMode === 'I') pv.innerHTML = '<b>هيتعمل منتج واحد:</b> ' + esc(r.primary.name) + ' <small style="opacity:.7;">(كود ' + esc(r.primary.code) + ')</small><br>'
+    + '<b>الكمية بعد الربط:</b> ' + (Number(r.after.qty) || 0) + (Number(r.after.wh) ? ' + مستودع ' + r.after.wh : '') + '<br>'
+    + '<b>الوصف:</b> ' + esc(r.after.desc || '-') + '<br>'
+    + '<b>بيدخل معاه (' + r.members.length + '):</b> ' + r.members.map(m => esc(m.name) + ' <small style="opacity:.7;">[متاح ' + (Number(m.qty) || 0) + ']</small>').join(' ، ');
+  else pv.innerHTML = '<b>التكلفة هتتنسخ على ' + (r.members.length + 1) + ' أصناف:</b> ' + [r.primary].concat(r.members).map(m => esc(m.name) + ' <small style="opacity:.7;">(' + (Number(m.cost) || 0) + ')</small>').join(' ، ');
+}
+async function plGo() {
+  const s = STATE.plSel || [];
+  if (s.length < 2) return toast('علّم صنفين على الأقل', true);
+  const I = STATE.plMode === 'I';
+  const cost = I ? '' : (($('plCost') || {}).value || '');
+  if (!I && !(Number(cost) >= 0 && String(cost) !== '')) return toast('اكتب التكلفة', true);
+  showLoader('جاري الربط...');
+  const r = await runServer(I ? 'prodLinkMergeData' : 'prodLinkCostData', ...(I ? [s] : [s, Number(cost)]));
+  hideLoader();
+  if (!r || !r.success) return toast((r && r.message) || 'تعذر الربط', true);
+  toast(r.message); STATE.plSel = [];
+  try { await loadProducts(); } catch (e) {}
+  plList_(); plSel_(); plGroups();
+}
+async function plGroups() {
+  const box = $('plGroups'); if (!box) return;
+  const r = await runServerQuiet('prodLinkGroupsData');
+  if (!r || !r.success) { box.innerHTML = esc((r && r.message) || 'تعذر التحميل'); return; }
+  if (!r.groups.length) { box.innerHTML = '<div style="opacity:.7;">مفيش أصناف مربوطة</div>'; return; }
+  box.innerHTML = r.groups.map(g => `<div style="border-bottom:1px solid #1f2937;padding:6px 0;">
+      <b>${g.type === 'I' ? '① نفس المنتج' : '② نفس التكلفة'}</b> — ${esc(g.name)} <small style="opacity:.6;">#${esc(g.primary)}</small>
+      <div style="font-size:12px;opacity:.85;">تكلفة ${g.cost === null ? '—' : g.cost} · متاح ${g.qty} · ${g.members.map(m => esc(m.name) + (m.code === g.primary ? ' ★' : '')).join(' ، ')}</div>
+      <button class="btn btn-sm" onclick="plUnlink('${esc(g.id)}')">فك الربط</button></div>`).join('');
+}
+async function plUnlink(gid) {
+  if (!confirm('فك الربط؟ كل صنف يرجع بكميته وتكلفته واسمه زي ما كان، والكمية اللي اتجمعت على الأساسي ترجع لأصحابها.')) return;
+  showLoader('جاري فك الربط...'); const r = await runServer('prodLinkUnlinkData', gid); hideLoader();
+  toast((r && r.message) || 'تعذر فك الربط', !(r && r.success));
+  if (r && r.success) { try { await loadProducts(); } catch (e) {} plList_(); plSel_(); plGroups(); }
+}
