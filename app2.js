@@ -3314,7 +3314,8 @@
   function repSet_(k, silent) {
     STATE.repKind = k;
     const f = $('repFrom'), t = $('repTo'), d = new Date();
-    const p = x => String(x).padStart(2, '0'), fmt = x => x.getFullYear() + '-' + p(x.getMonth() + 1) + '-' + p(x.getDate());
+    const p = x => String(x).padStart(2, '0');
+    const fmt = x => x.getFullYear() + '-' + p(x.getMonth() + 1) + '-' + p(x.getDate());
     if (k === 'day') { f.value = repToday_(); t.value = repToday_(); }
     else if (k === 'week') { const st = new Date(d.getTime() - ((d.getDay() + 1) % 7) * 86400000); f.value = fmt(st); t.value = repToday_(); }
     else if (!f.value) { f.value = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-01'; t.value = repToday_(); }
