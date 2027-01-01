@@ -370,18 +370,20 @@
   }
 
   function suggestCustItem() {
-    const q = ($('custItemName').value || '').trim().toLowerCase(), box = $('custSuggestions');
-    if (q.length < 2) { box.style.display = 'none'; return; }
-    const m = (STATE.products || []).filter(p => p.name.toLowerCase().includes(q)).slice(0, 5).map(p => ({ n: p.name, c: p.category, p: p.retailPrice, t: 'مسجل' }));
-    const h = (STATE.hist || []).filter(x => x.name.toLowerCase().includes(q)).slice(0, 5).map(x => ({ n: x.name, c: x.category, p: x.sell, t: 'من السجل' }));
-    const all = m.concat(h); if (!all.length) { box.style.display = 'none'; return; }
+    /* 215: الاقتراحات مساعدة بس — أول صف دايماً «أضف النص المكتوب» عشان الكتابة اليدوية تتحفظ زي ما هي */
+    const raw = ($('custItemName').value || '').trim(), q = raw.toLowerCase(), box = $('custSuggestions');
+    if (!raw) { box.style.display = 'none'; return; }
+    const m = q.length < 2 ? [] : (STATE.products || []).filter(p => p.name.toLowerCase().includes(q)).slice(0, 5).map(p => ({ n: p.name, c: p.category, p: p.retailPrice, t: 'مسجل' }));
+    const h = q.length < 2 ? [] : (STATE.hist || []).filter(x => x.name.toLowerCase().includes(q)).slice(0, 5).map(x => ({ n: x.name, c: x.category, p: x.sell, t: 'من السجل' }));
+    const all = m.concat(h).slice(0, 4);
     STATE.custSug = all;
-    box.innerHTML = all.map((o, i) => `<div class="ac-item" onclick="pickCustItem(${i})"><span>${esc(o.n)}</span><small style="color:var(--gold);">${esc(o.t)}${o.c ? ' • ' + esc(o.c) : ''}${o.p ? ' • ' + o.p + ' ج.م' : ''}</small></div>`).join('');
+    const addRow = '<div class="ac-item" style="background:rgba(245,158,11,.14);font-weight:700;" onclick="addCustomItemToCart()"><span>+ أضف «' + esc(raw) + '»</span><small style="color:var(--gold);">صنف جديد بالنص ده</small></div>';
+    box.innerHTML = addRow + all.map((o, i) => `<div class="ac-item" onclick="pickCustItem(${i})"><span>${esc(o.n)}</span><small style="color:var(--gold);">${esc(o.t)}${o.c ? ' • ' + esc(o.c) : ''}${o.p ? ' • ' + o.p + ' ج.م' : ''}</small></div>`).join('');
     box.style.display = 'block';
   }
   function pickCustItem(i) { const o = (STATE.custSug || [])[i]; if (!o) return; $('custItemName').value = o.n; if (o.c) $('custItemCat').value = o.c; if (o.p) $('custItemPrice').value = o.p; $('custSuggestions').style.display = 'none'; }
   function openCustomItemModal() {
-    openModal('+ صنف حر / خدمة', '<div class="form-row"><label>اسم الصنف أو الخدمة</label><div class="ac-wrap"><input type="text" id="custItemName" placeholder="مثلاً: صيانة سوكت شحن" oninput="suggestCustItem()" autocomplete="off"><div class="ac-list" id="custSuggestions"></div></div></div><div class="form-row"><label>القسم (اختياري - لو سبته فاضي يتسجل مبيعات)</label><input type="text" id="custItemCat" list="purCatList" value="" placeholder="اختياري" autocomplete="off"></div><div class="flex-gap form-row"><div style="flex:1;"><label>السعر</label><input type="number" id="custItemPrice" min="1"></div><div style="flex:1;"><label>الكمية</label><input type="number" id="custItemQty" value="1" min="1"></div></div><button class="btn btn-primary w-100" onclick="addCustomItemToCart()">إضافة للسلة</button>');
+    openModal('+ صنف حر / خدمة', '<div class="form-row"><label>اسم الصنف أو الخدمة</label><div class="ac-wrap"><input type="text" id="custItemName" placeholder="مثلاً: صيانة سوكت شحن" oninput="suggestCustItem()" autocomplete="off"><div class="ac-list" id="custSuggestions" style="position:static;margin-top:4px;max-height:230px;"></div></div></div><div class="form-row"><label>القسم (اختياري - لو سبته فاضي يتسجل مبيعات)</label><input type="text" id="custItemCat" list="purCatList" value="" placeholder="اختياري" autocomplete="off"></div><div class="flex-gap form-row"><div style="flex:1;"><label>السعر</label><input type="number" id="custItemPrice" min="1"></div><div style="flex:1;"><label>الكمية</label><input type="number" id="custItemQty" value="1" min="1"></div></div><button class="btn btn-primary w-100" onclick="addCustomItemToCart()">إضافة للسلة</button>');
   }
   function addCustomItemToCart() {
     const n = $('custItemName').value.trim(), c = $('custItemCat').value.trim(), p = parseFloat($('custItemPrice').value), q = parseInt($('custItemQty').value, 10) || 1;
