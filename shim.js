@@ -11,20 +11,32 @@
   function offLog(fn, why){ try { var k = 'nf_offlog', a = []; try { a = JSON.parse(LS.getItem(k) || '[]'); } catch(_) { a = []; } a.push({ t: Date.now(), fn: String(fn || ''), why: String(why || '').slice(0, 120) }); if (a.length > 20) a = a.slice(-20); LS.setItem(k, JSON.stringify(a)); } catch(_) {} try { console.warn('[nf-offline]', fn, why); } catch(_) {} }
   function postOnce(body){
     var t0 = Date.now();
-    var ctl = window.AbortController ? new AbortController() : null, t = ctl ? setTimeout(function(){ ctl.abort(); }, 25000) : null;
+    var ctl = window.AbortController ? new AbortController() : null, to = false, t = ctl ? setTimeout(function(){ to = true; ctl.abort(); }, 15000) : null;
     return fetch(API, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, signal: ctl ? ctl.signal : undefined, body: JSON.stringify(Object.assign({api:'nafe', device: dev(), dtk: devKey()}, body)) }).then(function(r){
       return r.json().then(function(j){ return j; }, function(){ var er = new Error('رد غير متوقع من السيرفر'); er.server = true; throw er; });
-    }).then(function(j){ if (t) clearTimeout(t); setNet(false); return j; }, function(e){ if (t) clearTimeout(t); var er = (e && e.server) ? e : new Error('أوفلاين: مفيش اتصال بالنت'); er.offline = !er.server; er.elapsed = Date.now() - t0; throw er; });
+    }).then(function(j){ if (t) clearTimeout(t); setNet(false); return j; }, function(e){
+      if (t) clearTimeout(t);
+      var er;
+      /* 178: تلات حالات مختلفة — مهلة / نت / سيرفر — كل واحدة برسالتها */
+      if (e && e.server) er = e;
+      else if (to) { er = new Error('السيرفر اتأخر في الرد (مهلة)'); er.timeout = true; }
+      else { er = new Error('مفيش اتصال بالنت'); er.offline = true; }
+      er.elapsed = Date.now() - t0; throw er;
+    });
   }
   /* محاولة تانية سريعة لو الفشل جه بسرعة (نت قطع/تقطيع) — من غير ما العميل يستنى دقيقة */
   /* 171: عمليات الفلوس مش بتتعاد لوحدها — لو الرد ضاع بعد ما السيرفر نفّذ، الإعادة بتسجل الحركة مرتين */
   var NO_RETRY = { transferCashFunds:1, withdrawCashCommission:1, addCashCommission:1, addCommissionToCash:1, paySupplierDebtData:1, saveWalletsAuditData:1, saveMainWalletData:1, saveFawryAuditData:1, onAcctCreateData:1, onAcctCancelData:1, onAcctSalaryData:1, savePurchaseInvoiceData:1, recordDamagedItem:1, moveDamagedData:1, transferWarehouseStockData:1, refundSale:1, openNewShift:1, closeCurrentShift:1, couponRedeem:1, applyCodeFast:1, restoreSmartBackup:1, restoreTrashData:1, deleteCustomer:1, adjustSupplierBalanceData:1, markOwedPaidData:1, approveOwedData:1 };
   function post(body){
+    /* 178: محاولة تانية صامتة — مرة واحدة بس — للقراءة والكتابة العادية. عمليات الفلوس ما بتتعادش أبدًا. */
     return postOnce(body).catch(function(e){
-      if (!e || e.server || (e.elapsed && e.elapsed > 8000)) throw e;
-      if (body && body.name && NO_RETRY[body.name]) { var er2 = new Error('الاتصال قطع في نص العملية — مش هينفع نعيدها لوحدنا. راجع السجل/الرصيد الأول وبعدين جرّب تاني'); er2.noRetry = true; throw er2; }
-      return new Promise(function(r){ setTimeout(r, 800); }).then(function(){ return postOnce(body); });
-    });
+      if (!e || e.server) throw e;
+      var nm = body && body.name, isRead = nm ? /^get[A-Z]/.test(nm) : (body && (body.fn === 'users' || body.fn === 'shift' || body.fn === 'ping'));
+      if (nm && NO_RETRY[nm]) { var er2 = new Error(e.timeout ? 'السيرفر اتأخر في الرد — العملية دي مش هتتعاد لوحدها، راجع السجل الأول' : 'الاتصال قطع في نص العملية — مش هينفع نعيدها لوحدنا. راجع السجل/الرصيد الأول وبعدين جرّب تاني'); er2.noRetry = true; throw er2; }
+      var slow = e.elapsed && e.elapsed > 8000;
+      if (slow && !(e.timeout && isRead)) throw e;
+      return new Promise(function(r){ setTimeout(r, 700); }).then(function(){ return postOnce(body); });
+    }).catch(function(e){ if (e && e.offline) setNet(true); throw e; });
   }
   function rcKey(fn, a){ var s = fn + '|' + JSON.stringify(a || []), h = 5381, i; for (i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return 'nf_rc_' + fn + '_' + (h >>> 0).toString(36); }
   /* 172: لو مساحة التخزين امتلت — نشيل أقدم النسخ المحفوظة (مش الجلسة ولا الإعدادات) */
@@ -69,16 +81,17 @@
     var a = args.slice(0, args.length - 1);
     var isRead = /^get[A-Z]/.test(fn) && fn !== 'getAppUrlData';
     return post({ fn:'call', token:s.token, name:fn, args:a }).catch(function(e){
-      if (e && e.offline) {
+      if (e && (e.offline || e.timeout)) {
         /* 167: مفيش throw للأوفلاين — الشاشة بتشوف حالة واضحة وتقدر تجرب تاني، والحدث يتسجل محليًا */
+        var slow_ = !!e.timeout, why_ = slow_ ? 'السيرفر اتأخر في الرد' : 'مفيش اتصال بالنت';
         if (isRead) {
           var c = rcGet(fn, a);
-          if (c !== null) { window.__nfStale = 1; try { offLog(fn, 'كاش قديم'); } catch(_) {} return c; }
-          offLog(fn, 'مفيش كاش');
-          return { success:false, soft:true, offline:true, code:'OFFLINE_NOCACHE', fn:fn, message:'مفيش نت ومفيش بيانات محفوظة للشاشة دي — جرّب تاني' };
+          if (c !== null) { window.__nfStale = 1; try { offLog(fn, slow_ ? 'كاش قديم (مهلة)' : 'كاش قديم'); } catch(_) {} return c; }
+          offLog(fn, slow_ ? 'مهلة ومفيش كاش' : 'مفيش كاش');
+          return { success:false, soft:true, offline:true, timeout:slow_, code:'OFFLINE_NOCACHE', fn:fn, message: why_ + ' ومفيش نسخة محفوظة للشاشة دي — جرّب تاني' };
         }
-        offLog(fn, 'عملية محتاجة نت');
-        return { success:false, soft:true, offline:true, code:'OFFLINE_WRITE', fn:fn, message:'مفيش نت — العملية دي محتاجة إنترنت، جرّب تاني' };
+        offLog(fn, slow_ ? 'مهلة في عملية محتاجة نت' : 'عملية محتاجة نت');
+        return { success:false, soft:true, offline:true, timeout:slow_, code:'OFFLINE_WRITE', fn:fn, message: why_ + ' — العملية دي محتاجة إنترنت، جرّب تاني' };
       }
       throw e;
     }).then(function(r){

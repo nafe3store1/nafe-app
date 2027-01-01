@@ -79,7 +79,7 @@
   function runServerQuiet(fn, ...args) { return new Promise(res => { google.script.run.withSuccessHandler(res).withFailureHandler(() => res(null))[fn](...args, STATE.password || ''); }); }
   function srvFail_(r, d) { if (r && r.success) return false; toast((r && r.message) || d || 'خطأ', true); return true; }
   function runServer(fn, ...args) {
-    return new Promise((res, rej) => google.script.run.withSuccessHandler(res).withFailureHandler(e => { hideLoader(); if (e && e.offline) { const nw = Date.now(); if (nw - (window.__offToastAt || 0) > 8000) { window.__offToastAt = nw; toast(e.message, true); } } else toast((e && e.message) || 'خطأ في الاتصال', true); rej(e); })[fn](...args, STATE.password || ''));
+    return new Promise((res, rej) => google.script.run.withSuccessHandler(res).withFailureHandler(e => { hideLoader(); if (e && (e.offline || e.timeout)) { const nw = Date.now(); if (nw - (window.__offToastAt || 0) > 8000) { window.__offToastAt = nw; toast(e.message, true); } } else toast((e && e.message) || 'خطأ في الاتصال', true); rej(e); })[fn](...args, STATE.password || ''));
   }
 
   function fillLoginUsers_(list) {
@@ -211,7 +211,7 @@
         const at = document.querySelector('.tab-pane.active'); if (at) { const id = at.id.replace('tab-', ''); if (['requests', 'shortages', 'notes', 'coupons', 'admin', 'profits'].indexOf(id) >= 0) jobs.push(Promise.resolve(tabLoad_(id))); }
         const rs = await Promise.allSettled(jobs); rs.forEach(r => { if (r.status === 'rejected') fails++; });
         STATE.allSalesCache = null; try { renderCart(); } catch (e) {}
-        toast(fails ? 'اتحدّث، بس ' + fails + ' جزء تعذر تحديثه' : 'تمت المزامنة ✅ ' + (b.syncedAt || ''), !!fails);
+        toast(fails ? 'اتحدّث، بس ' + fails + ' جزء تعذر تحديثه' : 'تمام ✅ اتحدث ' + (b.syncedAt || ''), !!fails);
       }
     } catch (e) { toast('تعذر التحديث', true); }
     STATE.refreshing = false; h.classList.remove('spin');

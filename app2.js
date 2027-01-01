@@ -3258,7 +3258,7 @@
     } catch (e) { toast('تعذر فتح ملف العميل', true); }
   };
   /* 171: حارس تطابق البناء — لو الصفحة جت من الشبكة والملفات من الكاش، امسح الكاش وحدّث مرة واحدة */
-  window.NF_APP2_BUILD = '177';
+  window.NF_APP2_BUILD = '178';
   (function () {
     try {
       var pageB = String(window.NF_BUILD || ''), appB = String(window.NF_APP2_BUILD || '');
